@@ -1,0 +1,114 @@
+package main
+
+import (
+	"log"
+	"mascotas/internal/application/usecase"
+	"mascotas/internal/domain/entity"
+	router_http "mascotas/internal/infrastructure/http"
+	"mascotas/internal/infrastructure/http/handlers"
+	"mascotas/internal/infrastructure/persistence"
+	"os"
+	"strings"
+
+	"github.com/joho/godotenv"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+
+	_ "mascotas/docs"
+)
+
+// @title           Huellitas API
+// @version         1.0
+// @description     API para la gestión de mascotas en el refugio Huellitas.
+// @contact.name    Equipo Huellitas
+// @contact.url     http://www.huellitas.com
+// @host            localhost:8080
+// @BasePath        /api/v1
+func main() {
+	// Cargar variables de entorno
+	if err := godotenv.Load(); err != nil {
+		log.Println("No .env file found, using system environment variables")
+	}
+
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		log.Fatal("DATABASE_URL variable not set")
+	}
+
+	// Supabase Pooler (Transaction mode) requires prepareThreshold=0.
+	// We also add default_query_exec_mode=simple_protocol to fully disable prepared statements.
+	if !strings.Contains(dsn, "prepareThreshold") {
+		if strings.Contains(dsn, "?") {
+			dsn += "&prepareThreshold=0"
+		} else {
+			dsn += "?prepareThreshold=0"
+		}
+	}
+	if !strings.Contains(dsn, "default_query_exec_mode") {
+		if strings.Contains(dsn, "?") {
+			dsn += "&default_query_exec_mode=simple_protocol"
+		} else {
+			dsn += "?default_query_exec_mode=simple_protocol"
+		}
+	}
+
+	// Conectar a la base de datos (Supabase)
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		PrepareStmt:                              false,
+		DisableForeignKeyConstraintWhenMigrating: true,
+	})
+	if err != nil {
+		log.Fatal("Failed to connect to database:", err)
+	}
+
+	// Habilitar extensión pgvector (necesaria para el campo embedding en ImagenMascota)
+	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
+		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
+	}
+
+	// Migrar el esquema en orden de dependencias (primero tablas sin FK)
+	if err := db.AutoMigrate(
+		// Nivel 0 - Sin dependencias
+		&entity.Usuario{},
+		// Nivel 1 - Dependen solo de Usuario
+		&entity.Chat{},
+		&entity.LimiteComparacionUsuario{},
+		&entity.Notificacion{},
+		&entity.RegistroModeracion{},
+		&entity.SolicitudDesbaneo{},
+		&entity.UsuarioBloqueado{},
+		// Nivel 2 - Dependen de Usuario y/o Chat
+		&entity.ReporteMascota{},
+		&entity.IntentoComparacion{},
+		&entity.Mensaje{},
+		// Nivel 3 - Dependen de ReporteMascota
+		&entity.ImagenMascota{},
+		&entity.HistorialReporteMascota{},
+		&entity.ComentarioReporte{},
+		&entity.RegistroUso{},
+		// Nivel 4 - Dependen de IntentoComparacion y/o ReporteMascota
+		&entity.CoincidenciaComparacion{},
+		// Nivel 5 - Dependen de ComentarioReporte
+		&entity.ImagenComentario{},
+	); err != nil {
+		log.Fatal("Failed to run migrations:", err)
+	}
+
+	// Inicializar dependencias (Inyección de dependencias)
+	reporteRepo    := persistence.NewPostgresReporteMascotaRepository(db)
+	reporteUC      := usecase.NewReporteMascotaUseCase(reporteRepo)
+	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
+
+	// Iniciar servidor HTTP
+	r := router_http.NewRouter(reporteHandler)
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	log.Printf("Server running on port %s", port)
+	if err := r.Run(":" + port); err != nil {
+		log.Fatal("Failed to run server:", err)
+	}
+}

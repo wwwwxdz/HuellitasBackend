@@ -1,0 +1,301 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "API para la gestión de mascotas en el refugio Huellitas.",
+        "title": "Huellitas API",
+        "contact": {
+            "name": "Equipo Huellitas",
+            "url": "http://www.huellitas.com"
+        },
+        "version": "1.0"
+    },
+    "host": "localhost:8080",
+    "basePath": "/api/v1",
+    "paths": {
+        "/mascotas/": {
+            "get": {
+                "description": "Obtiene una lista de todas las mascotas registradas",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mascotas"
+                ],
+                "summary": "Listar mascotas",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/mascotas_internal_domain_entity.Mascota"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Crea una nueva mascota con los datos proporcionados",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mascotas"
+                ],
+                "summary": "Crear una mascota",
+                "parameters": [
+                    {
+                        "description": "Datos de la mascota",
+                        "name": "mascota",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mascotas_internal_domain_entity.Mascota"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/mascotas_internal_domain_entity.Mascota"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/mascotas/{id}": {
+            "get": {
+                "description": "Obtiene los detalles de una mascota por su ID",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mascotas"
+                ],
+                "summary": "Obtener mascota",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la mascota",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/mascotas_internal_domain_entity.Mascota"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Actualiza los datos de una mascota existente",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mascotas"
+                ],
+                "summary": "Actualizar mascota",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la mascota",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Datos actualizados",
+                        "name": "mascota",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/mascotas_internal_domain_entity.Mascota"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/mascotas_internal_domain_entity.Mascota"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Elimina una mascota por su ID",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mascotas"
+                ],
+                "summary": "Eliminar mascota",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la mascota",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "mascotas_internal_domain_entity.Mascota": {
+            "type": "object",
+            "properties": {
+                "caracteristicas_especiales": {
+                    "type": "string"
+                },
+                "color": {
+                    "type": "string"
+                },
+                "color_secundario": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "string"
+                },
+                "fecha_avistamiento": {
+                    "type": "string"
+                },
+                "fotos": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hora_avistamiento": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "pelo": {
+                    "type": "string"
+                },
+                "raza": {
+                    "type": "string"
+                },
+                "sexo": {
+                    "type": "string",
+                    "enum": [
+                        "H",
+                        "M"
+                    ]
+                },
+                "tamaño": {
+                    "type": "string"
+                },
+                "tipo": {
+                    "description": "Ej: Perro, Gato",
+                    "type": "string"
+                },
+                "ubicacion": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        }
+    }
+}

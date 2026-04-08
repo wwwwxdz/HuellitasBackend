@@ -1,0 +1,16 @@
+package entity
+
+import "time"
+
+// Chat representa una conversación privada entre dos usuarios.
+type Chat struct {
+	IDChat       string    `gorm:"type:uuid;primaryKey" json:"id_chat"`
+	IDUsuarioUno string    `gorm:"type:uuid;not null" json:"id_usuario_uno"`
+	IDUsuarioDos string    `gorm:"type:uuid;not null" json:"id_usuario_dos"`
+	CreadoEn     time.Time `json:"creado_en"`
+
+	// Relaciones
+	UsuarioUno Usuario   `gorm:"foreignKey:IDUsuarioUno" json:"usuario_uno,omitempty"`
+	UsuarioDos Usuario   `gorm:"foreignKey:IDUsuarioDos" json:"usuario_dos,omitempty"`
+	Mensajes   []Mensaje `gorm:"foreignKey:IDChat" json:"mensajes,omitempty"`
+}

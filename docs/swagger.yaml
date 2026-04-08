@@ -1,0 +1,200 @@
+basePath: /api/v1
+definitions:
+  mascotas_internal_domain_entity.Mascota:
+    properties:
+      caracteristicas_especiales:
+        type: string
+      color:
+        type: string
+      color_secundario:
+        type: string
+      created_at:
+        type: string
+      descripcion:
+        type: string
+      estado:
+        type: string
+      fecha_avistamiento:
+        type: string
+      fotos:
+        items:
+          type: string
+        type: array
+      hora_avistamiento:
+        type: string
+      id:
+        type: string
+      nombre:
+        type: string
+      pelo:
+        type: string
+      raza:
+        type: string
+      sexo:
+        enum:
+        - H
+        - M
+        type: string
+      tamaño:
+        type: string
+      tipo:
+        description: 'Ej: Perro, Gato'
+        type: string
+      ubicacion:
+        type: string
+      updated_at:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact:
+    name: Equipo Huellitas
+    url: http://www.huellitas.com
+  description: API para la gestión de mascotas en el refugio Huellitas.
+  title: Huellitas API
+  version: "1.0"
+paths:
+  /mascotas/:
+    get:
+      description: Obtiene una lista de todas las mascotas registradas
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Listar mascotas
+      tags:
+      - mascotas
+    post:
+      consumes:
+      - application/json
+      description: Crea una nueva mascota con los datos proporcionados
+      parameters:
+      - description: Datos de la mascota
+        in: body
+        name: mascota
+        required: true
+        schema:
+          $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Crear una mascota
+      tags:
+      - mascotas
+  /mascotas/{id}:
+    delete:
+      description: Elimina una mascota por su ID
+      parameters:
+      - description: ID de la mascota
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Eliminar mascota
+      tags:
+      - mascotas
+    get:
+      description: Obtiene los detalles de una mascota por su ID
+      parameters:
+      - description: ID de la mascota
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Obtener mascota
+      tags:
+      - mascotas
+    put:
+      consumes:
+      - application/json
+      description: Actualiza los datos de una mascota existente
+      parameters:
+      - description: ID de la mascota
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Datos actualizados
+        in: body
+        name: mascota
+        required: true
+        schema:
+          $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Actualizar mascota
+      tags:
+      - mascotas
+swagger: "2.0"
