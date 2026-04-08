@@ -66,7 +66,7 @@ func main() {
 		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
 	}
 
-	// Migrar el esquema en orden de dependencias (primero tablas sin FK)
+	// Migrar el esquema en orden de dependencias (primero tablas sin FK.)
 	if err := db.AutoMigrate(
 		// Nivel 0 - Sin dependencias
 		&entity.Usuario{},
