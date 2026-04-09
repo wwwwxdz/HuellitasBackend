@@ -9,7 +9,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler) *gin.Engine {
 	r := gin.Default()
 
 	// Configuración de CORS
@@ -31,6 +31,14 @@ func NewRouter(h *handlers.ReporteMascotaHandler) *gin.Engine {
 			reportes.GET("/:id", h.GetByID)
 			reportes.PUT("/:id", h.Update)
 			reportes.DELETE("/:id", h.Delete)
+		}
+
+		usuarios := api.Group("/usuarios")
+		{
+			usuarios.POST("/", uh.Register)
+			usuarios.GET("/", uh.GetAll)
+			usuarios.GET("/:id", uh.GetByID)
+			usuarios.PUT("/:id", uh.Update)
 		}
 	}
 

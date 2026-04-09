@@ -1,0 +1,136 @@
+package dto
+
+import "mascotas/internal/domain/entity"
+
+func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
+	return UsuarioPublicoDTO{
+		IDUsuario:  u.IDUsuario,
+		Nombre:     u.Nombre,
+		FotoPerfil: u.FotoPerfil,
+	}
+}
+
+func ToUsuarioPublicoDTOList(usuarios []entity.Usuario) []UsuarioPublicoDTO {
+	dtos := make([]UsuarioPublicoDTO, len(usuarios))
+	for i, u := range usuarios {
+		dtos[i] = ToUsuarioPublicoDTO(u)
+	}
+	return dtos
+}
+
+func ToImagenMascotaDTO(i entity.ImagenMascota) ImagenMascotaDTO {
+	return ImagenMascotaDTO{
+		IDImagenMascota: i.IDImagenMascota,
+		URL:             i.URL,
+		EsPrincipal:     i.EsPrincipal,
+		CreadoEn:        i.CreadoEn,
+	}
+}
+
+func ToChatDTO(c *entity.Chat) *ChatDTO {
+	if c == nil || c.IDChat == "" {
+		return nil
+	}
+
+	var ultimoMensaje *ChatUltimoMensajeDTO
+	if len(c.Mensajes) > 0 {
+		last := c.Mensajes[len(c.Mensajes)-1]
+		ultimoMensaje = &ChatUltimoMensajeDTO{
+			Contenido: last.Contenido,
+			CreadoEn:  last.CreadoEn,
+			Leido:     last.Leido,
+		}
+	}
+
+	return &ChatDTO{
+		IDChat:        c.IDChat,
+		CreadoEn:      c.CreadoEn,
+		UsuarioUno:    ToUsuarioPublicoDTO(c.UsuarioUno),
+		UsuarioDos:    ToUsuarioPublicoDTO(c.UsuarioDos),
+		UltimoMensaje: ultimoMensaje,
+	}
+}
+
+func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
+	imagenesDTO := make([]ImagenMascotaDTO, len(r.Imagenes))
+	for i, img := range r.Imagenes {
+		imagenesDTO[i] = ToImagenMascotaDTO(img)
+	}
+
+	return ReporteMascotaDTO{
+		IDReporteMascota:          r.IDReporteMascota,
+		IDUsuario:                 r.IDUsuario,
+		IDChat:                    r.IDChat,
+		Tipo:                      r.Tipo,
+		Raza:                      r.Raza,
+		Nombre:                    r.Nombre,
+		Sexo:                      r.Sexo,
+		Tamanio:                   r.Tamanio,
+		Color:                     r.Color,
+		ColorSecundario:           r.ColorSecundario,
+		Pelo:                      r.Pelo,
+		CaracteristicasEspeciales: r.CaracteristicasEspeciales,
+		Descripcion:               r.Descripcion,
+		Estado:                    r.Estado,
+		Latitud:                   r.Latitud,
+		Longitud:                  r.Longitud,
+		FechaAvistamiento:         r.FechaAvistamiento,
+		HoraAvistamiento:          r.HoraAvistamiento,
+		EstaArchivado:             r.EstaArchivado,
+		CreadoEn:                  r.CreadoEn,
+		ActualizadoEn:             r.ActualizadoEn,
+		Usuario:                   ToUsuarioPublicoDTO(r.Usuario),
+		Chat:                      ToChatDTO(r.Chat),
+		Imagenes:                  imagenesDTO,
+	}
+}
+
+func ToReporteMascotaDTOList(reportes []entity.ReporteMascota) []ReporteMascotaDTO {
+	dtos := make([]ReporteMascotaDTO, len(reportes))
+	for i, r := range reportes {
+		dtos[i] = ToReporteMascotaDTO(r)
+	}
+	return dtos
+}
+
+func ToCoincidenciaComparacionDTO(c entity.CoincidenciaComparacion) CoincidenciaComparacionDTO {
+	// Para las coincidencias de IA, forzamos que el Chat e IDChat sean nil para no exponerlos en este contexto
+	reporteDTO := ToReporteMascotaDTO(c.ReporteMascota)
+	reporteDTO.Chat = nil
+	reporteDTO.IDChat = nil
+
+	return CoincidenciaComparacionDTO{
+		IDCoincidencia:            c.IDCoincidencia,
+		PuntajeSimilitud:          c.PuntajeSimilitud,
+		RevisadoPorUsuario:        c.RevisadoPorUsuario,
+		CreadoEn:                  c.CreadoEn,
+		ReporteMascotaCoincidente: reporteDTO,
+	}
+}
+
+func ToIntentoComparacionDTO(i entity.IntentoComparacion) IntentoComparacionDTO {
+	coincidenciasDTO := make([]CoincidenciaComparacionDTO, len(i.Coincidencias))
+	for idx, c := range i.Coincidencias {
+		coincidenciasDTO[idx] = ToCoincidenciaComparacionDTO(c)
+	}
+
+	return IntentoComparacionDTO{
+		IDIntentoComparacion: i.IDIntentoComparacion,
+		ImagenSubida:         i.ImagenSubida,
+		Estado:               i.Estado,
+		CreadoEn:             i.CreadoEn,
+		Usuario:              ToUsuarioPublicoDTO(i.Usuario),
+		Coincidencias:        coincidenciasDTO,
+	}
+}
+
+func ToMensajeDTO(m entity.Mensaje) MensajeDTO {
+	return MensajeDTO{
+		IDMensaje: m.IDMensaje,
+		IDChat:    m.IDChat,
+		Contenido: m.Contenido,
+		Leido:     m.Leido,
+		CreadoEn:  m.CreadoEn,
+		Remitente: ToUsuarioPublicoDTO(m.Remitente),
+	}
+}

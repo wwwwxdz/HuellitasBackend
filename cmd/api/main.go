@@ -99,8 +99,12 @@ func main() {
 	reporteUC      := usecase.NewReporteMascotaUseCase(reporteRepo)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
+	usuarioRepo    := persistence.NewPostgresUsuarioRepository(db)
+	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo)
+	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
+
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler)
 
 	port := os.Getenv("PORT")
 	if port == "" {

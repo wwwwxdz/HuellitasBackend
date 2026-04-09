@@ -4,10 +4,10 @@ import "time"
 
 // ComentarioReporte permite a los usuarios interactuar en los reportes de mascotas.
 type ComentarioReporte struct {
-	IDComentario      string     `gorm:"type:uuid;primaryKey" json:"id_comentario"`
-	IDUsuario         string     `gorm:"type:uuid;not null" json:"id_usuario"`
-	IDReporteMascota  string     `gorm:"type:uuid;not null" json:"id_reporte_mascota"`
-	IDComentarioPadre *string    `gorm:"type:uuid" json:"id_comentario_padre,omitempty"`
+	IDComentario      string     `gorm:"type:varchar(10);primaryKey" json:"id_comentario"`
+	IDUsuario         string     `gorm:"type:varchar(10);not null" json:"id_usuario"`
+	IDReporteMascota  string     `gorm:"type:varchar(10);not null" json:"id_reporte_mascota"`
+	IDComentarioPadre *string    `gorm:"type:varchar(10)" json:"id_comentario_padre,omitempty"`
 	Contenido         string     `gorm:"not null" json:"contenido"`
 	EstaEliminado     bool       `gorm:"default:false" json:"esta_eliminado"`
 	CreadoEn          time.Time  `json:"creado_en"`

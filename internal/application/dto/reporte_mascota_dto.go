@@ -1,0 +1,30 @@
+package dto
+
+import "time"
+
+type ReporteMascotaDTO struct {
+	IDReporteMascota          string             `json:"id_reporte_mascota"`
+	IDUsuario                 string             `json:"id_usuario"`
+	IDChat                    *string            `json:"id_chat,omitempty"`
+	Tipo                      string             `json:"tipo"`
+	Raza                      string             `json:"raza"`
+	Nombre                    string             `json:"nombre"`
+	Sexo                      string             `json:"sexo"`
+	Tamanio                   string             `json:"tamanio"`
+	Color                     string             `json:"color"`
+	ColorSecundario           string             `json:"color_secundario"`
+	Pelo                      string             `json:"pelo"`
+	CaracteristicasEspeciales string             `json:"caracteristicas_especiales"`
+	Descripcion               string             `json:"descripcion"`
+	Estado                    string             `json:"estado"`
+	Latitud                   float64            `json:"latitud"`
+	Longitud                  float64            `json:"longitud"`
+	FechaAvistamiento         string             `json:"fecha_avistamiento"`
+	HoraAvistamiento          string             `json:"hora_avistamiento"`
+	EstaArchivado             bool               `json:"esta_archivado"`
+	CreadoEn                  time.Time          `json:"creado_en"`
+	ActualizadoEn             time.Time          `json:"actualizado_en"`
+	Usuario                   UsuarioPublicoDTO  `json:"usuario"`
+	Chat                      *ChatDTO           `json:"chat,omitempty"`
+	Imagenes                  []ImagenMascotaDTO `json:"imagenes"`
+}

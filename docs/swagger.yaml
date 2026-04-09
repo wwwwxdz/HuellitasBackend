@@ -1,29 +1,289 @@
 basePath: /api/v1
 definitions:
-  mascotas_internal_domain_entity.Mascota:
+  dto.BanearUsuarioRequest:
+    properties:
+      razon:
+        example: Incumplimiento de las normas de la comunidad.
+        type: string
+    required:
+    - razon
+    type: object
+  dto.BloquearUsuarioRequest:
+    properties:
+      razon:
+        example: El usuario es spammer.
+        type: string
+    type: object
+  dto.ChatDTO:
+    properties:
+      creado_en:
+        type: string
+      id_chat:
+        type: string
+      ultimo_mensaje:
+        $ref: '#/definitions/dto.ChatUltimoMensajeDTO'
+      usuario_dos:
+        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+      usuario_uno:
+        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+    type: object
+  dto.ChatUltimoMensajeDTO:
+    properties:
+      contenido:
+        type: string
+      creado_en:
+        type: string
+      leido:
+        type: boolean
+    type: object
+  dto.CoincidenciaComparacionDTO:
+    properties:
+      creado_en:
+        type: string
+      id_coincidencia:
+        type: string
+      puntaje_similitud:
+        type: number
+      reporte_mascota_coincidente:
+        $ref: '#/definitions/dto.ReporteMascotaDTO'
+      revisado_por_usuario:
+        type: boolean
+    type: object
+  dto.CreateChatRequest:
+    properties:
+      id_usuario_dos:
+        example: uuid-de-otro-usuario
+        type: string
+    required:
+    - id_usuario_dos
+    type: object
+  dto.CreateComentarioRequest:
+    properties:
+      contenido:
+        example: He visto a esta mascota cerca de la plaza.
+        type: string
+    required:
+    - contenido
+    type: object
+  dto.CreateMensajeRequest:
+    properties:
+      contenido:
+        example: Hola, tengo información sobre tu mascota.
+        type: string
+    required:
+    - contenido
+    type: object
+  dto.CreateNotificacionRequest:
+    properties:
+      entidad_id:
+        example: uuid-del-reporte
+        type: string
+      entidad_tipo:
+        example: reporte
+        type: string
+      id_usuario:
+        type: string
+      mensaje:
+        example: Alguien comentó tu reporte
+        type: string
+      tipo:
+        example: comentario
+        type: string
+    required:
+    - id_usuario
+    - mensaje
+    - tipo
+    type: object
+  dto.CreateReporteMascotaRequest:
     properties:
       caracteristicas_especiales:
+        example: mancha en la oreja
         type: string
+      color:
+        example: dorado
+        type: string
+      color_secundario:
+        example: blanco
+        type: string
+      descripcion:
+        example: Se perdió cerca del parque
+        type: string
+      estado:
+        example: perdido
+        type: string
+      fecha_avistamiento:
+        example: "2024-04-08"
+        type: string
+      hora_avistamiento:
+        example: "14:30"
+        type: string
+      id_usuario:
+        type: string
+      latitud:
+        example: -12.046374
+        type: number
+      longitud:
+        example: -77.042793
+        type: number
+      nombre:
+        example: Fido
+        type: string
+      pelo:
+        example: corto
+        type: string
+      raza:
+        example: Labrador
+        type: string
+      sexo:
+        example: M
+        type: string
+      tamanio:
+        example: grande
+        type: string
+      tipo:
+        example: perro
+        type: string
+    required:
+    - estado
+    - id_usuario
+    - tipo
+    type: object
+  dto.CreateSolicitudDesbaneoRequest:
+    properties:
+      mensaje:
+        example: Prometo seguir las reglas de ahora en adelante.
+        type: string
+    required:
+    - mensaje
+    type: object
+  dto.CreateUsuarioRequest:
+    properties:
+      ciudad:
+        example: Lima
+        type: string
+      distrito:
+        example: Miraflores
+        type: string
+      email:
+        example: juan@example.com
+        type: string
+      nombre:
+        example: Juan Perez
+        type: string
+      password:
+        example: segura123
+        type: string
+      telefono:
+        example: "+51999888777"
+        type: string
+    required:
+    - ciudad
+    - distrito
+    - email
+    - nombre
+    - password
+    - telefono
+    type: object
+  dto.ImagenMascotaDTO:
+    properties:
+      creado_en:
+        type: string
+      es_principal:
+        type: boolean
+      id_image_mascota:
+        type: string
+      url:
+        type: string
+    type: object
+  dto.IntentoComparacionDTO:
+    properties:
+      coincidencias:
+        items:
+          $ref: '#/definitions/dto.CoincidenciaComparacionDTO'
+        type: array
+      creado_en:
+        type: string
+      estado:
+        type: string
+      id_intento_comparacion:
+        type: string
+      imagen_subida:
+        type: string
+      usuario:
+        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+    type: object
+  dto.LoginRequest:
+    properties:
+      email:
+        example: juan@example.com
+        type: string
+      password:
+        example: segura123
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  dto.LoginResponse:
+    properties:
+      token:
+        type: string
+      usuario:
+        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+    type: object
+  dto.MensajeDTO:
+    properties:
+      contenido:
+        type: string
+      creado_en:
+        type: string
+      id_chat:
+        type: string
+      id_mensaje:
+        type: string
+      leido:
+        type: boolean
+      remitente:
+        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+    type: object
+  dto.ReporteMascotaDTO:
+    properties:
+      actualizado_en:
+        type: string
+      caracteristicas_especiales:
+        type: string
+      chat:
+        $ref: '#/definitions/dto.ChatDTO'
       color:
         type: string
       color_secundario:
         type: string
-      created_at:
+      creado_en:
         type: string
       descripcion:
         type: string
+      esta_archivado:
+        type: boolean
       estado:
         type: string
       fecha_avistamiento:
         type: string
-      fotos:
-        items:
-          type: string
-        type: array
       hora_avistamiento:
         type: string
-      id:
+      id_chat:
         type: string
+      id_reporte_mascota:
+        type: string
+      id_usuario:
+        type: string
+      imagenes:
+        items:
+          $ref: '#/definitions/dto.ImagenMascotaDTO'
+        type: array
+      latitud:
+        type: number
+      longitud:
+        type: number
       nombre:
         type: string
       pelo:
@@ -31,18 +291,290 @@ definitions:
       raza:
         type: string
       sexo:
-        enum:
-        - H
-        - M
         type: string
-      tamaño:
+      tamanio:
         type: string
       tipo:
-        description: 'Ej: Perro, Gato'
         type: string
-      ubicacion:
+      usuario:
+        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+    type: object
+  dto.UpdateReporteMascotaRequest:
+    properties:
+      caracteristicas_especiales:
+        example: mancha en la oreja
         type: string
-      updated_at:
+      color:
+        example: dorado
+        type: string
+      color_secundario:
+        example: blanco
+        type: string
+      descripcion:
+        example: Se alcanzó a ver por el mercado
+        type: string
+      esta_archivado:
+        example: false
+        type: boolean
+      estado:
+        example: avistado
+        type: string
+      fecha_avistamiento:
+        example: "2024-04-08"
+        type: string
+      hora_avistamiento:
+        example: "14:30"
+        type: string
+      id_usuario:
+        type: string
+      latitud:
+        example: -12.046374
+        type: number
+      longitud:
+        example: -77.042793
+        type: number
+      nombre:
+        example: Fido
+        type: string
+      pelo:
+        example: corto
+        type: string
+      raza:
+        example: Labrador
+        type: string
+      sexo:
+        example: M
+        type: string
+      tamanio:
+        example: grande
+        type: string
+      tipo:
+        example: perdido
+        type: string
+    type: object
+  dto.UpdateUsuarioRequest:
+    properties:
+      bio:
+        example: Amante de los perros.
+        type: string
+      ciudad:
+        example: Lima
+        type: string
+      distrito:
+        example: Miraflores
+        type: string
+      foto_perfil:
+        example: https://ejemplo.com/foto.jpg
+        type: string
+      nombre:
+        example: Juan Perez
+        type: string
+      telefono:
+        example: "+51999888777"
+        type: string
+    type: object
+  dto.UsuarioPublicoDTO:
+    properties:
+      foto_perfil:
+        type: string
+      id_usuario:
+        type: string
+      nombre:
+        type: string
+    type: object
+  entity.Chat:
+    properties:
+      creado_en:
+        type: string
+      id_chat:
+        type: string
+      id_usuario_dos:
+        type: string
+      id_usuario_uno:
+        type: string
+      usuario_dos:
+        $ref: '#/definitions/entity.Usuario'
+      usuario_uno:
+        allOf:
+        - $ref: '#/definitions/entity.Usuario'
+        description: Relaciones
+    type: object
+  entity.ComentarioReporte:
+    properties:
+      actualizado_en:
+        type: string
+      contenido:
+        type: string
+      creado_en:
+        type: string
+      esta_eliminado:
+        type: boolean
+      id_comentario:
+        type: string
+      id_comentario_padre:
+        type: string
+      id_reporte_mascota:
+        type: string
+      id_usuario:
+        type: string
+      imagenes:
+        items:
+          $ref: '#/definitions/entity.ImagenComentario'
+        type: array
+      reporte_mascota:
+        $ref: '#/definitions/entity.ReporteMascota'
+      respuestas:
+        items:
+          $ref: '#/definitions/entity.ComentarioReporte'
+        type: array
+      usuario:
+        allOf:
+        - $ref: '#/definitions/entity.Usuario'
+        description: Relaciones
+    type: object
+  entity.ImagenComentario:
+    properties:
+      comentario:
+        allOf:
+        - $ref: '#/definitions/entity.ComentarioReporte'
+        description: Relación
+      creado_en:
+        type: string
+      id_comentario:
+        type: string
+      id_imagen_comentario:
+        type: string
+      url:
+        type: string
+    type: object
+  entity.ImagenMascota:
+    properties:
+      creado_en:
+        type: string
+      embedding_modelo:
+        type: string
+      es_principal:
+        type: boolean
+      id_imagen_mascota:
+        type: string
+      id_reporte_mascota:
+        type: string
+      url:
+        type: string
+    type: object
+  entity.Notificacion:
+    properties:
+      creado_en:
+        type: string
+      entidad_tipo:
+        description: reporte | comentario | reclamo
+        type: string
+      id_entidad:
+        type: string
+      id_notificacion:
+        type: string
+      id_usuario:
+        type: string
+      leido:
+        type: boolean
+      leido_en:
+        type: string
+      mensaje:
+        type: string
+      tipo:
+        description: match | comentario | reclamo | moderacion
+        type: string
+      usuario:
+        allOf:
+        - $ref: '#/definitions/entity.Usuario'
+        description: Relacion
+    type: object
+  entity.ReporteMascota:
+    properties:
+      actualizado_en:
+        type: string
+      caracteristicas_especiales:
+        type: string
+      chat:
+        $ref: '#/definitions/entity.Chat'
+      color:
+        type: string
+      color_secundario:
+        type: string
+      creado_en:
+        type: string
+      descripcion:
+        type: string
+      esta_archivado:
+        type: boolean
+      estado:
+        description: perdido | encontrado | avistado
+        type: string
+      fecha_avistamiento:
+        type: string
+      hora_avistamiento:
+        type: string
+      id_chat:
+        type: string
+      id_reporte_mascota:
+        type: string
+      id_usuario:
+        type: string
+      imagenes:
+        items:
+          $ref: '#/definitions/entity.ImagenMascota'
+        type: array
+      latitud:
+        type: number
+      longitud:
+        type: number
+      nombre:
+        type: string
+      pelo:
+        type: string
+      raza:
+        type: string
+      sexo:
+        description: H | M
+        type: string
+      tamanio:
+        type: string
+      tipo:
+        description: perdido | encontrado | avistado
+        type: string
+      usuario:
+        allOf:
+        - $ref: '#/definitions/entity.Usuario'
+        description: Relaciones
+    type: object
+  entity.Usuario:
+    properties:
+      activo:
+        type: boolean
+      actualizado_en:
+        type: string
+      bio:
+        type: string
+      ciudad:
+        type: string
+      creado_en:
+        type: string
+      distrito:
+        type: string
+      email:
+        type: string
+      foto_perfil:
+        type: string
+      id_usuario:
+        type: string
+      nombre:
+        type: string
+      rol:
+        description: user | moderator | admin
+        type: string
+      telefono:
+        type: string
+      ultimo_login:
         type: string
     type: object
 host: localhost:8080
@@ -54,9 +586,9 @@ info:
   title: Huellitas API
   version: "1.0"
 paths:
-  /mascotas/:
+  /api/v1/reportes/:
     get:
-      description: Obtiene una lista de todas las mascotas registradas
+      description: Obtiene una lista de todos los reportes registrados
       produces:
       - application/json
       responses:
@@ -64,7 +596,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+              $ref: '#/definitions/dto.ReporteMascotaDTO'
             type: array
         "500":
           description: Internal Server Error
@@ -72,27 +604,27 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Listar mascotas
+      summary: Listar reportes de mascotas
       tags:
-      - mascotas
+      - reportes
     post:
       consumes:
       - application/json
-      description: Crea una nueva mascota con los datos proporcionados
+      description: Crea un nuevo reporte de mascota con los datos proporcionados
       parameters:
-      - description: Datos de la mascota
+      - description: Datos del reporte
         in: body
-        name: mascota
+        name: reporte
         required: true
         schema:
-          $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+          $ref: '#/definitions/dto.CreateReporteMascotaRequest'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+            $ref: '#/definitions/dto.ReporteMascotaDTO'
         "400":
           description: Bad Request
           schema:
@@ -105,14 +637,14 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Crear una mascota
+      summary: Crear un reporte de mascota
       tags:
-      - mascotas
-  /mascotas/{id}:
+      - reportes
+  /api/v1/reportes/{id}:
     delete:
-      description: Elimina una mascota por su ID
+      description: Elimina un reporte por su ID
       parameters:
-      - description: ID de la mascota
+      - description: ID del reporte
         in: path
         name: id
         required: true
@@ -132,13 +664,13 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Eliminar mascota
+      summary: Eliminar reporte de mascota
       tags:
-      - mascotas
+      - reportes
     get:
-      description: Obtiene los detalles de una mascota por su ID
+      description: Obtiene los detalles de un reporte por su ID
       parameters:
-      - description: ID de la mascota
+      - description: ID del reporte
         in: path
         name: id
         required: true
@@ -149,39 +681,39 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+            $ref: '#/definitions/dto.ReporteMascotaDTO'
         "404":
           description: Not Found
           schema:
             additionalProperties:
               type: string
             type: object
-      summary: Obtener mascota
+      summary: Obtener reporte de mascota
       tags:
-      - mascotas
+      - reportes
     put:
       consumes:
       - application/json
-      description: Actualiza los datos de una mascota existente
+      description: Actualiza los datos de un reporte existente
       parameters:
-      - description: ID de la mascota
+      - description: ID del reporte
         in: path
         name: id
         required: true
         type: string
       - description: Datos actualizados
         in: body
-        name: mascota
+        name: reporte
         required: true
         schema:
-          $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+          $ref: '#/definitions/dto.UpdateReporteMascotaRequest'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/mascotas_internal_domain_entity.Mascota'
+            $ref: '#/definitions/dto.ReporteMascotaDTO'
         "400":
           description: Bad Request
           schema:
@@ -194,7 +726,409 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Actualizar mascota
+      summary: Actualizar reporte de mascota
       tags:
-      - mascotas
+      - reportes
+  /api/v1/usuarios:
+    get:
+      description: Obtiene una lista de todos los usuarios registrados
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/dto.UsuarioPublicoDTO'
+            type: array
+      summary: Listar todos los usuarios
+      tags:
+      - usuarios
+    post:
+      consumes:
+      - application/json
+      description: Registra un nuevo usuario en la plataforma
+      parameters:
+      - description: Datos del registro
+        in: body
+        name: usuario
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateUsuarioRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.UsuarioPublicoDTO'
+      summary: Registrar usuario
+      tags:
+      - usuarios
+  /api/v1/usuarios/{id}:
+    get:
+      description: Obtiene el perfil público de un usuario por su ID
+      parameters:
+      - description: ID del usuario
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.UsuarioPublicoDTO'
+      summary: Obtener perfil
+      tags:
+      - usuarios
+    put:
+      consumes:
+      - application/json
+      description: Actualiza los datos del perfil de un usuario
+      parameters:
+      - description: ID del usuario
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Nuevos datos
+        in: body
+        name: datos
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateUsuarioRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.UsuarioPublicoDTO'
+      summary: Actualizar perfil
+      tags:
+      - usuarios
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Autentica a un usuario y devuelve un token JWT con su perfil reducido
+      parameters:
+      - description: Credenciales de acceso
+        in: body
+        name: credenciales
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.LoginResponse'
+      summary: Iniciar sesión
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      description: Invalida el token actual del usuario
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: Cerrar sesión
+      tags:
+      - auth
+  /chats:
+    post:
+      consumes:
+      - application/json
+      description: Inicia una nueva conversación con otro usuario
+      parameters:
+      - description: ID del destinatario
+        in: body
+        name: chat
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateChatRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.ChatDTO'
+      summary: Crear chat
+      tags:
+      - mensajeria
+  /chats/:
+    get:
+      description: Obtiene la lista de conversaciones del usuario autenticado
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/dto.ChatDTO'
+            type: array
+      summary: Listar chats
+      tags:
+      - mensajeria
+  /chats/{id}/mensajes:
+    post:
+      consumes:
+      - application/json
+      description: Envía un mensaje a un chat específico
+      parameters:
+      - description: ID del chat
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Contenido del mensaje
+        in: body
+        name: mensaje
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateMensajeRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.MensajeDTO'
+      summary: Enviar mensaje
+      tags:
+      - mensajeria
+  /comentarios/{id}/responder:
+    post:
+      consumes:
+      - application/json
+      description: Responde a un comentario existente
+      parameters:
+      - description: ID del comentario original
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Contenido de la respuesta
+        in: body
+        name: respuesta
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateComentarioRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entity.ComentarioReporte'
+      summary: Responder comentario
+      tags:
+      - reportes
+  /ia/comparar:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Sube una foto para buscar mascotas similares usando IA
+      parameters:
+      - description: Imagen de la mascota
+        in: formData
+        name: imagen
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/dto.IntentoComparacionDTO'
+      summary: Búsqueda IA
+      tags:
+      - IA
+  /moderacion/banear/{id}:
+    post:
+      consumes:
+      - application/json
+      description: Banea a un usuario de la plataforma por una razón específica (Admin/Moderador)
+      parameters:
+      - description: ID del usuario a banear
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Razón del baneo
+        in: body
+        name: datos
+        required: true
+        schema:
+          $ref: '#/definitions/dto.BanearUsuarioRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Banear usuario
+      tags:
+      - moderacion
+  /moderacion/desbanear/{id}:
+    post:
+      description: Levanta el baneo de un usuario (Admin/Moderador)
+      parameters:
+      - description: ID del usuario a desbanear
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Desbanear usuario
+      tags:
+      - moderacion
+  /notificaciones:
+    post:
+      consumes:
+      - application/json
+      description: Envía una notificación a un usuario (Uso interno/Sistema)
+      parameters:
+      - description: Datos de la notificación
+        in: body
+        name: datos
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateNotificacionRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entity.Notificacion'
+      summary: Crear notificación
+      tags:
+      - notificaciones
+  /notificaciones/:
+    get:
+      description: Obtiene las notificaciones del usuario autenticado
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entity.Notificacion'
+            type: array
+      summary: Listar notificaciones
+      tags:
+      - notificaciones
+  /reportes/{id}/archivar:
+    post:
+      description: Cambia el estado de un reporte a archivado para que no aparezca
+        en búsquedas públicas
+      parameters:
+      - description: ID del reporte
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Archivar reporte
+      tags:
+      - reportes
+  /reportes/{id}/comentarios:
+    post:
+      consumes:
+      - application/json
+      description: Agrega un comentario a un reporte de mascota
+      parameters:
+      - description: ID del reporte
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Contenido del comentario
+        in: body
+        name: comentario
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateComentarioRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/entity.ComentarioReporte'
+      summary: Comentar reporte
+      tags:
+      - reportes
+  /solicitudes-desbaneo:
+    post:
+      consumes:
+      - application/json
+      description: Permite a un usuario baneado enviar una apelación
+      parameters:
+      - description: Mensaje de apelación
+        in: body
+        name: solicitud
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateSolicitudDesbaneoRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Solicitar desbaneo
+      tags:
+      - moderacion
+  /usuarios/{id}/bloquear:
+    post:
+      consumes:
+      - application/json
+      description: Bloquea a un usuario para no recibir más mensajes de él
+      parameters:
+      - description: ID del usuario a bloquear
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Razón opcional
+        in: body
+        name: datos
+        schema:
+          $ref: '#/definitions/dto.BloquearUsuarioRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Bloquear usuario
+      tags:
+      - usuarios
 swagger: "2.0"
