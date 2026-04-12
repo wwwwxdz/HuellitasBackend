@@ -67,10 +67,12 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 		}
 	}
 
-	// Filtro por Periodo
+	// Filtro por Periodo (Pre-definido)
 	if filters.Periodo != "" && filters.Periodo != "all" {
 		var since time.Time
 		switch filters.Periodo {
+		case "1d":
+			since = time.Now().AddDate(0, 0, -1)
 		case "7d":
 			since = time.Now().AddDate(0, 0, -7)
 		case "30d":
@@ -80,6 +82,21 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 		}
 		if !since.IsZero() {
 			query = query.Where("creado_en >= ?", since)
+		}
+	} else if filters.StartDate != "" {
+		// Filtro por Rango Personalizado
+		start, err := time.Parse("2006-01-02", filters.StartDate)
+		if err == nil {
+			query = query.Where("creado_en >= ?", start)
+		}
+
+		if filters.EndDate != "" {
+			end, err := time.Parse("2006-01-02", filters.EndDate)
+			if err == nil {
+				// Añadir 23h 59m 59s para incluir todo el día final
+				end = end.Add(24 * time.Hour).Add(-time.Second)
+				query = query.Where("creado_en <= ?", end)
+			}
 		}
 	}
 
@@ -97,8 +114,44 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 }
 
 
+func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.UsuarioStats, error) {
+	var stats repository.UsuarioStats
+
+	// Total
+	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Count(&stats.Total).Error; err != nil {
+		return stats, err
+	}
+	// Activos (Online)
+	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("activo = ?", true).Count(&stats.Activos).Error; err != nil {
+		return stats, err
+	}
+	// Inactivos (Offline)
+	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("activo = ?", false).Count(&stats.Inactivos).Error; err != nil {
+		return stats, err
+	}
+	// Baneados
+	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("esta_baneado = ?", true).Count(&stats.Baneados).Error; err != nil {
+		return stats, err
+	}
+	// Desbaneados (No baneados)
+	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("esta_baneado = ?", false).Count(&stats.Desbaneados).Error; err != nil {
+		return stats, err
+	}
+
+	return stats, nil
+}
+
 func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.Usuario) error {
-	return r.db.WithContext(ctx).Model(usuario).Updates(usuario).Error
+	// Usamos Select("*") para que GORM incluya campos con valores "zero" (como false o strings vacíos)
+	// Pero omitimos campos que no deberían cambiarse manualmente o que son la PK
+	return r.db.WithContext(ctx).Model(usuario).
+		Select("*").
+		Omit("id_usuario", "creado_en").
+		Updates(usuario).Error
+}
+
+func (r *postgresUsuarioRepository) Delete(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Where("id_usuario = ?", id).Delete(&entity.Usuario{}).Error
 }
 
 

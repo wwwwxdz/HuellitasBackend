@@ -3,26 +3,20 @@ package dto
 import "mascotas/internal/domain/entity"
 
 func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
-	estado := "ACTIVO"
-	if u.EstaBaneado {
-		estado = "BANEADO"
-	} else if !u.Activo {
-		estado = "INACTIVO"
-	}
-
 	return UsuarioPublicoDTO{
-		IDUsuario:  u.IDUsuario,
-		Nombre:     u.Nombre,
-		Email:      u.Email,
-		Password:   u.Password,
-		Telefono:   u.Telefono,
-		Ciudad:     u.Ciudad,
-		Distrito:   u.Distrito,
-		Rol:        u.Rol,
-		Estado:     estado,
-		FotoPerfil: u.FotoPerfil,
-		Bio:        u.Bio,
-		CreadoEn:   u.CreadoEn.Format("Jan 02, 2006"),
+		IDUsuario:    u.IDUsuario,
+		Nombre:       u.Nombre,
+		Email:        u.Email,
+		Password:     u.Password,
+		Telefono:     u.Telefono,
+		Ciudad:       u.Ciudad,
+		Distrito:     u.Distrito,
+		Rol:          u.Rol,
+		Activo:       u.Activo,
+		EstaBaneado:  u.EstaBaneado,
+		FotoPerfil:   u.FotoPerfil,
+		Bio:          u.Bio,
+		CreadoEn:     u.CreadoEn.Format("Jan 02, 2006"),
 	}
 }
 

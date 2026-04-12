@@ -1433,9 +1433,11 @@ const docTemplate = `{
                 "email": {
                     "type": "string"
                 },
-                "estado": {
-                    "type": "string",
-                    "example": "ACTIVO"
+                "activo": {
+                    "type": "boolean"
+                },
+                "esta_baneado": {
+                    "type": "boolean"
                 },
                 "foto_perfil": {
                     "type": "string"

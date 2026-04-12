@@ -8,11 +8,12 @@ type UsuarioPublicoDTO struct {
 	Telefono   string   `json:"telefono"`
 	Ciudad     string   `json:"ciudad"`
 	Distrito   string   `json:"distrito"`
-	Rol        string   `json:"rol"`
-	Estado     string   `json:"estado,omitempty"`
-	FotoPerfil string   `json:"foto_perfil"`
-	Bio        string   `json:"bio"`
-	CreadoEn   string   `json:"creado_en,omitempty"`
+	Rol           string   `json:"rol"`
+	Activo        bool     `json:"activo"`
+	EstaBaneado   bool     `json:"esta_baneado"`
+	FotoPerfil    string   `json:"foto_perfil"`
+	Bio           string   `json:"bio"`
+	CreadoEn      string   `json:"creado_en,omitempty"`
 }
 
 type CreateUsuarioRequest struct {
@@ -45,3 +46,10 @@ type UpdateUsuarioRequest struct {
 	EstaBaneado   *bool  `json:"esta_baneado"`
 }
 
+type UsuarioStatsDTO struct {
+	Total       int64 `json:"total"`
+	Activos     int64 `json:"activos"`
+	Inactivos   int64 `json:"inactivos"`
+	Baneados    int64 `json:"baneados"`
+	Desbaneados int64 `json:"desbaneados"`
+}

@@ -402,9 +402,10 @@ definitions:
         type: string
       email:
         type: string
-      estado:
-        example: ACTIVO
-        type: string
+      activo:
+        type: boolean
+      esta_baneado:
+        type: boolean
       foto_perfil:
         type: string
       id_usuario:
@@ -413,6 +414,19 @@ definitions:
         type: string
       rol:
         type: string
+    type: object
+  dto.UsuarioStatsDTO:
+    properties:
+      activos:
+        type: integer
+      baneados:
+        type: integer
+      desbaneados:
+        type: integer
+      inactivos:
+        type: integer
+      total:
+        type: integer
     type: object
   entity.Chat:
     properties:
@@ -795,6 +809,25 @@ paths:
           schema:
             $ref: '#/definitions/dto.UsuarioPublicoDTO'
       summary: Registrar usuario
+      tags:
+      - usuarios
+  /api/v1/usuarios/stats:
+    get:
+      description: Obtiene el conteo total, activos, inactivos y baneados
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.UsuarioStatsDTO'
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Obtener estadísticas de usuarios
       tags:
       - usuarios
   /api/v1/usuarios/{id}:

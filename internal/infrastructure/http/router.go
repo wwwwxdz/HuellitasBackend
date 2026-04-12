@@ -43,6 +43,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler) *
 		{
 			usuarios.POST("/", uh.Register)
 			usuarios.GET("/", uh.GetAll)
+			usuarios.GET("/stats", uh.GetStats)
 			usuarios.GET("/:id", uh.GetByID)
 			usuarios.PUT("/:id", uh.Update)
 		}

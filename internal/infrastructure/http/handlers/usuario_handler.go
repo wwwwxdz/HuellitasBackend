@@ -101,18 +101,22 @@ func (h *UsuarioHandler) GetByID(c *gin.Context) {
 // @Param        search  query     string  false  "Filtrar por nombre o email"
 // @Param        rol     query     string  false  "Filtrar por rol (admin, moderator, user)"
 // @Param        estado  query     string  false  "Filtrar por estado (ACTIVO, BANEADO, INACTIVO)"
-// @Param        periodo query     string  false  "Filtrar por tiempo (7d, 30d, 90d, all)"
-// @Success      200     {object}  map[string]interface{}
+// @Param        periodo    query     string  false  "Filtrar por tiempo (7d, 30d, 90d, all)"
+// @Param        start_date query     string  false  "Fecha inicio (YYYY-MM-DD)"
+// @Param        end_date   query     string  false  "Fecha fin (YYYY-MM-DD)"
+// @Success      200        {object}  map[string]interface{}
 // @Router       /api/v1/usuarios [get]
 func (h *UsuarioHandler) GetAll(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
 
 	filters := repository.UsuarioFilters{
-		Search:  c.Query("search"),
-		Rol:     c.Query("rol"),
-		Estado:  c.Query("estado"),
-		Periodo: c.Query("periodo"),
+		Search:    c.Query("search"),
+		Rol:       c.Query("rol"),
+		Estado:    c.Query("estado"),
+		Periodo:   c.Query("periodo"),
+		StartDate: c.Query("start_date"),
+		EndDate:   c.Query("end_date"),
 	}
 
 	if page < 1 {
@@ -133,6 +137,29 @@ func (h *UsuarioHandler) GetAll(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"total": total,
 		"data":  dto.ToUsuarioPublicoDTOList(usuarios),
+	})
+}
+
+// GetStats godoc
+// @Summary      Obtener estadísticas de usuarios
+// @Description  Obtiene el conteo total, activos, inactivos y baneados
+// @Tags         usuarios
+// @Produce      json
+// @Success      200  {object}  dto.UsuarioStatsDTO
+// @Router       /api/v1/usuarios/stats [get]
+func (h *UsuarioHandler) GetStats(c *gin.Context) {
+	stats, err := h.useCase.GetStats(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.UsuarioStatsDTO{
+		Total:       stats.Total,
+		Activos:     stats.Activos,
+		Inactivos:   stats.Inactivos,
+		Baneados:    stats.Baneados,
+		Desbaneados: stats.Desbaneados,
 	})
 }
 

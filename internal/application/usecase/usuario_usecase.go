@@ -13,6 +13,7 @@ type UsuarioUseCase interface {
 	Register(ctx context.Context, usuario *entity.Usuario) error
 	GetByID(ctx context.Context, id string) (*entity.Usuario, error)
 	GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error)
+	GetStats(ctx context.Context) (repository.UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 }
 
@@ -60,6 +61,10 @@ func (uc *usuarioUseCase) GetByID(ctx context.Context, id string) (*entity.Usuar
 
 func (uc *usuarioUseCase) GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error) {
 	return uc.repo.GetAll(ctx, limit, offset, filters)
+}
+
+func (uc *usuarioUseCase) GetStats(ctx context.Context) (repository.UsuarioStats, error) {
+	return uc.repo.GetStats(ctx)
 }
 
 
