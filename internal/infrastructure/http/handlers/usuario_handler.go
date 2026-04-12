@@ -4,10 +4,13 @@ import (
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
+
 
 type UsuarioHandler struct {
 	useCase usecase.UsuarioUseCase
@@ -35,13 +38,29 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 
 	// Mapear DTO a Entidad
 	usuario := entity.Usuario{
-		Nombre:   req.Nombre,
-		Email:    req.Email,
-		Password: req.Password,
-		Telefono: req.Telefono,
-		Ciudad:   req.Ciudad,
-		Distrito: req.Distrito,
+		Nombre:     req.Nombre,
+		Email:      req.Email,
+		Password:   req.Password,
+		Telefono:   req.Telefono,
+		Ciudad:     req.Ciudad,
+		Distrito:   req.Distrito,
+		FotoPerfil: req.FotoPerfil,
+		Bio:        req.Bio,
+
+
+		Rol:        req.Rol,
 	}
+
+	if req.DNIVerificado != nil {
+		usuario.DNIVerificado = *req.DNIVerificado
+	}
+	if req.Activo != nil {
+		usuario.Activo = *req.Activo
+	}
+	if req.EstaBaneado != nil {
+		usuario.EstaBaneado = *req.EstaBaneado
+	}
+
 
 	if err := h.useCase.Register(c.Request.Context(), &usuario); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -71,22 +90,52 @@ func (h *UsuarioHandler) GetByID(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*usuario))
 }
 
+
 // GetAll godoc
 // @Summary      Listar todos los usuarios
-// @Description  Obtiene una lista de todos los usuarios registrados
+// @Description  Obtiene una lista paginada de todos los usuarios con filtros avanzados
 // @Tags         usuarios
 // @Produce      json
-// @Success      200  {array}  dto.UsuarioPublicoDTO
+// @Param        page    query     int     false  "Número de página (default 1)"
+// @Param        limit   query     int     false  "Cantidad por página (default 10)"
+// @Param        search  query     string  false  "Filtrar por nombre o email"
+// @Param        rol     query     string  false  "Filtrar por rol (admin, moderator, user)"
+// @Param        estado  query     string  false  "Filtrar por estado (ACTIVO, BANEADO, INACTIVO)"
+// @Param        periodo query     string  false  "Filtrar por tiempo (7d, 30d, 90d, all)"
+// @Success      200     {object}  map[string]interface{}
 // @Router       /api/v1/usuarios [get]
 func (h *UsuarioHandler) GetAll(c *gin.Context) {
-	usuarios, err := h.useCase.GetAll(c.Request.Context())
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+
+	filters := repository.UsuarioFilters{
+		Search:  c.Query("search"),
+		Rol:     c.Query("rol"),
+		Estado:  c.Query("estado"),
+		Periodo: c.Query("periodo"),
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 10
+	}
+
+	offset := (page - 1) * limit
+
+	usuarios, total, err := h.useCase.GetAll(c.Request.Context(), limit, offset, filters)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTOList(usuarios))
+	c.JSON(http.StatusOK, gin.H{
+		"total": total,
+		"data":  dto.ToUsuarioPublicoDTOList(usuarios),
+	})
 }
+
 
 // Update godoc
 // @Summary      Actualizar perfil
@@ -110,11 +159,24 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	usuario := entity.Usuario{
 		IDUsuario:  id,
 		Nombre:     req.Nombre,
+		Email:      req.Email,
+		Password:   req.Password,
 		Telefono:   req.Telefono,
 		Ciudad:     req.Ciudad,
 		Distrito:   req.Distrito,
 		Bio:        req.Bio,
 		FotoPerfil: req.FotoPerfil,
+		Rol:        req.Rol,
+	}
+
+	if req.DNIVerificado != nil {
+		usuario.DNIVerificado = *req.DNIVerificado
+	}
+	if req.Activo != nil {
+		usuario.Activo = *req.Activo
+	}
+	if req.EstaBaneado != nil {
+		usuario.EstaBaneado = *req.EstaBaneado
 	}
 
 	if err := h.useCase.Update(c.Request.Context(), &usuario); err != nil {

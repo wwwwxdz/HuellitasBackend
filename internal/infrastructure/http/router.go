@@ -12,12 +12,18 @@ import (
 func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler) *gin.Engine {
 	r := gin.Default()
 
-	// Configuración de CORS
-	config := cors.DefaultConfig()
-	config.AllowAllOrigins = true
-	config.AllowMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
-	config.AllowHeaders = []string{"Origin", "Content-Type", "Accept", "Authorization"}
-	r.Use(cors.New(config))
+	// Configuración de CORS más robusta
+	r.Use(cors.New(cors.Config{
+		AllowOrigins: []string{
+			"http://localhost:4200",
+			"http://127.0.0.1:4200",
+		},
+		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: true,
+	}))
+
 
 	// Swagger documentation
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))

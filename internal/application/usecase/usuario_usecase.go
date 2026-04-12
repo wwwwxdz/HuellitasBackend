@@ -12,9 +12,11 @@ import (
 type UsuarioUseCase interface {
 	Register(ctx context.Context, usuario *entity.Usuario) error
 	GetByID(ctx context.Context, id string) (*entity.Usuario, error)
-	GetAll(ctx context.Context) ([]entity.Usuario, error)
+	GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 }
+
+
 
 type usuarioUseCase struct {
 	repo repository.UsuarioRepository
@@ -32,11 +34,18 @@ func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario)
 	}
 	usuario.IDUsuario = id
 
-	// Setear valores por defecto
-	usuario.Rol = "user"
-	usuario.Activo = true
+	// Setear valores por defecto si no vienen especificados
+	if usuario.Rol == "" {
+		usuario.Rol = "user"
+	}
+	// Activo por defecto es true en la entidad GORM, pero aquí aseguramos si es necesario.
+	// Si queremos que sea true por defecto solo si no se especificó, podemos chequear
+	// pero como Activo es bool, false es el valor cero.
+	// En este caso, el Handler ya se encarga de pasar el valor del DTO.
+	// Solo seteamos CreadoEn y ActualizadoEn que son responsabilidad del sistema.
 	usuario.CreadoEn = time.Now()
 	usuario.ActualizadoEn = time.Now()
+
 
 	// NOTA: El hasheo de contraseña debería ir aquí antes de guardar
 	// Por ahora lo guardamos directo para pruebas iniciales si así lo prefieres,
@@ -49,11 +58,14 @@ func (uc *usuarioUseCase) GetByID(ctx context.Context, id string) (*entity.Usuar
 	return uc.repo.GetByID(ctx, id)
 }
 
-func (uc *usuarioUseCase) GetAll(ctx context.Context) ([]entity.Usuario, error) {
-	return uc.repo.GetAll(ctx)
+func (uc *usuarioUseCase) GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error) {
+	return uc.repo.GetAll(ctx, limit, offset, filters)
 }
+
 
 func (uc *usuarioUseCase) Update(ctx context.Context, usuario *entity.Usuario) error {
 	usuario.ActualizadoEn = time.Now()
 	return uc.repo.Update(ctx, usuario)
 }
+
+

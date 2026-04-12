@@ -4,20 +4,22 @@ import (
 	"time"
 )
 
+
 type Usuario struct {
-	IDUsuario   string     `gorm:"column:id_usuario;type:varchar(10);primaryKey" json:"id_usuario"`
-	Nombre      string     `gorm:"not null" json:"nombre"`
-	Email       string     `gorm:"not null;uniqueIndex" json:"email"`
-	Telefono    string     `gorm:"not null" json:"telefono"`
-	Password    string     `json:"-"`
-	Ciudad      string     `gorm:"not null" json:"ciudad"`
+	IDUsuario   string         `gorm:"column:id_usuario;type:varchar(10);primaryKey" json:"id_usuario"`
+	Nombre      string         `gorm:"not null" json:"nombre"`
+	Email       string         `gorm:"not null;uniqueIndex" json:"email"`
+	Telefono    string         `gorm:"not null" json:"telefono"`
+	Password    string         `json:"-"`
+	Ciudad      string         `gorm:"not null" json:"ciudad"`
 	Distrito    string     `gorm:"not null" json:"distrito"`
 	FotoPerfil  string     `json:"foto_perfil"`
 	Bio         string     `json:"bio"`
-	DNIVerificado bool      `gorm:"default:false" json:"-"`
-	Rol         string     `gorm:"default:'user'" json:"rol"` // user | moderator | admin
-	EstaBaneado  bool       `gorm:"default:false" json:"-"`
-	Activo      bool       `gorm:"default:true" json:"activo"`
+
+	DNIVerificado bool         `gorm:"default:false" json:"dni_verificado"`
+	Rol         string         `gorm:"default:'user'" json:"rol"` // user | moderator | admin
+	EstaBaneado  bool          `gorm:"default:false" json:"esta_baneado"`
+	Activo      bool           `gorm:"default:true" json:"activo"`
 	UltimoLogin *time.Time `json:"ultimo_login"`
 	CreadoEn     time.Time  `json:"creado_en"`
 	ActualizadoEn time.Time `json:"actualizado_en"`

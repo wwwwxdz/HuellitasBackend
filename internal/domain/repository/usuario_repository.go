@@ -5,10 +5,19 @@ import (
 	"mascotas/internal/domain/entity"
 )
 
+type UsuarioFilters struct {
+	Search  string
+	Rol     string
+	Estado  string
+	Periodo string
+}
+
 type UsuarioRepository interface {
 	Create(ctx context.Context, usuario *entity.Usuario) error
 	GetByID(ctx context.Context, id string) (*entity.Usuario, error)
 	GetByEmail(ctx context.Context, email string) (*entity.Usuario, error)
-	GetAll(ctx context.Context) ([]entity.Usuario, error)
+	GetAll(ctx context.Context, limit, offset int, filters UsuarioFilters) ([]entity.Usuario, int64, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 }
+
+

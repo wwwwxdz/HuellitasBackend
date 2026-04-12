@@ -1081,6 +1081,13 @@
                 "telefono"
             ],
             "properties": {
+                "activo": {
+                    "type": "boolean"
+                },
+                "bio": {
+                    "type": "string",
+                    "example": "Amante de los animales y voluntario."
+                },
                 "ciudad": {
                     "type": "string",
                     "example": "Lima"
@@ -1089,9 +1096,19 @@
                     "type": "string",
                     "example": "Miraflores"
                 },
+                "dni_verificado": {
+                    "type": "boolean"
+                },
                 "email": {
                     "type": "string",
                     "example": "juan@example.com"
+                },
+                "esta_baneado": {
+                    "type": "boolean"
+                },
+                "foto_perfil": {
+                    "type": "string",
+                    "example": "https://ejemplo.com/foto.jpg"
                 },
                 "nombre": {
                     "type": "string",
@@ -1100,6 +1117,10 @@
                 "password": {
                     "type": "string",
                     "example": "segura123"
+                },
+                "rol": {
+                    "type": "string",
+                    "description": "user | moderator | admin"
                 },
                 "telefono": {
                     "type": "string",
@@ -1368,6 +1389,10 @@
                     "type": "string",
                     "example": "Miraflores"
                 },
+                "email": {
+                    "type": "string",
+                    "example": "juan@example.com"
+                },
                 "foto_perfil": {
                     "type": "string",
                     "example": "https://ejemplo.com/foto.jpg"
@@ -1375,6 +1400,13 @@
                 "nombre": {
                     "type": "string",
                     "example": "Juan Perez"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "segura123"
+                },
+                "rol": {
+                    "type": "string"
                 },
                 "telefono": {
                     "type": "string",
@@ -1385,6 +1417,16 @@
         "dto.UsuarioPublicoDTO": {
             "type": "object",
             "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "string",
+                    "example": "ACTIVO"
+                },
                 "foto_perfil": {
                     "type": "string"
                 },
@@ -1392,6 +1434,9 @@
                     "type": "string"
                 },
                 "nombre": {
+                    "type": "string"
+                },
+                "rol": {
                     "type": "string"
                 }
             }
@@ -1681,6 +1726,26 @@
                 "foto_perfil": {
                     "type": "string"
                 },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "rol": {
+                    "description": "user | moderator | admin",
+                    "type": "string"
+                },
+                "telefono": {
+                    "type": "string"
+                },
+                "ultimo_login": {
+                    "type": "string"
+                }
+            }
+        }
+    }
+}               },
                 "id_usuario": {
                     "type": "string"
                 },

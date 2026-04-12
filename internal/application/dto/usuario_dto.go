@@ -1,7 +1,47 @@
 package dto
 
 type UsuarioPublicoDTO struct {
-	IDUsuario  string `json:"id_usuario"`
-	Nombre     string `json:"nombre"`
-	FotoPerfil string `json:"foto_perfil"`
+	IDUsuario  string   `json:"id_usuario,omitempty"`
+	Nombre     string   `json:"nombre"`
+	Email      string   `json:"email"`
+	Password   string   `json:"password,omitempty"`
+	Telefono   string   `json:"telefono"`
+	Ciudad     string   `json:"ciudad"`
+	Distrito   string   `json:"distrito"`
+	Rol        string   `json:"rol"`
+	Estado     string   `json:"estado,omitempty"`
+	FotoPerfil string   `json:"foto_perfil"`
+	Bio        string   `json:"bio"`
+	CreadoEn   string   `json:"creado_en,omitempty"`
 }
+
+type CreateUsuarioRequest struct {
+	Nombre        string   `json:"nombre" binding:"required"`
+	Email         string   `json:"email" binding:"required,email"`
+	Password      string   `json:"password" binding:"required,min=6"`
+	Telefono      string   `json:"telefono"`
+	Ciudad        string   `json:"ciudad"`
+	Distrito      string   `json:"distrito"`
+	FotoPerfil    string   `json:"foto_perfil"`
+	Bio           string   `json:"bio"`
+	Rol           string   `json:"rol"`
+	DNIVerificado *bool    `json:"dni_verificado"`
+	Activo        *bool    `json:"activo"`
+	EstaBaneado   *bool    `json:"esta_baneado"`
+}
+
+type UpdateUsuarioRequest struct {
+	Nombre        string `json:"nombre"`
+	Email         string `json:"email"`
+	Password      string `json:"password"`
+	Telefono      string `json:"telefono"`
+	Ciudad        string `json:"ciudad"`
+	Distrito      string `json:"distrito"`
+	FotoPerfil    string `json:"foto_perfil"`
+	Bio           string `json:"bio"`
+	Rol           string `json:"rol"`
+	DNIVerificado *bool  `json:"dni_verificado"`
+	Activo        *bool  `json:"activo"`
+	EstaBaneado   *bool  `json:"esta_baneado"`
+}
+

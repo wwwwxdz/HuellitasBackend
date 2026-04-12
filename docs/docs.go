@@ -1087,6 +1087,10 @@ const docTemplate = `{
                 "telefono"
             ],
             "properties": {
+                "bio": {
+                    "type": "string",
+                    "example": "Amante de los animales y voluntario en refugios."
+                },
                 "ciudad": {
                     "type": "string",
                     "example": "Lima"
@@ -1097,15 +1101,24 @@ const docTemplate = `{
                 },
                 "email": {
                     "type": "string",
-                    "example": "juan@example.com"
+                    "example": "juan.perez4@example.com"
+                },
+                "foto_perfil": {
+                    "type": "string",
+                    "example": "https://ejemplo.com/fotos/perfil_juan.jpg"
                 },
                 "nombre": {
                     "type": "string",
-                    "example": "Juan Perez"
+                    "example": "Juan Pérez"
                 },
                 "password": {
                     "type": "string",
-                    "example": "segura123"
+                    "example": "passwordSeguro123"
+                },
+                "rol": {
+                    "type": "string",
+                    "example": "user",
+                    "description": "user | moderator | admin"
                 },
                 "telefono": {
                     "type": "string",
@@ -1374,6 +1387,10 @@ const docTemplate = `{
                     "type": "string",
                     "example": "Miraflores"
                 },
+                "email": {
+                    "type": "string",
+                    "example": "juan@example.com"
+                },
                 "foto_perfil": {
                     "type": "string",
                     "example": "https://ejemplo.com/foto.jpg"
@@ -1381,6 +1398,13 @@ const docTemplate = `{
                 "nombre": {
                     "type": "string",
                     "example": "Juan Perez"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "segura123"
+                },
+                "rol": {
+                    "type": "string"
                 },
                 "telefono": {
                     "type": "string",
@@ -1391,6 +1415,28 @@ const docTemplate = `{
         "dto.UsuarioPublicoDTO": {
             "type": "object",
             "properties": {
+                "bio": {
+                    "type": "string",
+                    "example": "Amante de los animales y voluntario en refugios."
+                },
+                "ciudad": {
+                    "type": "string",
+                    "example": "Lima"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "distrito": {
+                    "type": "string",
+                    "example": "Miraflores"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "string",
+                    "example": "ACTIVO"
+                },
                 "foto_perfil": {
                     "type": "string"
                 },
@@ -1399,6 +1445,17 @@ const docTemplate = `{
                 },
                 "nombre": {
                     "type": "string"
+                },
+                "password": {
+                    "type": "string",
+                    "example": "passwordSeguro123"
+                },
+                "rol": {
+                    "type": "string"
+                },
+                "telefono": {
+                    "type": "string",
+                    "example": "+51999888777"
                 }
             }
         },

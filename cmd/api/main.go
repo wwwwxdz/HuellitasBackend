@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
 	router_http "mascotas/internal/infrastructure/http"
@@ -102,6 +103,7 @@ func main() {
 	usuarioRepo    := persistence.NewPostgresUsuarioRepository(db)
 	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
+
 
 	// Iniciar servidor HTTP
 	r := router_http.NewRouter(reporteHandler, usuarioHandler)

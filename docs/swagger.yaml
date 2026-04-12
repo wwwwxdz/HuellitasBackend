@@ -158,20 +158,35 @@ definitions:
     type: object
   dto.CreateUsuarioRequest:
     properties:
+      activo:
+        type: boolean
+      bio:
+        example: Amante de los animales y voluntario.
+        type: string
       ciudad:
         example: Lima
         type: string
       distrito:
         example: Miraflores
         type: string
+      dni_verificado:
+        type: boolean
       email:
         example: juan@example.com
+        type: string
+      esta_baneado:
+        type: boolean
+      foto_perfil:
+        example: https://ejemplo.com/foto.jpg
         type: string
       nombre:
         example: Juan Perez
         type: string
       password:
         example: segura123
+        type: string
+      rol:
+        description: user | moderator | admin
         type: string
       telefono:
         example: "+51999888777"
@@ -363,11 +378,19 @@ definitions:
       distrito:
         example: Miraflores
         type: string
+      email:
+        example: juan@example.com
+        type: string
       foto_perfil:
         example: https://ejemplo.com/foto.jpg
         type: string
       nombre:
         example: Juan Perez
+        type: string
+      password:
+        example: segura123
+        type: string
+      rol:
         type: string
       telefono:
         example: "+51999888777"
@@ -375,11 +398,20 @@ definitions:
     type: object
   dto.UsuarioPublicoDTO:
     properties:
+      creado_en:
+        type: string
+      email:
+        type: string
+      estado:
+        example: ACTIVO
+        type: string
       foto_perfil:
         type: string
       id_usuario:
         type: string
       nombre:
+        type: string
+      rol:
         type: string
     type: object
   entity.Chat:
@@ -1131,4 +1163,3 @@ paths:
       summary: Bloquear usuario
       tags:
       - usuarios
-swagger: "2.0"
