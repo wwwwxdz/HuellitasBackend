@@ -39,6 +39,16 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 	return comentarios, nil
 }
 
+func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentario string) (*entity.ComentarioReporte, error) {
+	var comentario entity.ComentarioReporte
+	if err := r.db.WithContext(ctx).
+		Preload("Usuario").
+		First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
+		return nil, err
+	}
+	return &comentario, nil
+}
+
 func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario, idUsuario string) error {
 	// Eliminación lógica — solo el autor puede eliminar
 	return r.db.WithContext(ctx).

@@ -24,32 +24,33 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	var reportes []entity.ReporteMascota
 
 	query := r.db.WithContext(ctx).
-		Select(`*,
+		Table("reporte_mascotas AS rm").
+		Select(`rm.*,
 			(SELECT COUNT(*) FROM comentario_reportes c
-			 WHERE c.id_reporte_mascota = id_reporte_mascota
+			 WHERE c.id_reporte_mascota = rm.id_reporte_mascota
 			 AND c.esta_eliminado = false) AS total_comentarios,
 			(SELECT COUNT(*) FROM like_reportes l
-			 WHERE l.id_reporte_mascota = id_reporte_mascota) AS total_likes`).
+			 WHERE l.id_reporte_mascota = rm.id_reporte_mascota) AS total_likes`).
 		Preload("Imagenes").
 		Preload("Usuario")
 
 	if filtros.Search != "" {
-		query = query.Where("nombre ILIKE ?", "%"+filtros.Search+"%")
+		query = query.Where("rm.nombre ILIKE ?", "%"+filtros.Search+"%")
 	}
 	if filtros.Estado != 0 {
-		query = query.Where("estado = ?", filtros.Estado)
+		query = query.Where("rm.estado = ?", filtros.Estado)
 	}
 	if filtros.Ubicacion != "" {
-		query = query.Where("ubicacion ILIKE ?", "%"+filtros.Ubicacion+"%")
+		query = query.Where("rm.ubicacion ILIKE ?", "%"+filtros.Ubicacion+"%")
 	}
 	if filtros.StartDate != "" {
-		query = query.Where("creado_en >= ?", filtros.StartDate)
+		query = query.Where("rm.creado_en >= ?", filtros.StartDate)
 	}
 	if filtros.EndDate != "" {
-		query = query.Where("creado_en <= ?", filtros.EndDate+" 23:59:59")
+		query = query.Where("rm.creado_en <= ?", filtros.EndDate+" 23:59:59")
 	}
 
-	if err := query.Order("creado_en DESC").Find(&reportes).Error; err != nil {
+	if err := query.Order("rm.creado_en DESC").Find(&reportes).Error; err != nil {
 		return nil, err
 	}
 	return reportes, nil

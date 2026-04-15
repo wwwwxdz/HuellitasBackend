@@ -35,16 +35,11 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 		return nil, err
 	}
 	// Recargar con usuario
-	lista, err := uc.repo.FindByReporte(ctx, idReporte)
+	recargado, err := uc.repo.FindByID(ctx, id)
 	if err != nil {
 		return comentario, nil
 	}
-	for _, c := range lista {
-		if c.IDComentario == id {
-			return &c, nil
-		}
-	}
-	return comentario, nil
+	return recargado, nil
 }
 
 func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error) {
@@ -59,7 +54,12 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 	if err := uc.repo.Create(ctx, comentario); err != nil {
 		return nil, err
 	}
-	return comentario, nil
+	// Recargar con usuario
+	recargado, err := uc.repo.FindByID(ctx, id)
+	if err != nil {
+		return comentario, nil
+	}
+	return recargado, nil
 }
 
 func (uc *comentarioUseCase) ListarPorReporte(ctx context.Context, idReporte string) ([]entity.ComentarioReporte, error) {

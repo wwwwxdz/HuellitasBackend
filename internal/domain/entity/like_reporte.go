@@ -11,5 +11,5 @@ type LikeReporte struct {
 
 	// Relaciones
 	Usuario        Usuario        `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"-"`
-	ReporteMascota ReporteMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"-"`
+	ReporteMascota ReporteMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"reporte_mascota,omitempty"`
 }

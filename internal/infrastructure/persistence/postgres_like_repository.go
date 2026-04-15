@@ -69,6 +69,8 @@ func (r *postgresLikeRepository) LikesPorUsuario(ctx context.Context, idUsuario 
 	var likes []entity.LikeReporte
 	err := r.db.WithContext(ctx).
 		Where("id_usuario = ?", idUsuario).
+		Preload("ReporteMascota").
+		Preload("ReporteMascota.Imagenes").
 		Order("creado_en DESC").
 		Find(&likes).Error
 	return likes, err

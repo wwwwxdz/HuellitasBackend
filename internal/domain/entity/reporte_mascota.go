@@ -43,3 +43,8 @@ type ReporteMascota struct {
 	TotalComentarios int `gorm:"->" json:"total_comentarios"`
 	TotalLikes       int `gorm:"->" json:"total_likes"`
 }
+
+// TableName fuerza el nombre exacto de la tabla en Supabase
+func (ReporteMascota) TableName() string {
+	return "reporte_mascotas"
+}
