@@ -5,9 +5,17 @@ import (
 	"mascotas/internal/domain/entity"
 )
 
+type ReporteFiltros struct {
+	Search    string // busca en nombre
+	Estado    int    // 1=encontrado 2=perdido 3=avistado (0=todos)
+	Ubicacion string // busca en ubicacion
+	StartDate string // YYYY-MM-DD
+	EndDate   string // YYYY-MM-DD
+}
+
 type ReporteMascotaRepository interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
-	FindAll(ctx context.Context) ([]entity.ReporteMascota, error)
+	FindAll(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, error)
 	FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error

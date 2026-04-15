@@ -4,7 +4,7 @@ package dto
 type CreateReporteMascotaRequest struct {
 	IDUsuario                 string  `json:"id_usuario" binding:"required"`
 	Tipo                      string  `json:"tipo" binding:"required" example:"perro"`
-	Estado                    string  `json:"estado" binding:"required" example:"perdido"`
+	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3" example:"2"` // 1=encontrado 2=perdido 3=avistado
 	Raza                      string  `json:"raza" example:"Labrador"`
 	Nombre                    string  `json:"nombre" example:"Fido"`
 	Sexo                      string  `json:"sexo" example:"M"`
@@ -18,12 +18,14 @@ type CreateReporteMascotaRequest struct {
 	Longitud                  float64 `json:"longitud" example:"-77.042793"`
 	FechaAvistamiento         string  `json:"fecha_avistamiento" example:"2024-04-08"`
 	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
+	Ubicacion                 string  `json:"ubicacion" example:"Miraflores, Lima"`
+	Imagenes                  []string `json:"imagenes"`
 }
 
 // UpdateReporteMascotaRequest define los campos que se pueden actualizar en un reporte.
 type UpdateReporteMascotaRequest struct {
 	IDUsuario                 string  `json:"id_usuario"`
-	Tipo                      string  `json:"tipo" example:"perdido"`
+	Tipo                      string  `json:"tipo" example:"perro"`
 	Raza                      string  `json:"raza" example:"Labrador"`
 	Nombre                    string  `json:"nombre" example:"Fido"`
 	Sexo                      string  `json:"sexo" example:"M"`
@@ -33,10 +35,11 @@ type UpdateReporteMascotaRequest struct {
 	Pelo                      string  `json:"pelo" example:"corto"`
 	CaracteristicasEspeciales string  `json:"caracteristicas_especiales" example:"mancha en la oreja"`
 	Descripcion               string  `json:"descripcion" example:"Se alcanzó a ver por el mercado"`
-	Estado                    string  `json:"estado" example:"avistado"`
+	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado
 	Latitud                   float64 `json:"latitud" example:"-12.046374"`
 	Longitud                  float64 `json:"longitud" example:"-77.042793"`
 	FechaAvistamiento         string  `json:"fecha_avistamiento" example:"2024-04-08"`
 	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
 	EstaArchivado             *bool   `json:"esta_archivado" example:"false"`
+	Ubicacion                 string  `json:"ubicacion" example:"Miraflores, Lima"`
 }

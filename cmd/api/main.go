@@ -86,6 +86,7 @@ func main() {
 		&entity.ImagenMascota{},
 		&entity.HistorialReporteMascota{},
 		&entity.ComentarioReporte{},
+		&entity.LikeReporte{},
 		&entity.RegistroUso{},
 		// Nivel 4 - Dependen de IntentoComparacion y/o ReporteMascota
 		&entity.CoincidenciaComparacion{},
@@ -104,9 +105,18 @@ func main() {
 	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
 
+	authUC      := usecase.NewAuthUseCase(usuarioRepo)
+	authHandler := handlers.NewAuthHandler(authUC)
+
+	comentarioRepo    := persistence.NewPostgresComentarioRepository(db)
+	comentarioUC      := usecase.NewComentarioUseCase(comentarioRepo)
+	comentarioHandler := handlers.NewComentarioHandler(comentarioUC)
+
+	likeRepo    := persistence.NewPostgresLikeRepository(db)
+	likeHandler := handlers.NewLikeHandler(likeRepo)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler)
 
 	port := os.Getenv("PORT")
 	if port == "" {

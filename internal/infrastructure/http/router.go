@@ -9,8 +9,9 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler) *gin.Engine {
 	r := gin.Default()
+	r.RedirectTrailingSlash = false
 
 	// Configuración de CORS más robusta
 	r.Use(cors.New(cors.Config{
@@ -28,24 +29,37 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler) *
 	// Swagger documentation
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
+	// Auth
+	r.POST("/auth/login", ah.Login)
+
 	api := r.Group("/api/v1")
 	{
 		reportes := api.Group("/reportes")
 		{
-			reportes.POST("/", h.Create)
-			reportes.GET("/", h.GetAll)
+			reportes.POST("", h.Create)
+			reportes.GET("", h.GetAll)
 			reportes.GET("/:id", h.GetByID)
 			reportes.PUT("/:id", h.Update)
 			reportes.DELETE("/:id", h.Delete)
+			// Comentarios
+			reportes.POST("/:id/comentarios", ch.Comentar)
+			reportes.GET("/:id/comentarios", ch.Listar)
+			reportes.POST("/:id/comentarios/:comentario_id/responder", ch.Responder)
+			reportes.DELETE("/:id/comentarios/:comentario_id", ch.Eliminar)
+			// Likes
+			reportes.POST("/:id/likes", lh.Toggle)
+			reportes.GET("/:id/likes", lh.GetLikes)
 		}
 
 		usuarios := api.Group("/usuarios")
 		{
-			usuarios.POST("/", uh.Register)
-			usuarios.GET("/", uh.GetAll)
+			usuarios.POST("", uh.Register)
+			usuarios.GET("", uh.GetAll)
 			usuarios.GET("/stats", uh.GetStats)
 			usuarios.GET("/:id", uh.GetByID)
 			usuarios.PUT("/:id", uh.Update)
+			// Historial de likes del usuario
+			usuarios.GET("/:id/likes", lh.LikesPorUsuario)
 		}
 	}
 

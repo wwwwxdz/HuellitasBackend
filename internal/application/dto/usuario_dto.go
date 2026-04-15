@@ -1,19 +1,18 @@
 package dto
 
 type UsuarioPublicoDTO struct {
-	IDUsuario  string   `json:"id_usuario,omitempty"`
-	Nombre     string   `json:"nombre"`
-	Email      string   `json:"email"`
-	Password   string   `json:"password,omitempty"`
-	Telefono   string   `json:"telefono"`
-	Ciudad     string   `json:"ciudad"`
-	Distrito   string   `json:"distrito"`
-	Rol           string   `json:"rol"`
-	Activo        bool     `json:"activo"`
-	EstaBaneado   bool     `json:"esta_baneado"`
-	FotoPerfil    string   `json:"foto_perfil"`
-	Bio           string   `json:"bio"`
-	CreadoEn      string   `json:"creado_en,omitempty"`
+	IDUsuario   string `json:"id_usuario,omitempty"`
+	Nombre      string `json:"nombre"`
+	Email       string `json:"email"`
+	Telefono    string `json:"telefono"`
+	Ciudad      string `json:"ciudad"`
+	Distrito    string `json:"distrito"`
+	Rol         string `json:"rol"`
+	Activo      bool   `json:"activo"`
+	EstaBaneado bool   `json:"esta_baneado"`
+	FotoPerfil  string `json:"foto_perfil"`
+	Bio         string `json:"bio"`
+	CreadoEn    string `json:"creado_en,omitempty"`
 }
 
 type CreateUsuarioRequest struct {

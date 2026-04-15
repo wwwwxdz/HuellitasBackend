@@ -2,11 +2,13 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"time"
 
 	gonanoid "github.com/matoous/go-nanoid/v2"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type UsuarioUseCase interface {
@@ -47,10 +49,12 @@ func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario)
 	usuario.CreadoEn = time.Now()
 	usuario.ActualizadoEn = time.Now()
 
-
-	// NOTA: El hasheo de contraseña debería ir aquí antes de guardar
-	// Por ahora lo guardamos directo para pruebas iniciales si así lo prefieres,
-	// pero lo ideal es usar bcrypt.
+	// Hashear contraseña
+	hashed, err := bcrypt.GenerateFromPassword([]byte(usuario.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return errors.New("error procesando contraseña")
+	}
+	usuario.Password = string(hashed)
 
 	return uc.repo.Create(ctx, usuario)
 }
@@ -70,6 +74,16 @@ func (uc *usuarioUseCase) GetStats(ctx context.Context) (repository.UsuarioStats
 
 func (uc *usuarioUseCase) Update(ctx context.Context, usuario *entity.Usuario) error {
 	usuario.ActualizadoEn = time.Now()
+
+	// Solo hashear si viene una nueva contraseña
+	if usuario.Password != "" {
+		hashed, err := bcrypt.GenerateFromPassword([]byte(usuario.Password), bcrypt.DefaultCost)
+		if err != nil {
+			return errors.New("error procesando contraseña")
+		}
+		usuario.Password = string(hashed)
+	}
+
 	return uc.repo.Update(ctx, usuario)
 }
 

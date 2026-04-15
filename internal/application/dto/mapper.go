@@ -7,7 +7,6 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		IDUsuario:    u.IDUsuario,
 		Nombre:       u.Nombre,
 		Email:        u.Email,
-		Password:     u.Password,
 		Telefono:     u.Telefono,
 		Ciudad:       u.Ciudad,
 		Distrito:     u.Distrito,
@@ -31,10 +30,12 @@ func ToUsuarioPublicoDTOList(usuarios []entity.Usuario) []UsuarioPublicoDTO {
 
 func ToImagenMascotaDTO(i entity.ImagenMascota) ImagenMascotaDTO {
 	return ImagenMascotaDTO{
-		IDImagenMascota: i.IDImagenMascota,
-		URL:             i.URL,
-		EsPrincipal:     i.EsPrincipal,
-		CreadoEn:        i.CreadoEn,
+		IDImagenMascota:  i.IDImagenMascota,
+		IDReporteMascota: i.IDReporteMascota,
+		URL:              i.URL,
+		EsPrincipal:      i.EsPrincipal,
+		EmbeddingModelo:  i.EmbeddingModelo,
+		CreadoEn:         i.CreadoEn,
 	}
 }
 
@@ -63,9 +64,19 @@ func ToChatDTO(c *entity.Chat) *ChatDTO {
 }
 
 func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
+	var principal *ImagenMascotaDTO
 	imagenesDTO := make([]ImagenMascotaDTO, len(r.Imagenes))
 	for i, img := range r.Imagenes {
-		imagenesDTO[i] = ToImagenMascotaDTO(img)
+		dto := ToImagenMascotaDTO(img)
+		imagenesDTO[i] = dto
+		if img.EsPrincipal && principal == nil {
+			principal = &dto
+		}
+	}
+
+	// Si no hay principal marcada, usamos la primera
+	if principal == nil && len(imagenesDTO) > 0 {
+		principal = &imagenesDTO[0]
 	}
 
 	return ReporteMascotaDTO{
@@ -90,10 +101,34 @@ func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
 		EstaArchivado:             r.EstaArchivado,
 		CreadoEn:                  r.CreadoEn,
 		ActualizadoEn:             r.ActualizadoEn,
+		Ubicacion:                 r.Ubicacion,
+		ImagenPrincipal:           principal,
 		Usuario:                   ToUsuarioPublicoDTO(r.Usuario),
 		Chat:                      ToChatDTO(r.Chat),
 		Imagenes:                  imagenesDTO,
 	}
+}
+
+func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimplificadoDTO {
+	dto := ToReporteMascotaDTO(r)
+	return ReporteMascotaSimplificadoDTO{
+		IDReporteMascota: dto.IDReporteMascota,
+		Nombre:           dto.Nombre,
+		Estado:           dto.Estado,
+		Ubicacion:        dto.Ubicacion,
+		CreadoEn:         dto.CreadoEn,
+		ImagenPrincipal:  dto.ImagenPrincipal,
+		TotalComentarios: r.TotalComentarios,
+		TotalLikes:       r.TotalLikes,
+	}
+}
+
+func ToReporteMascotaSimplificadoDTOList(reportes []entity.ReporteMascota) []ReporteMascotaSimplificadoDTO {
+	dtos := make([]ReporteMascotaSimplificadoDTO, len(reportes))
+	for i, r := range reportes {
+		dtos[i] = ToReporteMascotaSimplificadoDTO(r)
+	}
+	return dtos
 }
 
 func ToReporteMascotaDTOList(reportes []entity.ReporteMascota) []ReporteMascotaDTO {

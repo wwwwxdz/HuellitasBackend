@@ -201,13 +201,17 @@ definitions:
     type: object
   dto.ImagenMascotaDTO:
     properties:
-      creado_en:
+      id_imagen_mascota:
+        type: string
+      id_reporte_mascota:
+        type: string
+      url:
         type: string
       es_principal:
         type: boolean
-      id_image_mascota:
+      embedding_modelo:
         type: string
-      url:
+      creado_en:
         type: string
     type: object
   dto.IntentoComparacionDTO:
@@ -311,8 +315,27 @@ definitions:
         type: string
       tipo:
         type: string
+      ubicacion:
+        type: string
+      imagen_principal:
+        $ref: '#/definitions/dto.ImagenMascotaDTO'
       usuario:
         $ref: '#/definitions/dto.UsuarioPublicoDTO'
+    type: object
+  dto.ReporteMascotaSimplificadoDTO:
+    properties:
+      creado_en:
+        type: string
+      estado:
+        type: string
+      id_reporte_mascota:
+        type: string
+      imagen_principal:
+        $ref: '#/definitions/dto.ImagenMascotaDTO'
+      nombre:
+        type: string
+      ubicacion:
+        type: string
     type: object
   dto.UpdateReporteMascotaRequest:
     properties:
@@ -642,7 +665,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/dto.ReporteMascotaDTO'
+              $ref: '#/definitions/dto.ReporteMascotaSimplificadoDTO'
             type: array
         "500":
           description: Internal Server Error

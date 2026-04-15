@@ -1,0 +1,62 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"mascotas/internal/application/dto"
+	"mascotas/internal/domain/repository"
+	"os"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type AuthUseCase interface {
+	Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error)
+}
+
+type authUseCase struct {
+	repo repository.UsuarioRepository
+}
+
+func NewAuthUseCase(repo repository.UsuarioRepository) AuthUseCase {
+	return &authUseCase{repo: repo}
+}
+
+func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error) {
+	usuario, err := uc.repo.GetByEmail(ctx, req.Email)
+	if err != nil {
+		return nil, errors.New("credenciales incorrectas")
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(usuario.Password), []byte(req.Password)); err != nil {
+		return nil, errors.New("credenciales incorrectas")
+	}
+
+	// Solo moderador y admin pueden entrar
+	if usuario.Rol != "moderator" && usuario.Rol != "admin" {
+		return nil, errors.New("acceso denegado")
+	}
+
+	if usuario.EstaBaneado {
+		return nil, errors.New("usuario baneado")
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"id_usuario": usuario.IDUsuario,
+		"email":      usuario.Email,
+		"rol":        usuario.Rol,
+		"exp":        time.Now().Add(24 * time.Hour).Unix(),
+	})
+
+	tokenString, err := token.SignedString([]byte(os.Getenv("JWT_SECRET")))
+	if err != nil {
+		return nil, errors.New("error generando token")
+	}
+
+	return &dto.LoginResponse{
+		Token:   tokenString,
+		Usuario: dto.ToUsuarioPublicoDTO(*usuario),
+	}, nil
+}

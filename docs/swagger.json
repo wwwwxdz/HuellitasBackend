@@ -28,7 +28,7 @@
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/dto.ReporteMascotaDTO"
+                                "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
                             }
                         }
                     },
@@ -1131,16 +1131,22 @@
         "dto.ImagenMascotaDTO": {
             "type": "object",
             "properties": {
-                "creado_en": {
+                "id_imagen_mascota": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "url": {
                     "type": "string"
                 },
                 "es_principal": {
                     "type": "boolean"
                 },
-                "id_image_mascota": {
+                "embedding_modelo": {
                     "type": "string"
                 },
-                "url": {
+                "creado_en": {
                     "type": "string"
                 }
             }
@@ -1297,8 +1303,37 @@
                 "tipo": {
                     "type": "string"
                 },
+                "ubicacion": {
+                    "type": "string"
+                },
+                "imagen_principal": {
+                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                },
                 "usuario": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
+        "dto.ReporteMascotaSimplificadoDTO": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "imagen_principal": {
+                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "ubicacion": {
+                    "type": "string"
                 }
             }
         },

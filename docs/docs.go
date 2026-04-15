@@ -34,7 +34,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/dto.ReporteMascotaDTO"
+                                "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
                             }
                         }
                     },
@@ -1295,8 +1295,37 @@ const docTemplate = `{
                 "tipo": {
                     "type": "string"
                 },
+                "ubicacion": {
+                    "type": "string"
+                },
+                "imagen_principal": {
+                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                },
                 "usuario": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
+        "dto.ReporteMascotaSimplificadoDTO": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "imagen_principal": {
+                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "ubicacion": {
+                    "type": "string"
                 }
             }
         },
