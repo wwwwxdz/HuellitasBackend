@@ -14,6 +14,7 @@ import (
 
 type AuthUseCase interface {
 	Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error)
+	Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error)
 }
 
 type authUseCase struct {
@@ -42,6 +43,7 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		"id_usuario": usuario.IDUsuario,
 		"email":      usuario.Email,
 		"rol":        usuario.Rol,
+		"permisos":   usuario.Permisos,
 		"exp":        time.Now().Add(24 * time.Hour).Unix(),
 	})
 
@@ -54,4 +56,16 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		Token:   tokenString,
 		Usuario: dto.ToUsuarioPublicoDTO(*usuario),
 	}, nil
+}
+
+func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error) {
+	usuario, err := uc.repo.GetByID(ctx, idUsuario)
+	if err != nil {
+		return nil, errors.New("usuario no encontrado")
+	}
+	if usuario.EstaBaneado {
+		return nil, errors.New("usuario baneado")
+	}
+	result := dto.ToUsuarioPublicoDTO(*usuario)
+	return &result, nil
 }

@@ -164,7 +164,45 @@ func (h *UsuarioHandler) GetStats(c *gin.Context) {
 }
 
 
-// Update godoc
+// UpdatePermisos godoc
+// @Summary      Actualizar permisos de un usuario
+// @Description  Asigna o reemplaza los permisos (vistas + acciones) de un usuario
+// @Tags         usuarios
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string                      true  "ID del usuario"
+// @Param        permisos body      dto.UpdatePermisosRequest   true  "Lista de permisos"
+// @Success      200      {object}  dto.UsuarioPublicoDTO
+// @Router       /api/v1/usuarios/{id}/permisos [put]
+func (h *UsuarioHandler) UpdatePermisos(c *gin.Context) {
+	id := c.Param("id")
+	var req dto.UpdatePermisosRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Mapear DTO a entity.PermisoList
+	permisos := make(entity.PermisoList, len(req.Permisos))
+	for i, p := range req.Permisos {
+		permisos[i] = entity.Permiso{
+			Vista:    p.Vista,
+			Acciones: p.Acciones,
+		}
+	}
+
+	if err := h.useCase.UpdatePermisos(c.Request.Context(), id, permisos); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	updated, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Usuario no encontrado"})
+		return
+	}
+	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
+}
 // @Summary      Actualizar perfil
 // @Description  Actualiza los datos del perfil de un usuario
 // @Tags         usuarios

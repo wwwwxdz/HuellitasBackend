@@ -2,6 +2,7 @@ package http
 
 import (
 	"mascotas/internal/infrastructure/http/handlers"
+	"mascotas/internal/infrastructure/http/middleware"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -31,6 +32,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 
 	// Auth
 	r.POST("/auth/login", ah.Login)
+	r.GET("/auth/me", middleware.JWTAuth(), ah.Me)
 
 	api := r.Group("/api/v1")
 	{
@@ -65,6 +67,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.GET("/stats", uh.GetStats)
 			usuarios.GET("/:id", uh.GetByID)
 			usuarios.PUT("/:id", uh.Update)
+			usuarios.PUT("/:id/permisos", uh.UpdatePermisos)
 			// Historial de likes del usuario
 			usuarios.GET("/:id/likes", lh.LikesPorUsuario)
 			// Posts creados por el usuario

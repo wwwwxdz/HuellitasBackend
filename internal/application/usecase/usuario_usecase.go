@@ -17,6 +17,7 @@ type UsuarioUseCase interface {
 	GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error)
 	GetStats(ctx context.Context) (repository.UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
+	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 }
 
 
@@ -87,4 +88,7 @@ func (uc *usuarioUseCase) Update(ctx context.Context, usuario *entity.Usuario) e
 	return uc.repo.Update(ctx, usuario)
 }
 
+func (uc *usuarioUseCase) UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error {
+	return uc.repo.UpdatePermisos(ctx, id, permisos)
+}
 

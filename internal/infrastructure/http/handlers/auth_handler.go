@@ -16,7 +16,30 @@ func NewAuthHandler(uc usecase.AuthUseCase) *AuthHandler {
 	return &AuthHandler{useCase: uc}
 }
 
-// Login godoc
+// Me godoc
+// @Summary      Obtener usuario autenticado
+// @Description  Devuelve el perfil y permisos actuales del usuario autenticado
+// @Tags         auth
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  dto.UsuarioPublicoDTO
+// @Failure      401  {object}  map[string]string
+// @Router       /auth/me [get]
+func (h *AuthHandler) Me(c *gin.Context) {
+	idUsuario, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
+	resp, err := h.useCase.Me(c.Request.Context(), idUsuario.(string))
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
 // @Summary      Iniciar sesión
 // @Description  Autentica a un moderador o admin y devuelve un token JWT
 // @Tags         auth

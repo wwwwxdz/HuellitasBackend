@@ -3,19 +3,27 @@ package dto
 import "mascotas/internal/domain/entity"
 
 func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
+	permisos := make([]PermisoDTO, 0)
+	for _, p := range u.Permisos {
+		permisos = append(permisos, PermisoDTO{
+			Vista:    p.Vista,
+			Acciones: p.Acciones,
+		})
+	}
 	return UsuarioPublicoDTO{
-		IDUsuario:    u.IDUsuario,
-		Nombre:       u.Nombre,
-		Email:        u.Email,
-		Telefono:     u.Telefono,
-		Ciudad:       u.Ciudad,
-		Distrito:     u.Distrito,
-		Rol:          u.Rol,
-		Activo:       u.Activo,
-		EstaBaneado:  u.EstaBaneado,
-		FotoPerfil:   u.FotoPerfil,
-		Bio:          u.Bio,
-		CreadoEn:     u.CreadoEn.Format("Jan 02, 2006"),
+		IDUsuario:   u.IDUsuario,
+		Nombre:      u.Nombre,
+		Email:       u.Email,
+		Telefono:    u.Telefono,
+		Ciudad:      u.Ciudad,
+		Distrito:    u.Distrito,
+		Rol:         u.Rol,
+		Permisos:    permisos,
+		Activo:      u.Activo,
+		EstaBaneado: u.EstaBaneado,
+		FotoPerfil:  u.FotoPerfil,
+		Bio:         u.Bio,
+		CreadoEn:    u.CreadoEn.Format("Jan 02, 2006"),
 	}
 }
 

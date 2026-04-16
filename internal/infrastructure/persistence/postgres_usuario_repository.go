@@ -156,6 +156,12 @@ func (r *postgresUsuarioRepository) Delete(ctx context.Context, id string) error
 	return r.db.WithContext(ctx).Where("id_usuario = ?", id).Delete(&entity.Usuario{}).Error
 }
 
+func (r *postgresUsuarioRepository) UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error {
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("id_usuario = ?", id).
+		Update("permisos", permisos).Error
+}
+
 
 
 
