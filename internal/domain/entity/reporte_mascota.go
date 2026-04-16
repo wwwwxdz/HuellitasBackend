@@ -40,8 +40,9 @@ type ReporteMascota struct {
 	Imagenes []ImagenMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"imagenes,omitempty"`
 
 	// Campos calculados (no columnas de DB)
-	TotalComentarios int `gorm:"->" json:"total_comentarios"`
-	TotalLikes       int `gorm:"->" json:"total_likes"`
+	TotalComentarios int  `gorm:"-" json:"total_comentarios"`
+	TotalLikes       int  `gorm:"-" json:"total_likes"`
+	LikedPorUsuario  bool `gorm:"-" json:"liked_por_usuario"`
 }
 
 // TableName fuerza el nombre exacto de la tabla en Supabase

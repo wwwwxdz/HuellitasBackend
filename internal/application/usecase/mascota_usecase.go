@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
@@ -13,7 +14,7 @@ import (
 
 type ReporteMascotaUseCase interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
-	GetAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error)
+	GetAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error)
 	GetByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error
@@ -29,15 +30,20 @@ func NewReporteMascotaUseCase(repo repository.ReporteMascotaRepository) ReporteM
 
 // geocodificarUbicacion convierte lat/long en una cadena corta legible usando Nominatim.
 // Resultado esperado: "Miraflores, Lima" o "Langa, Huarochirí"
+var geocodingClient = &http.Client{Timeout: 3 * time.Second}
+
 func geocodificarUbicacion(lat, lon float64) string {
 	url := fmt.Sprintf("https://nominatim.openstreetmap.org/reverse?format=json&lat=%f&lon=%f", lat, lon)
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("User-Agent", "HuellitasApp/1.0")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil || resp.StatusCode != 200 {
+	resp, err := geocodingClient.Do(req)
+	if err != nil {
 		return ""
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return ""
+	}
 
 	var result struct {
 		Address struct {
@@ -93,7 +99,10 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 	}
 
 	for i := range reporte.Imagenes {
-		imgID, _ := gonanoid.New(10)
+		imgID, err := gonanoid.New(10)
+		if err != nil {
+			return err
+		}
 		reporte.Imagenes[i].IDImagenMascota = imgID
 		reporte.Imagenes[i].IDReporteMascota = id
 	}
@@ -101,7 +110,7 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 	return uc.repo.Create(ctx, reporte)
 }
 
-func (uc *reporteMascotaUseCase) GetAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error) {
+func (uc *reporteMascotaUseCase) GetAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error) {
 	return uc.repo.FindAll(ctx, filtros)
 }
 

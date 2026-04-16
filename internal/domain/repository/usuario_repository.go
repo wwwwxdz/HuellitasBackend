@@ -25,9 +25,9 @@ type UsuarioRepository interface {
 }
 
 type UsuarioStats struct {
-	Total       int64
-	Activos     int64
-	Inactivos   int64
-	Baneados    int64
-	Desbaneados int64
+	Total       int64 `gorm:"column:total"`
+	Activos     int64 `gorm:"column:activos"`
+	Inactivos   int64 `gorm:"column:inactivos"`
+	Baneados    int64 `gorm:"column:baneados"`
+	Desbaneados int64 `gorm:"column:desbaneados"`
 }

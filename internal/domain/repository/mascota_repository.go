@@ -6,16 +6,20 @@ import (
 )
 
 type ReporteFiltros struct {
-	Search    string // busca en nombre
-	Estado    int    // 1=encontrado 2=perdido 3=avistado (0=todos)
-	Ubicacion string // busca en ubicacion
-	StartDate string // YYYY-MM-DD
-	EndDate   string // YYYY-MM-DD
+	Search          string // busca en nombre
+	Estado          int    // 1=encontrado 2=perdido 3=avistado (0=todos)
+	Ubicacion       string // busca en ubicacion
+	IDUsuario       string // filtrar por usuario creador
+	IDUsuarioActual string // para saber si el usuario actual dio like
+	StartDate       string // YYYY-MM-DD
+	EndDate         string // YYYY-MM-DD
+	Page            int    // página (default 1)
+	Limit           int    // cantidad por página (default 6)
 }
 
 type ReporteMascotaRepository interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
-	FindAll(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, error)
+	FindAll(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, int64, error)
 	FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error

@@ -120,6 +120,7 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		ImagenPrincipal:  dto.ImagenPrincipal,
 		TotalComentarios: r.TotalComentarios,
 		TotalLikes:       r.TotalLikes,
+		LikedPorUsuario:  r.LikedPorUsuario,
 	}
 }
 

@@ -24,7 +24,10 @@ func NewComentarioUseCase(repo repository.ComentarioRepository) ComentarioUseCas
 }
 
 func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error) {
-	id, _ := gonanoid.New(10)
+	id, err := gonanoid.New(10)
+	if err != nil {
+		return nil, err
+	}
 	comentario := &entity.ComentarioReporte{
 		IDComentario:     id,
 		IDReporteMascota: idReporte,
@@ -43,7 +46,10 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 }
 
 func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error) {
-	id, _ := gonanoid.New(10)
+	id, err := gonanoid.New(10)
+	if err != nil {
+		return nil, err
+	}
 	comentario := &entity.ComentarioReporte{
 		IDComentario:      id,
 		IDReporteMascota:  idReporte,

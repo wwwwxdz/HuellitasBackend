@@ -40,4 +40,5 @@ type ReporteMascotaSimplificadoDTO struct {
 	ImagenPrincipal   *ImagenMascotaDTO `json:"imagen_principal,omitempty"`
 	TotalComentarios  int               `json:"total_comentarios"`
 	TotalLikes        int               `json:"total_likes"`
+	LikedPorUsuario   bool              `json:"liked_por_usuario"`
 }

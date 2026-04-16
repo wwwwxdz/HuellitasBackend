@@ -20,42 +20,95 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 	return r.db.WithContext(ctx).Create(reporte).Error
 }
 
-func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error) {
+func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error) {
 	var reportes []entity.ReporteMascota
 
-	query := r.db.WithContext(ctx).
-		Table("reporte_mascotas AS rm").
-		Select(`rm.*,
-			(SELECT COUNT(*) FROM comentario_reportes c
-			 WHERE c.id_reporte_mascota = rm.id_reporte_mascota
-			 AND c.esta_eliminado = false) AS total_comentarios,
-			(SELECT COUNT(*) FROM like_reportes l
-			 WHERE l.id_reporte_mascota = rm.id_reporte_mascota) AS total_likes`).
-		Preload("Imagenes").
-		Preload("Usuario")
+	// Paginación
+	limit := filtros.Limit
+	if limit <= 0 { limit = 6 }
+	page := filtros.Page
+	if page <= 0 { page = 1 }
+	offset := (page - 1) * limit
+
+	baseQuery := r.db.WithContext(ctx).Table("reporte_mascotas AS rm")
 
 	if filtros.Search != "" {
-		query = query.Where("rm.nombre ILIKE ?", "%"+filtros.Search+"%")
+		baseQuery = baseQuery.Where("rm.nombre ILIKE ?", "%"+filtros.Search+"%")
 	}
 	if filtros.Estado != 0 {
-		query = query.Where("rm.estado = ?", filtros.Estado)
+		baseQuery = baseQuery.Where("rm.estado = ?", filtros.Estado)
 	}
 	if filtros.Ubicacion != "" {
-		query = query.Where("rm.ubicacion ILIKE ?", "%"+filtros.Ubicacion+"%")
+		baseQuery = baseQuery.Where("rm.ubicacion ILIKE ?", "%"+filtros.Ubicacion+"%")
+	}
+	if filtros.IDUsuario != "" {
+		baseQuery = baseQuery.Where("rm.id_usuario = ?", filtros.IDUsuario)
 	}
 	if filtros.StartDate != "" {
-		query = query.Where("rm.creado_en >= ?", filtros.StartDate)
+		baseQuery = baseQuery.Where("rm.creado_en >= ?", filtros.StartDate)
 	}
 	if filtros.EndDate != "" {
-		query = query.Where("rm.creado_en <= ?", filtros.EndDate+" 23:59:59")
+		baseQuery = baseQuery.Where("rm.creado_en <= ?", filtros.EndDate+" 23:59:59")
 	}
 
-	if err := query.Order("rm.creado_en DESC").Find(&reportes).Error; err != nil {
-		return nil, err
+	// Contar total
+	var total int64
+	baseQuery.Count(&total)
+
+	// Traer datos con conteos
+	type ReporteConConteos struct {
+		entity.ReporteMascota
+		TotalComentarios int  `gorm:"column:total_comentarios"`
+		TotalLikes       int  `gorm:"column:total_likes"`
+		LikedPorUsuario  bool `gorm:"column:liked_por_usuario"`
 	}
-	return reportes, nil
+
+	selectQuery := `rm.*,
+		(SELECT COUNT(*) FROM comentario_reportes c
+		 WHERE c.id_reporte_mascota = rm.id_reporte_mascota
+		 AND c.esta_eliminado = false) AS total_comentarios,
+		(SELECT COUNT(*) FROM like_reportes l
+		 WHERE l.id_reporte_mascota = rm.id_reporte_mascota) AS total_likes`
+
+	if filtros.IDUsuarioActual != "" {
+		selectQuery += `,
+		EXISTS(SELECT 1 FROM like_reportes lu
+		 WHERE lu.id_reporte_mascota = rm.id_reporte_mascota
+		 AND lu.id_usuario = '` + filtros.IDUsuarioActual + `') AS liked_por_usuario`
+	} else {
+		selectQuery += `, false AS liked_por_usuario`
+	}
+
+	var resultados []ReporteConConteos
+	if err := baseQuery.
+		Select(selectQuery).
+		Order("rm.creado_en DESC").
+		Limit(limit).
+		Offset(offset).
+		Scan(&resultados).Error; err != nil {
+		return nil, 0, err
+	}
+
+	reportes = make([]entity.ReporteMascota, len(resultados))
+	for i, res := range resultados {
+		reportes[i] = res.ReporteMascota
+		reportes[i].TotalComentarios = res.TotalComentarios
+		reportes[i].TotalLikes = res.TotalLikes
+		reportes[i].LikedPorUsuario = res.LikedPorUsuario
+	}
+
+	// Preload manual
+	for i := range reportes {
+		r.db.WithContext(ctx).
+			Where("id_reporte_mascota = ?", reportes[i].IDReporteMascota).
+			Find(&reportes[i].Imagenes)
+		r.db.WithContext(ctx).
+			Where("id_usuario = ?", reportes[i].IDUsuario).
+			First(&reportes[i].Usuario)
+	}
+
+	return reportes, total, nil
 }
-
 func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {
 	var reporte entity.ReporteMascota
 	if err := r.db.WithContext(ctx).

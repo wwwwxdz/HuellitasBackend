@@ -98,22 +98,34 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 // @Router       /api/v1/reportes/ [get]
 func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 	estado, _ := strconv.Atoi(c.Query("estado"))
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "6"))
 
 	filtros := repository.ReporteFiltros{
-		Search:    c.Query("search"),
-		Estado:    estado,
-		Ubicacion: c.Query("ubicacion"),
-		StartDate: c.Query("start_date"),
-		EndDate:   c.Query("end_date"),
+		Search:          c.Query("search"),
+		Estado:          estado,
+		Ubicacion:       c.Query("ubicacion"),
+		IDUsuario:       c.Query("id_usuario"),
+		IDUsuarioActual: c.Query("id_usuario_actual"),
+		StartDate:       c.Query("start_date"),
+		EndDate:         c.Query("end_date"),
+		Page:            page,
+		Limit:           limit,
 	}
 
-	reportes, err := h.useCase.GetAll(c.Request.Context(), filtros)
+	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.ToReporteMascotaSimplificadoDTOList(reportes))
+	c.JSON(http.StatusOK, gin.H{
+		"data":        dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"total":       total,
+		"page":        page,
+		"limit":       limit,
+		"has_more":    int64(page*limit) < total,
+	})
 }
 
 // GetByID godoc
@@ -195,7 +207,39 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(reporte))
 }
 
-// Delete godoc
+// GetByUsuario godoc
+// @Summary      Reportes de un usuario
+// @Description  Lista todos los reportes creados por un usuario
+// @Tags         reportes
+// @Produce      json
+// @Param        id  path  string  true  "ID del usuario"
+// @Success      200 {array} dto.ReporteMascotaSimplificadoDTO
+// @Router       /api/v1/usuarios/{id}/reportes [get]
+func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
+	idUsuario := c.Param("id")
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "6"))
+
+	filtros := repository.ReporteFiltros{
+		IDUsuario: idUsuario,
+		Page:      page,
+		Limit:     limit,
+	}
+
+	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":     dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"total":    total,
+		"page":     page,
+		"limit":    limit,
+		"has_more": int64(page*limit) < total,
+	})
+}
 // @Summary      Eliminar reporte de mascota
 // @Description  Elimina un reporte por su ID
 // @Tags         reportes

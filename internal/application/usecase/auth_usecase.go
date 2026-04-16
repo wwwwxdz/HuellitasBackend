@@ -34,11 +34,6 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		return nil, errors.New("credenciales incorrectas")
 	}
 
-	// Solo moderador y admin pueden entrar
-	if usuario.Rol != "moderator" && usuario.Rol != "admin" {
-		return nil, errors.New("acceso denegado")
-	}
-
 	if usuario.EstaBaneado {
 		return nil, errors.New("usuario baneado")
 	}

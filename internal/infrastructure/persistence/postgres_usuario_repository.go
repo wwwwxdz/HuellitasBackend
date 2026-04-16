@@ -116,38 +116,40 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 
 func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.UsuarioStats, error) {
 	var stats repository.UsuarioStats
-
-	// Total
-	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Count(&stats.Total).Error; err != nil {
-		return stats, err
-	}
-	// Activos (Online)
-	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("activo = ?", true).Count(&stats.Activos).Error; err != nil {
-		return stats, err
-	}
-	// Inactivos (Offline)
-	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("activo = ?", false).Count(&stats.Inactivos).Error; err != nil {
-		return stats, err
-	}
-	// Baneados
-	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("esta_baneado = ?", true).Count(&stats.Baneados).Error; err != nil {
-		return stats, err
-	}
-	// Desbaneados (No baneados)
-	if err := r.db.WithContext(ctx).Model(&entity.Usuario{}).Where("esta_baneado = ?", false).Count(&stats.Desbaneados).Error; err != nil {
-		return stats, err
-	}
-
-	return stats, nil
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			COUNT(*) AS total,
+			COUNT(*) FILTER (WHERE activo = true) AS activos,
+			COUNT(*) FILTER (WHERE activo = false) AS inactivos,
+			COUNT(*) FILTER (WHERE esta_baneado = true) AS baneados,
+			COUNT(*) FILTER (WHERE esta_baneado = false) AS desbaneados
+		FROM usuarios
+	`).Scan(&stats).Error
+	return stats, err
 }
 
 func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.Usuario) error {
-	// Usamos Select("*") para que GORM incluya campos con valores "zero" (como false o strings vacíos)
-	// Pero omitimos campos que no deberían cambiarse manualmente o que son la PK
+	updates := map[string]interface{}{
+		"nombre":          usuario.Nombre,
+		"email":           usuario.Email,
+		"telefono":        usuario.Telefono,
+		"ciudad":          usuario.Ciudad,
+		"distrito":        usuario.Distrito,
+		"bio":             usuario.Bio,
+		"foto_perfil":     usuario.FotoPerfil,
+		"rol":             usuario.Rol,
+		"activo":          usuario.Activo,
+		"esta_baneado":    usuario.EstaBaneado,
+		"dni_verificado":  usuario.DNIVerificado,
+		"actualizado_en":  usuario.ActualizadoEn,
+	}
+	// Solo actualizar password si viene con valor
+	if usuario.Password != "" {
+		updates["password"] = usuario.Password
+	}
 	return r.db.WithContext(ctx).Model(usuario).
-		Select("*").
-		Omit("id_usuario", "creado_en").
-		Updates(usuario).Error
+		Where("id_usuario = ?", usuario.IDUsuario).
+		Updates(updates).Error
 }
 
 func (r *postgresUsuarioRepository) Delete(ctx context.Context, id string) error {

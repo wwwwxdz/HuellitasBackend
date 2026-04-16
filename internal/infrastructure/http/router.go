@@ -9,7 +9,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -51,6 +51,13 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.GET("/:id/likes", lh.GetLikes)
 		}
 
+		// Likes de comentarios
+		comentarios := api.Group("/comentarios")
+		{
+			comentarios.POST("/:comentario_id/likes", lch.Toggle)
+			comentarios.GET("/:comentario_id/likes", lch.GetLikes)
+		}
+
 		usuarios := api.Group("/usuarios")
 		{
 			usuarios.POST("", uh.Register)
@@ -60,6 +67,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.PUT("/:id", uh.Update)
 			// Historial de likes del usuario
 			usuarios.GET("/:id/likes", lh.LikesPorUsuario)
+			// Posts creados por el usuario
+			usuarios.GET("/:id/reportes", h.GetByUsuario)
 		}
 	}
 

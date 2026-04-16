@@ -212,6 +212,10 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 
 	// Obtener usuario actualizado para devolver perfil completo
-	updated, _ := h.useCase.GetByID(c.Request.Context(), id)
+	updated, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(usuario))
+		return
+	}
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
 }

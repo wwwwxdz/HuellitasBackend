@@ -7,7 +7,6 @@ import (
 
 	"gorm.io/gorm"
 )
-
 type postgresLikeRepository struct {
 	db *gorm.DB
 }
@@ -18,14 +17,14 @@ func NewPostgresLikeRepository(db *gorm.DB) repository.LikeRepository {
 
 // Toggle da o quita el like. Devuelve si quedó con like y el total actual.
 func (r *postgresLikeRepository) Toggle(ctx context.Context, idUsuario, idReporte string) (bool, int64, error) {
-	var like entity.LikeReporte
-	err := r.db.WithContext(ctx).
+	var count int64
+	r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
 		Where("id_usuario = ? AND id_reporte_mascota = ?", idUsuario, idReporte).
-		First(&like).Error
+		Count(&count)
 
-	if err == gorm.ErrRecordNotFound {
+	if count == 0 {
 		// No existe → dar like
-		like = entity.LikeReporte{
+		like := entity.LikeReporte{
 			IDUsuario:        idUsuario,
 			IDReporteMascota: idReporte,
 		}
@@ -34,9 +33,6 @@ func (r *postgresLikeRepository) Toggle(ctx context.Context, idUsuario, idReport
 		}
 		total, _ := r.Count(ctx, idReporte)
 		return true, total, nil
-	}
-	if err != nil {
-		return false, 0, err
 	}
 
 	// Existe → quitar like
@@ -67,11 +63,31 @@ func (r *postgresLikeRepository) UsuarioDioLike(ctx context.Context, idUsuario, 
 
 func (r *postgresLikeRepository) LikesPorUsuario(ctx context.Context, idUsuario string) ([]entity.LikeReporte, error) {
 	var likes []entity.LikeReporte
-	err := r.db.WithContext(ctx).
+	if err := r.db.WithContext(ctx).
 		Where("id_usuario = ?", idUsuario).
 		Preload("ReporteMascota").
 		Preload("ReporteMascota.Imagenes").
 		Order("creado_en DESC").
-		Find(&likes).Error
-	return likes, err
+		Find(&likes).Error; err != nil {
+		return nil, err
+	}
+
+	// Agregar conteos a cada reporte
+	for i := range likes {
+		idReporte := likes[i].IDReporteMascota
+
+		var totalLikes int64
+		r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
+			Where("id_reporte_mascota = ?", idReporte).
+			Count(&totalLikes)
+		likes[i].ReporteMascota.TotalLikes = int(totalLikes)
+
+		var totalComentarios int64
+		r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+			Where("id_reporte_mascota = ? AND esta_eliminado = false", idReporte).
+			Count(&totalComentarios)
+		likes[i].ReporteMascota.TotalComentarios = int(totalComentarios)
+	}
+
+	return likes, nil
 }
