@@ -18,6 +18,7 @@ type UsuarioUseCase interface {
 	GetStats(ctx context.Context) (repository.UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
+	Delete(ctx context.Context, id string) error
 }
 
 
@@ -92,3 +93,7 @@ func (uc *usuarioUseCase) UpdatePermisos(ctx context.Context, id string, permiso
 	return uc.repo.UpdatePermisos(ctx, id, permisos)
 }
 
+
+func (uc *usuarioUseCase) Delete(ctx context.Context, id string) error {
+	return uc.repo.Delete(ctx, id)
+}

@@ -40,6 +40,7 @@ func JWTAuth() gin.HandlerFunc {
 		c.Set("id_usuario", claims["id_usuario"])
 		c.Set("email", claims["email"])
 		c.Set("rol", claims["rol"])
+		c.Set("permisos", claims["permisos"])
 		c.Next()
 	}
 }

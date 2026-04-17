@@ -257,3 +257,20 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
 }
+
+// Delete godoc
+// @Summary      Eliminar usuario
+// @Description  Elimina un usuario por su ID
+// @Tags         usuarios
+// @Produce      json
+// @Param        id   path      string  true  "ID del usuario"
+// @Success      200  {object}  map[string]string
+// @Router       /api/v1/usuarios/{id} [delete]
+func (h *UsuarioHandler) Delete(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.useCase.Delete(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"mensaje": "usuario eliminado"})
+}
