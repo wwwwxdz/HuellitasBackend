@@ -10,7 +10,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaNeoHandler) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -73,6 +73,17 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.GET("/:id/likes", lh.LikesPorUsuario)
 			// Posts creados por el usuario
 			usuarios.GET("/:id/reportes", h.GetByUsuario)
+		}
+
+		// Solicitudes de desbaneo — usuario baneado (requiere JWT)
+		r.POST("/solicitudes-desbaneo", middleware.JWTAuth(), sdh.Crear)
+		r.GET("/solicitudes-desbaneo/mia", middleware.JWTAuth(), sdh.GetMia)
+
+		// Solicitudes de desbaneo — admin/moderador
+		solicitudes := api.Group("/solicitudes-desbaneo")
+		{
+			solicitudes.GET("", middleware.JWTAuth(), middleware.RequierePermiso("moderacion", "leer"), sdh.GetAll)
+			solicitudes.PUT("/:id/resolver", middleware.JWTAuth(), middleware.RequierePermiso("moderacion", "editar"), sdh.Resolver)
 		}
 	}
 

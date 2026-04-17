@@ -35,10 +35,6 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		return nil, errors.New("credenciales incorrectas")
 	}
 
-	if usuario.EstaBaneado {
-		return nil, errors.New("usuario baneado")
-	}
-
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"id_usuario": usuario.IDUsuario,
 		"email":      usuario.Email,
@@ -62,9 +58,6 @@ func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPu
 	usuario, err := uc.repo.GetByID(ctx, idUsuario)
 	if err != nil {
 		return nil, errors.New("usuario no encontrado")
-	}
-	if usuario.EstaBaneado {
-		return nil, errors.New("usuario baneado")
 	}
 	result := dto.ToUsuarioPublicoDTO(*usuario)
 	return &result, nil

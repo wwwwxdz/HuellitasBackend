@@ -119,8 +119,12 @@ func main() {
 	likeComentarioRepo    := persistence.NewPostgresLikeComentarioRepository(db)
 	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioRepo)
 
+	solicitudRepo    := persistence.NewPostgresSolicitudDesbaNeoRepository(db)
+	solicitudUC      := usecase.NewSolicitudDesbaNeoUseCase(solicitudRepo, usuarioRepo)
+	solicitudHandler := handlers.NewSolicitudDesbaNeoHandler(solicitudUC)
+
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudHandler)
 
 	port := os.Getenv("PORT")
 	if port == "" {
