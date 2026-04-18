@@ -1,0 +1,64 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"mascotas/internal/application/dto"
+	"mascotas/internal/domain/repository"
+	"os"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type AuthUseCase interface {
+	Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error)
+	Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error)
+}
+
+type authUseCase struct {
+	repo repository.UsuarioRepository
+}
+
+func NewAuthUseCase(repo repository.UsuarioRepository) AuthUseCase {
+	return &authUseCase{repo: repo}
+}
+
+func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error) {
+	usuario, err := uc.repo.GetByEmail(ctx, req.Email)
+	if err != nil {
+		return nil, errors.New("credenciales incorrectas")
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(usuario.Password), []byte(req.Password)); err != nil {
+		return nil, errors.New("credenciales incorrectas")
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"id_usuario": usuario.IDUsuario,
+		"email":      usuario.Email,
+		"rol":        usuario.Rol,
+		"permisos":   usuario.Permisos,
+		"exp":        time.Now().Add(24 * time.Hour).Unix(),
+	})
+
+	tokenString, err := token.SignedString([]byte(os.Getenv("JWT_SECRET")))
+	if err != nil {
+		return nil, errors.New("error generando token")
+	}
+
+	return &dto.LoginResponse{
+		Token:   tokenString,
+		Usuario: dto.ToUsuarioPublicoDTO(*usuario),
+	}, nil
+}
+
+func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error) {
+	usuario, err := uc.repo.GetByID(ctx, idUsuario)
+	if err != nil {
+		return nil, errors.New("usuario no encontrado")
+	}
+	result := dto.ToUsuarioPublicoDTO(*usuario)
+	return &result, nil
+}

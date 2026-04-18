@@ -16,7 +16,7 @@ type ReporteMascotaDTO struct {
 	Pelo                      string             `json:"pelo"`
 	CaracteristicasEspeciales string             `json:"caracteristicas_especiales"`
 	Descripcion               string             `json:"descripcion"`
-	Estado                    string             `json:"estado"`
+	Estado                    int                `json:"estado"` // 1=encontrado 2=perdido 3=avistado
 	Latitud                   float64            `json:"latitud"`
 	Longitud                  float64            `json:"longitud"`
 	FechaAvistamiento         string             `json:"fecha_avistamiento"`
@@ -24,7 +24,21 @@ type ReporteMascotaDTO struct {
 	EstaArchivado             bool               `json:"esta_archivado"`
 	CreadoEn                  time.Time          `json:"creado_en"`
 	ActualizadoEn             time.Time          `json:"actualizado_en"`
+	Ubicacion                 string             `json:"ubicacion"`
+	ImagenPrincipal           *ImagenMascotaDTO  `json:"imagen_principal,omitempty"`
 	Usuario                   UsuarioPublicoDTO  `json:"usuario"`
 	Chat                      *ChatDTO           `json:"chat,omitempty"`
 	Imagenes                  []ImagenMascotaDTO `json:"imagenes"`
+}
+
+type ReporteMascotaSimplificadoDTO struct {
+	IDReporteMascota  string            `json:"id_reporte_mascota"`
+	Nombre            string            `json:"nombre"`
+	Estado            int               `json:"estado"`
+	Ubicacion         string            `json:"ubicacion"`
+	CreadoEn          time.Time         `json:"creado_en"`
+	ImagenPrincipal   *ImagenMascotaDTO `json:"imagen_principal,omitempty"`
+	TotalComentarios  int               `json:"total_comentarios"`
+	TotalLikes        int               `json:"total_likes"`
+	LikedPorUsuario   bool              `json:"liked_por_usuario"`
 }

@@ -4,10 +4,13 @@ import (
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
+
 
 type UsuarioHandler struct {
 	useCase usecase.UsuarioUseCase
@@ -35,13 +38,29 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 
 	// Mapear DTO a Entidad
 	usuario := entity.Usuario{
-		Nombre:   req.Nombre,
-		Email:    req.Email,
-		Password: req.Password,
-		Telefono: req.Telefono,
-		Ciudad:   req.Ciudad,
-		Distrito: req.Distrito,
+		Nombre:     req.Nombre,
+		Email:      req.Email,
+		Password:   req.Password,
+		Telefono:   req.Telefono,
+		Ciudad:     req.Ciudad,
+		Distrito:   req.Distrito,
+		FotoPerfil: req.FotoPerfil,
+		Bio:        req.Bio,
+
+
+		Rol:        req.Rol,
 	}
+
+	if req.DNIVerificado != nil {
+		usuario.DNIVerificado = *req.DNIVerificado
+	}
+	if req.Activo != nil {
+		usuario.Activo = *req.Activo
+	}
+	if req.EstaBaneado != nil {
+		usuario.EstaBaneado = *req.EstaBaneado
+	}
+
 
 	if err := h.useCase.Register(c.Request.Context(), &usuario); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -71,24 +90,119 @@ func (h *UsuarioHandler) GetByID(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*usuario))
 }
 
+
 // GetAll godoc
 // @Summary      Listar todos los usuarios
-// @Description  Obtiene una lista de todos los usuarios registrados
+// @Description  Obtiene una lista paginada de todos los usuarios con filtros avanzados
 // @Tags         usuarios
 // @Produce      json
-// @Success      200  {array}  dto.UsuarioPublicoDTO
+// @Param        page    query     int     false  "Número de página (default 1)"
+// @Param        limit   query     int     false  "Cantidad por página (default 10)"
+// @Param        search  query     string  false  "Filtrar por nombre o email"
+// @Param        rol     query     string  false  "Filtrar por rol (admin, moderator, user)"
+// @Param        estado  query     string  false  "Filtrar por estado (ACTIVO, BANEADO, INACTIVO)"
+// @Param        periodo    query     string  false  "Filtrar por tiempo (7d, 30d, 90d, all)"
+// @Param        start_date query     string  false  "Fecha inicio (YYYY-MM-DD)"
+// @Param        end_date   query     string  false  "Fecha fin (YYYY-MM-DD)"
+// @Success      200        {object}  map[string]interface{}
 // @Router       /api/v1/usuarios [get]
 func (h *UsuarioHandler) GetAll(c *gin.Context) {
-	usuarios, err := h.useCase.GetAll(c.Request.Context())
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+
+	filters := repository.UsuarioFilters{
+		Search:    c.Query("search"),
+		Rol:       c.Query("rol"),
+		Estado:    c.Query("estado"),
+		Periodo:   c.Query("periodo"),
+		StartDate: c.Query("start_date"),
+		EndDate:   c.Query("end_date"),
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 10
+	}
+
+	offset := (page - 1) * limit
+
+	usuarios, total, err := h.useCase.GetAll(c.Request.Context(), limit, offset, filters)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTOList(usuarios))
+	c.JSON(http.StatusOK, gin.H{
+		"total": total,
+		"data":  dto.ToUsuarioPublicoDTOList(usuarios),
+	})
 }
 
-// Update godoc
+// GetStats godoc
+// @Summary      Obtener estadísticas de usuarios
+// @Description  Obtiene el conteo total, activos, inactivos y baneados
+// @Tags         usuarios
+// @Produce      json
+// @Success      200  {object}  dto.UsuarioStatsDTO
+// @Router       /api/v1/usuarios/stats [get]
+func (h *UsuarioHandler) GetStats(c *gin.Context) {
+	stats, err := h.useCase.GetStats(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.UsuarioStatsDTO{
+		Total:       stats.Total,
+		Activos:     stats.Activos,
+		Inactivos:   stats.Inactivos,
+		Baneados:    stats.Baneados,
+		Desbaneados: stats.Desbaneados,
+	})
+}
+
+
+// UpdatePermisos godoc
+// @Summary      Actualizar permisos de un usuario
+// @Description  Asigna o reemplaza los permisos (vistas + acciones) de un usuario
+// @Tags         usuarios
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string                      true  "ID del usuario"
+// @Param        permisos body      dto.UpdatePermisosRequest   true  "Lista de permisos"
+// @Success      200      {object}  dto.UsuarioPublicoDTO
+// @Router       /api/v1/usuarios/{id}/permisos [put]
+func (h *UsuarioHandler) UpdatePermisos(c *gin.Context) {
+	id := c.Param("id")
+	var req dto.UpdatePermisosRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Mapear DTO a entity.PermisoList
+	permisos := make(entity.PermisoList, len(req.Permisos))
+	for i, p := range req.Permisos {
+		permisos[i] = entity.Permiso{
+			Vista:    p.Vista,
+			Acciones: p.Acciones,
+		}
+	}
+
+	if err := h.useCase.UpdatePermisos(c.Request.Context(), id, permisos); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	updated, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Usuario no encontrado"})
+		return
+	}
+	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
+}
 // @Summary      Actualizar perfil
 // @Description  Actualiza los datos del perfil de un usuario
 // @Tags         usuarios
@@ -110,11 +224,24 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	usuario := entity.Usuario{
 		IDUsuario:  id,
 		Nombre:     req.Nombre,
+		Email:      req.Email,
+		Password:   req.Password,
 		Telefono:   req.Telefono,
 		Ciudad:     req.Ciudad,
 		Distrito:   req.Distrito,
 		Bio:        req.Bio,
 		FotoPerfil: req.FotoPerfil,
+		Rol:        req.Rol,
+	}
+
+	if req.DNIVerificado != nil {
+		usuario.DNIVerificado = *req.DNIVerificado
+	}
+	if req.Activo != nil {
+		usuario.Activo = *req.Activo
+	}
+	if req.EstaBaneado != nil {
+		usuario.EstaBaneado = *req.EstaBaneado
 	}
 
 	if err := h.useCase.Update(c.Request.Context(), &usuario); err != nil {
@@ -123,6 +250,27 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 
 	// Obtener usuario actualizado para devolver perfil completo
-	updated, _ := h.useCase.GetByID(c.Request.Context(), id)
+	updated, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(usuario))
+		return
+	}
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
+}
+
+// Delete godoc
+// @Summary      Eliminar usuario
+// @Description  Elimina un usuario por su ID
+// @Tags         usuarios
+// @Produce      json
+// @Param        id   path      string  true  "ID del usuario"
+// @Success      200  {object}  map[string]string
+// @Router       /api/v1/usuarios/{id} [delete]
+func (h *UsuarioHandler) Delete(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.useCase.Delete(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"mensaje": "usuario eliminado"})
 }

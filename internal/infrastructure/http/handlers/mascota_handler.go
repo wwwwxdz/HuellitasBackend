@@ -4,7 +4,9 @@ import (
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -39,6 +41,7 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 	reporte := entity.ReporteMascota{
 		IDUsuario:                 req.IDUsuario,
 		Tipo:                      req.Tipo,
+		Estado:                    req.Estado,
 		Raza:                      req.Raza,
 		Nombre:                    req.Nombre,
 		Sexo:                      req.Sexo,
@@ -52,36 +55,77 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		Longitud:                  req.Longitud,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
+		Ubicacion:                 req.Ubicacion,
 	}
 
-	// El ID de usuario debería venir del token de autenticación (JWT)
-	// Por ahora lo simulamos o dejamos que el bind maneje si viene en el JSON (pero lo ideal es sacarlo de la sesión)
-	// reporte.IDUsuario = ... 
+	reporte.Imagenes = make([]entity.ImagenMascota, len(req.Imagenes))
+	for i, url := range req.Imagenes {
+		reporte.Imagenes[i] = entity.ImagenMascota{
+			URL:         url,
+			EsPrincipal: i == 0,
+		}
+	}
 
 	if err := h.useCase.Create(c.Request.Context(), &reporte); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
+	// Recargar el reporte para traer todas las relaciones (Usuario, Imagenes, etc.)
+	// y devolver la misma estructura que GetByID
+	reporteRecargado, err := h.useCase.GetByID(c.Request.Context(), reporte.IDReporteMascota)
+	if err == nil {
+		c.JSON(http.StatusCreated, dto.ToReporteMascotaDTO(*reporteRecargado))
+		return
+	}
+	
+	// Si falla la recarga, devolvemos lo que tenemos
 	c.JSON(http.StatusCreated, dto.ToReporteMascotaDTO(reporte))
 }
 
 // GetAll godoc
 // @Summary      Listar reportes de mascotas
-// @Description  Obtiene una lista de todos los reportes registrados
+// @Description  Obtiene una lista de reportes con filtros opcionales
 // @Tags         reportes
 // @Produce      json
-// @Success      200      {array}   dto.ReporteMascotaDTO
-// @Failure      500      {object}  map[string]string
+// @Param        search     query     string  false  "Buscar por nombre"
+// @Param        estado     query     int     false  "Filtrar por estado (1=encontrado 2=perdido 3=avistado)"
+// @Param        ubicacion  query     string  false  "Filtrar por ubicación"
+// @Param        start_date query     string  false  "Fecha inicio (YYYY-MM-DD)"
+// @Param        end_date   query     string  false  "Fecha fin (YYYY-MM-DD)"
+// @Success      200        {array}   dto.ReporteMascotaSimplificadoDTO
+// @Failure      500        {object}  map[string]string
 // @Router       /api/v1/reportes/ [get]
 func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
-	reportes, err := h.useCase.GetAll(c.Request.Context())
+	estado, _ := strconv.Atoi(c.Query("estado"))
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "6"))
+
+	filtros := repository.ReporteFiltros{
+		Search:          c.Query("search"),
+		Estado:          estado,
+		Ubicacion:       c.Query("ubicacion"),
+		IDUsuario:       c.Query("id_usuario"),
+		IDUsuarioActual: c.Query("id_usuario_actual"),
+		StartDate:       c.Query("start_date"),
+		EndDate:         c.Query("end_date"),
+		Page:            page,
+		Limit:           limit,
+	}
+
+	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.ToReporteMascotaDTOList(reportes))
+	c.JSON(http.StatusOK, gin.H{
+		"data":        dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"total":       total,
+		"page":        page,
+		"limit":       limit,
+		"has_more":    int64(page*limit) < total,
+	})
 }
 
 // GetByID godoc
@@ -124,7 +168,6 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// Mapear DTO a Entidad
 	reporte := entity.ReporteMascota{
 		IDReporteMascota:          id,
 		IDUsuario:                 req.IDUsuario,
@@ -143,6 +186,7 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		Longitud:                  req.Longitud,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
+		Ubicacion:                 req.Ubicacion,
 	}
 	if req.EstaArchivado != nil {
 		reporte.EstaArchivado = *req.EstaArchivado
@@ -153,10 +197,49 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		return
 	}
 
+	// Recargar con todas las relaciones igual que el Create
+	reporteRecargado, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err == nil {
+		c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(*reporteRecargado))
+		return
+	}
+
 	c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(reporte))
 }
 
-// Delete godoc
+// GetByUsuario godoc
+// @Summary      Reportes de un usuario
+// @Description  Lista todos los reportes creados por un usuario
+// @Tags         reportes
+// @Produce      json
+// @Param        id  path  string  true  "ID del usuario"
+// @Success      200 {array} dto.ReporteMascotaSimplificadoDTO
+// @Router       /api/v1/usuarios/{id}/reportes [get]
+func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
+	idUsuario := c.Param("id")
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "6"))
+
+	filtros := repository.ReporteFiltros{
+		IDUsuario: idUsuario,
+		Page:      page,
+		Limit:     limit,
+	}
+
+	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":     dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"total":    total,
+		"page":     page,
+		"limit":    limit,
+		"has_more": int64(page*limit) < total,
+	})
+}
 // @Summary      Eliminar reporte de mascota
 // @Description  Elimina un reporte por su ID
 // @Tags         reportes

@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
 	router_http "mascotas/internal/infrastructure/http"
@@ -85,6 +86,8 @@ func main() {
 		&entity.ImagenMascota{},
 		&entity.HistorialReporteMascota{},
 		&entity.ComentarioReporte{},
+		&entity.LikeReporte{},
+		&entity.LikeComentario{},
 		&entity.RegistroUso{},
 		// Nivel 4 - Dependen de IntentoComparacion y/o ReporteMascota
 		&entity.CoincidenciaComparacion{},
@@ -103,8 +106,25 @@ func main() {
 	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
 
+	authUC      := usecase.NewAuthUseCase(usuarioRepo)
+	authHandler := handlers.NewAuthHandler(authUC)
+
+	comentarioRepo    := persistence.NewPostgresComentarioRepository(db)
+	comentarioUC      := usecase.NewComentarioUseCase(comentarioRepo)
+	comentarioHandler := handlers.NewComentarioHandler(comentarioUC)
+
+	likeRepo    := persistence.NewPostgresLikeRepository(db)
+	likeHandler := handlers.NewLikeHandler(likeRepo)
+
+	likeComentarioRepo    := persistence.NewPostgresLikeComentarioRepository(db)
+	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioRepo)
+
+	solicitudRepo    := persistence.NewPostgresSolicitudDesbaNeoRepository(db)
+	solicitudUC      := usecase.NewSolicitudDesbaNeoUseCase(solicitudRepo, usuarioRepo)
+	solicitudHandler := handlers.NewSolicitudDesbaNeoHandler(solicitudUC)
+
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudHandler)
 
 	port := os.Getenv("PORT")
 	if port == "" {
