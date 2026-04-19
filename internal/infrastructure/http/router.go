@@ -69,21 +69,16 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.Update)
 			usuarios.PUT("/:id/permisos", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.UpdatePermisos)
 			usuarios.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "eliminar"), uh.Delete)
-			// Historial de likes del usuario
-			usuarios.GET("/:id/likes", lh.LikesPorUsuario)
 			// Posts creados por el usuario
 			usuarios.GET("/:id/reportes", h.GetByUsuario)
 		}
 
-		// Solicitudes de desbaneo — usuario baneado (requiere JWT)
-		r.POST("/solicitudes-desbaneo", middleware.JWTAuth(), sdh.Crear)
-		r.GET("/solicitudes-desbaneo/mia", middleware.JWTAuth(), sdh.GetMia)
-
-		// Solicitudes de desbaneo — admin/moderador
 		solicitudes := api.Group("/solicitudes-desbaneo")
 		{
-			solicitudes.GET("", middleware.JWTAuth(), middleware.RequierePermiso("moderacion", "leer"), sdh.GetAll)
-			solicitudes.PUT("/:id/resolver", middleware.JWTAuth(), middleware.RequierePermiso("moderacion", "editar"), sdh.Resolver)
+			solicitudes.POST("", middleware.JWTAuth(), sdh.Crear)
+			solicitudes.GET("/mia", middleware.JWTAuth(), sdh.GetMia)
+			solicitudes.GET("", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "leer"), sdh.GetAll)
+			solicitudes.PUT("/:id/resolver", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), sdh.Resolver)
 		}
 	}
 

@@ -6,15 +6,18 @@ import (
 )
 
 type ReporteFiltros struct {
-	Search          string // busca en nombre
-	Estado          int    // 1=encontrado 2=perdido 3=avistado (0=todos)
-	Ubicacion       string // busca en ubicacion
-	IDUsuario       string // filtrar por usuario creador
-	IDUsuarioActual string // para saber si el usuario actual dio like
-	StartDate       string // YYYY-MM-DD
-	EndDate         string // YYYY-MM-DD
-	Page            int    // página (default 1)
-	Limit           int    // cantidad por página (default 6)
+	Search          string  // busca en nombre
+	Estado          int     // 1=encontrado 2=perdido 3=avistado (0=todos)
+	Ubicacion       string  // busca en ubicacion
+	IDUsuario       string  // filtrar por usuario creador
+	IDUsuarioActual string  // para saber si el usuario actual dio like
+	StartDate       string  // YYYY-MM-DD
+	EndDate         string  // YYYY-MM-DD
+	Latitud         float64 // Centro de búsqueda: Latitud
+	Longitud        float64 // Centro de búsqueda: Longitud
+	Radio           float64 // Radio en kilómetros
+	Page            int     // página (default 1)
+	Limit           int     // cantidad por página (default 6)
 }
 
 type ReporteMascotaRepository interface {

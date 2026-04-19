@@ -27,6 +27,7 @@ type ReporteMascota struct {
 	Estado                    int       `gorm:"default:2" json:"estado"` // 1=encontrado 2=perdido 3=avistado
 	Latitud                   float64   `json:"latitud"`
 	Longitud                  float64   `json:"longitud"`
+	Radio                     float64   `json:"radio"`
 	FechaAvistamiento         string    `json:"fecha_avistamiento"`
 	HoraAvistamiento          string    `json:"hora_avistamiento"`
 	EstaArchivado             bool      `gorm:"default:false" json:"esta_archivado"`

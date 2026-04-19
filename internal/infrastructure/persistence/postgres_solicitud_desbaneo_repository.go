@@ -64,7 +64,7 @@ func (r *postgresSolicitudDesbaNeoRepository) Resolver(ctx context.Context, id, 
 	now := time.Now()
 	return r.db.WithContext(ctx).Exec(`
 		UPDATE solicitud_desbaneos 
-		SET estado = ?, respuesta = ?, id_usuario_moderador = ?::varchar, revisado_en = ?
+		SET estado = ?, respuesta = ?, id_usuario_moderador = ?, revisado_en = ?
 		WHERE id_solicitud_desbaneo = ?`,
 		estado, respuesta, idModerador, &now, id,
 	).Error

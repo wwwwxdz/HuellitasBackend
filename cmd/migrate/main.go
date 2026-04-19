@@ -24,9 +24,6 @@ func main() {
 		`ALTER TABLE usuarios ALTER COLUMN permisos DROP DEFAULT`,
 		`ALTER TABLE usuarios ALTER COLUMN permisos TYPE jsonb USING '[]'::jsonb`,
 		`ALTER TABLE usuarios ALTER COLUMN permisos SET DEFAULT '[]'::jsonb`,
-		`ALTER TABLE solicitud_desbaneos ADD COLUMN IF NOT EXISTS imagenes text[] DEFAULT '{}'`,
-		`ALTER TABLE solicitud_desbaneos DROP COLUMN IF EXISTS id_usuario_moderador`,
-		`ALTER TABLE solicitud_desbaneos ADD COLUMN IF NOT EXISTS id_usuario_moderador varchar(10)`,
 	}
 
 	for _, sql := range migrations {

@@ -4,9 +4,9 @@ import "time"
 
 // UsuarioBloqueado gestiona la lista de usuarios bloqueados por otros usuarios.
 type UsuarioBloqueado struct {
-	IDUsuarioBloqueado    string    `gorm:"type:uuid;primaryKey" json:"id_usuario_bloqueado"`
-	IDUsuarioQueBloquea   string    `gorm:"type:uuid;not null" json:"id_usuario_que_bloquea"`
-	IDUsuarioQueEsBloqueado string  `gorm:"type:uuid;not null" json:"id_usuario_que_es_bloqueado"`
+	IDUsuarioBloqueado    string    `gorm:"type:varchar(10);primaryKey" json:"id_usuario_bloqueado"`
+	IDUsuarioQueBloquea   string    `gorm:"type:varchar(10);not null" json:"id_usuario_que_bloquea"`
+	IDUsuarioQueEsBloqueado string  `gorm:"type:varchar(10);not null" json:"id_usuario_que_es_bloqueado"`
 	Razon                 string    `json:"razon,omitempty"`
 	CreadoEn              time.Time `json:"creado_en"`
 

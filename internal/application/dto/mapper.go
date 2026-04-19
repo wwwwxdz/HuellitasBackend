@@ -124,6 +124,7 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Nombre:           dto.Nombre,
 		Estado:           dto.Estado,
 		Ubicacion:        dto.Ubicacion,
+		Descripcion:      dto.Descripcion,
 		CreadoEn:         dto.CreadoEn,
 		ImagenPrincipal:  dto.ImagenPrincipal,
 		TotalComentarios: r.TotalComentarios,

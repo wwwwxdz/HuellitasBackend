@@ -16,6 +16,7 @@ type CreateReporteMascotaRequest struct {
 	Descripcion               string  `json:"descripcion" example:"Se perdió cerca del parque"`
 	Latitud                   float64 `json:"latitud" example:"-12.046374"`
 	Longitud                  float64 `json:"longitud" example:"-77.042793"`
+	Radio                     float64 `json:"radio" example:"500.0"`
 	FechaAvistamiento         string  `json:"fecha_avistamiento" example:"2024-04-08"`
 	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
 	Ubicacion                 string  `json:"ubicacion" example:"Miraflores, Lima"`
@@ -38,6 +39,7 @@ type UpdateReporteMascotaRequest struct {
 	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado
 	Latitud                   float64 `json:"latitud" example:"-12.046374"`
 	Longitud                  float64 `json:"longitud" example:"-77.042793"`
+	Radio                     float64 `json:"radio" example:"500.0"`
 	FechaAvistamiento         string  `json:"fecha_avistamiento" example:"2024-04-08"`
 	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
 	EstaArchivado             *bool   `json:"esta_archivado" example:"false"`

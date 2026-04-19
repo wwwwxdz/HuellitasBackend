@@ -53,6 +53,7 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		Descripcion:               req.Descripcion,
 		Latitud:                   req.Latitud,
 		Longitud:                  req.Longitud,
+		Radio:                     req.Radio,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
 		Ubicacion:                 req.Ubicacion,
@@ -93,13 +94,20 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 // @Param        ubicacion  query     string  false  "Filtrar por ubicación"
 // @Param        start_date query     string  false  "Fecha inicio (YYYY-MM-DD)"
 // @Param        end_date   query     string  false  "Fecha fin (YYYY-MM-DD)"
+// @Param        lat        query     float64 false  "Latitud del centro para búsqueda por radio"
+// @Param        lng        query     float64 false  "Longitud del centro para búsqueda por radio"
+// @Param        radio      query     float64 false  "Radio en kilómetros para búsqueda"
 // @Success      200        {array}   dto.ReporteMascotaSimplificadoDTO
 // @Failure      500        {object}  map[string]string
 // @Router       /api/v1/reportes/ [get]
 func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 	estado, _ := strconv.Atoi(c.Query("estado"))
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "6"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
+
+	lat, _ := strconv.ParseFloat(c.Query("lat"), 64)
+	lng, _ := strconv.ParseFloat(c.Query("lng"), 64)
+	radio, _ := strconv.ParseFloat(c.Query("radio"), 64)
 
 	filtros := repository.ReporteFiltros{
 		Search:          c.Query("search"),
@@ -109,6 +117,9 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		IDUsuarioActual: c.Query("id_usuario_actual"),
 		StartDate:       c.Query("start_date"),
 		EndDate:         c.Query("end_date"),
+		Latitud:         lat,
+		Longitud:        lng,
+		Radio:           radio,
 		Page:            page,
 		Limit:           limit,
 	}
@@ -184,6 +195,7 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		Estado:                    req.Estado,
 		Latitud:                   req.Latitud,
 		Longitud:                  req.Longitud,
+		Radio:                     req.Radio,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
 		Ubicacion:                 req.Ubicacion,
@@ -218,7 +230,7 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 	idUsuario := c.Param("id")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "6"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
 
 	filtros := repository.ReporteFiltros{
 		IDUsuario: idUsuario,

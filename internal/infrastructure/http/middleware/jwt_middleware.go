@@ -37,10 +37,27 @@ func JWTAuth() gin.HandlerFunc {
 			return
 		}
 
+		estaBaneado, _ := claims["esta_baneado"].(bool)
 		c.Set("id_usuario", claims["id_usuario"])
 		c.Set("email", claims["email"])
 		c.Set("rol", claims["rol"])
 		c.Set("permisos", claims["permisos"])
+		c.Set("esta_baneado", estaBaneado)
+
+		// Si el usuario está baneado, SOLO puede acceder a los endpoints de desbaneo
+		if estaBaneado {
+			path := c.Request.URL.Path
+			// Permitimos: POST /api/v1/solicitudes-desbaneo y GET /api/v1/solicitudes-desbaneo/mia
+			// También permitimos /auth/me para que el front sepa que está baneado
+			if !strings.Contains(path, "/solicitudes-desbaneo") && !strings.Contains(path, "/auth/me") {
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+					"error": "usuario baneado",
+					"reason": "Tu acceso está restringido. Solo puedes enviar una apelación.",
+				})
+				return
+			}
+		}
+
 		c.Next()
 	}
 }

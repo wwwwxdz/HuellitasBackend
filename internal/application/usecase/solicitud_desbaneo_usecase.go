@@ -37,10 +37,8 @@ func (uc *solicitudDesbaNeoUseCase) Crear(ctx context.Context, idUsuario, mensaj
 		return nil, errors.New("el usuario no está baneado")
 	}
 
-	// Validar mínimo 4 imágenes solo si se enviaron
-	if len(imagenes) > 0 && len(imagenes) < 4 {
-		return nil, errors.New("debes adjuntar al menos 4 imágenes")
-	}
+	// Las imágenes ahora son opcionales y no requieren un mínimo de 4.
+
 
 	// Verificar que no haya enviado una solicitud antes (una sola oportunidad)
 	existing, _ := uc.repo.GetByUsuario(ctx, idUsuario)

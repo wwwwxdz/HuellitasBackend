@@ -25,7 +25,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 
 	// Paginación
 	limit := filtros.Limit
-	if limit <= 0 { limit = 6 }
+	if limit <= 0 { limit = 12 }
 	page := filtros.Page
 	if page <= 0 { page = 1 }
 	offset := (page - 1) * limit
@@ -51,18 +51,37 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		baseQuery = baseQuery.Where("rm.creado_en <= ?", filtros.EndDate+" 23:59:59")
 	}
 
+	// Filtro por radio geográfico (Haversine Formula)
+	if filtros.Latitud != 0 && filtros.Longitud != 0 && filtros.Radio > 0 {
+		println("INFO: Aplicando filtro de radio de", filtros.Radio, "km desde (", filtros.Latitud, ",", filtros.Longitud, ")")
+		// 6371 es el radio de la tierra en km
+		baseQuery = baseQuery.Where(`(6371 * acos(
+			cos(radians(?)) * cos(radians(rm.latitud)) * 
+			cos(radians(rm.longitud) - radians(?)) + 
+			sin(radians(?)) * sin(radians(rm.latitud))
+		)) <= ?`, filtros.Latitud, filtros.Longitud, filtros.Latitud, filtros.Radio)
+	}
+
 	// Contar total
 	var total int64
 	baseQuery.Count(&total)
 
-	// Traer datos con conteos
-	type ReporteConConteos struct {
-		entity.ReporteMascota
-		TotalComentarios int  `gorm:"column:total_comentarios"`
-		TotalLikes       int  `gorm:"column:total_likes"`
-		LikedPorUsuario  bool `gorm:"column:liked_por_usuario"`
+	// Traer los IDs de los reportes primero para el preload eficiente
+	var ids []string
+	if err := baseQuery.
+		Select("rm.id_reporte_mascota").
+		Order("rm.creado_en DESC").
+		Limit(limit).
+		Offset(offset).
+		Pluck("rm.id_reporte_mascota", &ids).Error; err != nil {
+		return nil, 0, err
 	}
 
+	if len(ids) == 0 {
+		return []entity.ReporteMascota{}, total, nil
+	}
+
+	// Consulta principal con los IDs obtenidos
 	selectQuery := `rm.*,
 		(SELECT COUNT(*) FROM comentario_reportes c
 		 WHERE c.id_reporte_mascota = rm.id_reporte_mascota
@@ -79,13 +98,22 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		selectQuery += `, false AS liked_por_usuario`
 	}
 
+	type ReporteConConteos struct {
+		entity.ReporteMascota
+		TotalComentarios int  `gorm:"column:total_comentarios"`
+		TotalLikes       int  `gorm:"column:total_likes"`
+		LikedPorUsuario  bool `gorm:"column:liked_por_usuario"`
+	}
+
 	var resultados []ReporteConConteos
-	if err := baseQuery.
+	if err := r.db.WithContext(ctx).
+		Table("reporte_mascotas AS rm").
 		Select(selectQuery).
+		Preload("Imagenes").
+		Preload("Usuario").
+		Where("rm.id_reporte_mascota IN ?", ids).
 		Order("rm.creado_en DESC").
-		Limit(limit).
-		Offset(offset).
-		Scan(&resultados).Error; err != nil {
+		Find(&resultados).Error; err != nil {
 		return nil, 0, err
 	}
 
@@ -95,16 +123,6 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		reportes[i].TotalComentarios = res.TotalComentarios
 		reportes[i].TotalLikes = res.TotalLikes
 		reportes[i].LikedPorUsuario = res.LikedPorUsuario
-	}
-
-	// Preload manual
-	for i := range reportes {
-		r.db.WithContext(ctx).
-			Where("id_reporte_mascota = ?", reportes[i].IDReporteMascota).
-			Find(&reportes[i].Imagenes)
-		r.db.WithContext(ctx).
-			Where("id_usuario = ?", reportes[i].IDUsuario).
-			First(&reportes[i].Usuario)
 	}
 
 	return reportes, total, nil

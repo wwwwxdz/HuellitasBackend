@@ -35,12 +35,19 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		return nil, errors.New("credenciales incorrectas")
 	}
 
+	// Nota: Permitimos el login para que el usuario pueda obtener un token y enviar su apelación.
+	// El bloqueo real se hará en los middlewares de las rutas protegidas.
+	if usuario.EstaBaneado {
+		println("[AUTH] Login permitido para usuario baneado (solo para apelación): " + usuario.Email)
+	}
+
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"id_usuario": usuario.IDUsuario,
 		"email":      usuario.Email,
-		"rol":        usuario.Rol,
-		"permisos":   usuario.Permisos,
-		"exp":        time.Now().Add(24 * time.Hour).Unix(),
+		"rol":          usuario.Rol,
+		"permisos":     usuario.Permisos,
+		"esta_baneado": usuario.EstaBaneado,
+		"exp":          time.Now().Add(24 * time.Hour).Unix(),
 	})
 
 	tokenString, err := token.SignedString([]byte(os.Getenv("JWT_SECRET")))
@@ -58,6 +65,10 @@ func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPu
 	usuario, err := uc.repo.GetByID(ctx, idUsuario)
 	if err != nil {
 		return nil, errors.New("usuario no encontrado")
+	}
+	if usuario.EstaBaneado {
+		println("[AUTH] Sesión bloqueada en /me: usuario baneado (ID: " + idUsuario + ")")
+		return nil, errors.New("usuario baneado")
 	}
 	result := dto.ToUsuarioPublicoDTO(*usuario)
 	return &result, nil
