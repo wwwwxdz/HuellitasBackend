@@ -49,11 +49,15 @@
         "description": "Obtiene una lista de reportes con filtros opcionales. Devuelve vista simplificada con conteos.",
         "produces": ["application/json"],
         "parameters": [
-          { "name": "search",     "in": "query", "type": "string",  "description": "Buscar por nombre de mascota" },
-          { "name": "estado",     "in": "query", "type": "integer", "description": "1=encontrado, 2=perdido, 3=avistado" },
-          { "name": "ubicacion",  "in": "query", "type": "string",  "description": "Filtrar por ubicación (ILIKE)" },
-          { "name": "start_date", "in": "query", "type": "string",  "description": "Fecha inicio YYYY-MM-DD" },
-          { "name": "end_date",   "in": "query", "type": "string",  "description": "Fecha fin YYYY-MM-DD" }
+          { "name": "search",       "in": "query", "type": "string",  "description": "Buscar por nombre de mascota" },
+          { "name": "estado",       "in": "query", "type": "integer", "description": "1=encontrado, 2=perdido, 3=avistado" },
+          { "name": "ubicacion",    "in": "query", "type": "string",  "description": "Filtrar por dirección descriptiva" },
+          { "name": "departamento", "in": "query", "type": "string",  "description": "Filtrar por departamento" },
+          { "name": "provincia",    "in": "query", "type": "string",  "description": "Filtrar por provincia" },
+          { "name": "distrito",     "in": "query", "type": "string",  "description": "Filtrar por distrito" },
+          { "name": "tipo",         "in": "query", "type": "string",  "description": "perro, gato, ave, otro" },
+          { "name": "start_date",   "in": "query", "type": "string",  "description": "Fecha inicio YYYY-MM-DD" },
+          { "name": "end_date",     "in": "query", "type": "string",  "description": "Fecha fin YYYY-MM-DD" }
         ],
         "responses": {
           "200": {
@@ -81,6 +85,28 @@
           "201": { "description": "Creado", "schema": { "$ref": "#/definitions/ReporteMascotaDTO" } },
           "400": { "description": "Datos inválidos", "schema": { "$ref": "#/definitions/ErrorResponse" } },
           "500": { "description": "Error interno", "schema": { "$ref": "#/definitions/ErrorResponse" } }
+        }
+      }
+    },
+    "/api/v1/reportes/stats": {
+      "get": {
+        "tags": ["reportes"],
+        "summary": "Estadísticas de reportes",
+        "description": "Obtiene el conteo total, perdidos, encontrados y avistados globalmente.",
+        "produces": ["application/json"],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "total":       { "type": "integer", "example": 100 },
+                "perdidos":    { "type": "integer", "example": 50 },
+                "encontrados": { "type": "integer", "example": 30 },
+                "avistados":   { "type": "integer", "example": 20 }
+              }
+            }
+          }
         }
       }
     },
@@ -401,7 +427,8 @@
         "nombre":       { "type": "string", "example": "Juan Pérez" },
         "email":        { "type": "string", "example": "juan@example.com" },
         "telefono":     { "type": "string", "example": "+51999888777" },
-        "ciudad":       { "type": "string", "example": "Lima" },
+        "departamento": { "type": "string", "example": "Lima" },
+        "provincia":    { "type": "string", "example": "Lima" },
         "distrito":     { "type": "string", "example": "Miraflores" },
         "rol":          { "type": "string", "enum": ["user", "moderator", "admin"], "example": "user" },
         "activo":       { "type": "boolean", "example": true },

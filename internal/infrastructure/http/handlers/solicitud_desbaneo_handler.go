@@ -9,12 +9,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type SolicitudDesbaNeoHandler struct {
-	useCase usecase.SolicitudDesbaNeoUseCase
+type SolicitudDesbaneoHandler struct {
+	useCase usecase.SolicitudDesbaneoUseCase
 }
 
-func NewSolicitudDesbaNeoHandler(uc usecase.SolicitudDesbaNeoUseCase) *SolicitudDesbaNeoHandler {
-	return &SolicitudDesbaNeoHandler{uc}
+func NewSolicitudDesbaneoHandler(uc usecase.SolicitudDesbaneoUseCase) *SolicitudDesbaneoHandler {
+	return &SolicitudDesbaneoHandler{uc}
 }
 
 // Crear godoc
@@ -23,15 +23,15 @@ func NewSolicitudDesbaNeoHandler(uc usecase.SolicitudDesbaNeoUseCase) *Solicitud
 // @Tags         solicitudes-desbaneo
 // @Accept       json
 // @Produce      json
-// @Param        body  body  dto.CreateSolicitudDesbaNeoRequest  true  "Solicitud"
-// @Success      201   {object}  dto.SolicitudDesbaNeoDTO
+// @Param        body  body  dto.CreateSolicitudDesbaneoRequest  true  "Solicitud"
+// @Success      201   {object}  dto.SolicitudDesbaneoDTO
 // @Failure      400   {object}  map[string]string
 // @Failure      403   {object}  map[string]string
 // @Router       /solicitudes-desbaneo [post]
-func (h *SolicitudDesbaNeoHandler) Crear(c *gin.Context) {
+func (h *SolicitudDesbaneoHandler) Crear(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 
-	var req dto.CreateSolicitudDesbaNeoRequest
+	var req dto.CreateSolicitudDesbaneoRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -43,7 +43,7 @@ func (h *SolicitudDesbaNeoHandler) Crear(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, dto.ToSolicitudDesbaNeoDTO(*s))
+	c.JSON(http.StatusCreated, dto.ToSolicitudDesbaneoDTO(*s))
 }
 
 // GetMia godoc
@@ -51,10 +51,10 @@ func (h *SolicitudDesbaNeoHandler) Crear(c *gin.Context) {
 // @Description  Devuelve la solicitud del usuario autenticado si existe
 // @Tags         solicitudes-desbaneo
 // @Produce      json
-// @Success      200  {object}  dto.SolicitudDesbaNeoDTO
+// @Success      200  {object}  dto.SolicitudDesbaneoDTO
 // @Failure      404  {object}  map[string]string
 // @Router       /solicitudes-desbaneo/mia [get]
-func (h *SolicitudDesbaNeoHandler) GetMia(c *gin.Context) {
+func (h *SolicitudDesbaneoHandler) GetMia(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 
 	s, err := h.useCase.GetByUsuario(c.Request.Context(), idUsuario.(string))
@@ -63,7 +63,7 @@ func (h *SolicitudDesbaNeoHandler) GetMia(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.ToSolicitudDesbaNeoDTO(*s))
+	c.JSON(http.StatusOK, dto.ToSolicitudDesbaneoDTO(*s))
 }
 
 // GetAll godoc
@@ -72,9 +72,9 @@ func (h *SolicitudDesbaNeoHandler) GetMia(c *gin.Context) {
 // @Tags         solicitudes-desbaneo
 // @Produce      json
 // @Param        estado  query  string  false  "Estado: pendiente | aceptado | rechazado"
-// @Success      200  {array}  dto.SolicitudDesbaNeoDTO
+// @Success      200  {array}  dto.SolicitudDesbaneoDTO
 // @Router       /api/v1/solicitudes-desbaneo [get]
-func (h *SolicitudDesbaNeoHandler) GetAll(c *gin.Context) {
+func (h *SolicitudDesbaneoHandler) GetAll(c *gin.Context) {
 	estado := c.Query("estado")
 
 	solicitudes, err := h.useCase.GetAll(c.Request.Context(), estado)
@@ -83,9 +83,9 @@ func (h *SolicitudDesbaNeoHandler) GetAll(c *gin.Context) {
 		return
 	}
 
-	dtos := make([]dto.SolicitudDesbaNeoDTO, len(solicitudes))
+	dtos := make([]dto.SolicitudDesbaneoDTO, len(solicitudes))
 	for i, s := range solicitudes {
-		dtos[i] = dto.ToSolicitudDesbaNeoDTO(s)
+		dtos[i] = dto.ToSolicitudDesbaneoDTO(s)
 	}
 	c.JSON(http.StatusOK, gin.H{"data": dtos, "total": len(dtos)})
 }
@@ -97,16 +97,19 @@ func (h *SolicitudDesbaNeoHandler) GetAll(c *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Param        id    path  string                                  true  "ID de la solicitud"
-// @Param        body  body  dto.ResolverSolicitudDesbaNeoRequest    true  "Resolución"
+// @Param        body  body  dto.ResolverSolicitudDesbaneoRequest    true  "Resolución"
 // @Success      200   {object}  map[string]string
 // @Failure      400   {object}  map[string]string
 // @Router       /api/v1/solicitudes-desbaneo/{id}/resolver [put]
-func (h *SolicitudDesbaNeoHandler) Resolver(c *gin.Context) {
+func (h *SolicitudDesbaneoHandler) Resolver(c *gin.Context) {
 	id := c.Param("id")
 	idModerador, _ := c.Get("id_usuario")
 
-	var req dto.ResolverSolicitudDesbaNeoRequest
+	log.Printf("[API] Ejecutando: RESOLVER SOLICITUD DESBANEO (id=%s, moderador=%s)", id, idModerador)
+
+	var req dto.ResolverSolicitudDesbaneoRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf("[API] Error BindJSON en Resolver: %v", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -118,8 +121,8 @@ func (h *SolicitudDesbaNeoHandler) Resolver(c *gin.Context) {
 	}
 
 	if err := h.useCase.Resolver(c.Request.Context(), id, idModerador.(string), estado, req.Respuesta); err != nil {
-		log.Printf("[Resolver] ERROR id=%s moderador=%s estado=%s: %v", id, idModerador, estado, err)
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		log.Printf("[API] ERROR en UseCase.Resolver id=%s moderador=%s estado=%s: %v", id, idModerador, estado, err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Error al procesar la solicitud: " + err.Error()})
 		return
 	}
 
@@ -129,5 +132,5 @@ func (h *SolicitudDesbaNeoHandler) Resolver(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"mensaje": "solicitud resuelta"})
 		return
 	}
-	c.JSON(http.StatusOK, dto.ToSolicitudDesbaNeoDTO(*updated))
+	c.JSON(http.StatusOK, dto.ToSolicitudDesbaneoDTO(*updated))
 }

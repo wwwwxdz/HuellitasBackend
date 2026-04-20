@@ -6,19 +6,19 @@ import (
 )
 
 // Request para crear una solicitud de desbaneo
-type CreateSolicitudDesbaNeoRequest struct {
+type CreateSolicitudDesbaneoRequest struct {
 	Mensaje  string   `json:"mensaje" binding:"required"`
 	Imagenes []string `json:"imagenes"`
 }
 
-// ResolverSolicitudDesbaNeoRequest para resolver (aceptar/rechazar) una solicitud
-type ResolverSolicitudDesbaNeoRequest struct {
+// ResolverSolicitudDesbaneoRequest para resolver (aceptar/rechazar) una solicitud
+type ResolverSolicitudDesbaneoRequest struct {
 	Estado    interface{} `json:"estado" binding:"required"`
 	Respuesta string      `json:"respuesta"`
 }
 
 // EstadoNormalizado convierte cualquier formato a "aceptado" o "rechazado"
-func (r *ResolverSolicitudDesbaNeoRequest) EstadoNormalizado() (string, error) {
+func (r *ResolverSolicitudDesbaneoRequest) EstadoNormalizado() (string, error) {
 	switch v := r.Estado.(type) {
 	case string:
 		switch v {
@@ -39,7 +39,7 @@ func (r *ResolverSolicitudDesbaNeoRequest) EstadoNormalizado() (string, error) {
 }
 
 // DTO público de respuesta
-type SolicitudDesbaNeoDTO struct {
+type SolicitudDesbaneoDTO struct {
 	IDSolicitudDesbaneo string           `json:"id_solicitud_desbaneo"`
 	IDUsuario           string           `json:"id_usuario"`
 	Mensaje             string           `json:"mensaje"`
@@ -52,8 +52,8 @@ type SolicitudDesbaNeoDTO struct {
 	Moderador           *UsuarioPublicoDTO `json:"moderador,omitempty"`
 }
 
-func ToSolicitudDesbaNeoDTO(s entity.SolicitudDesbaneo) SolicitudDesbaNeoDTO {
-	dto := SolicitudDesbaNeoDTO{
+func ToSolicitudDesbaneoDTO(s entity.SolicitudDesbaneo) SolicitudDesbaneoDTO {
+	dto := SolicitudDesbaneoDTO{
 		IDSolicitudDesbaneo: s.IDSolicitudDesbaneo,
 		IDUsuario:           s.IDUsuario,
 		Mensaje:             s.Mensaje,

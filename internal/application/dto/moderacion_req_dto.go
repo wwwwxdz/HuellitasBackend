@@ -8,6 +8,3 @@ type BloquearUsuarioRequest struct {
 	Razon string `json:"razon" example:"El usuario es spammer."`
 }
 
-type CreateSolicitudDesbaneoRequest struct {
-	Mensaje string `json:"mensaje" binding:"required" example:"Prometo seguir las reglas de ahora en adelante."`
-}

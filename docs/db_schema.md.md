@@ -1,4 +1,4 @@
-﻿# Huellitas al Rescate - Documentación de Base de Datos
+# Huellitas al Rescate - Documentación de Base de Datos
 
 ## Índice
 1. [Diagrama de Relaciones](#diagrama-de-relaciones)
@@ -75,8 +75,9 @@ Tabla principal de autenticación y perfil de usuario.
 | email | varchar | NOT NULL, UNIQUE | Email único para login |
 | telefono | varchar | NOT NULL | Teléfono de contacto |
 | password | varchar | NOT NULL | Hash bcrypt, nunca se expone en JSON |
-| ciudad | varchar | NOT NULL | Ciudad del usuario |
-| distrito | varchar | NOT NULL | Distrito del usuario |
+| departamento | varchar | NOT NULL, DEFAULT '' | Departamento del usuario |
+| provincia | varchar | NOT NULL, DEFAULT '' | Provincia del usuario |
+| distrito | varchar | NOT NULL, DEFAULT '' | Distrito del usuario |
 | foto_perfil | varchar | | URL de foto de perfil |
 | bio | text | | Descripción del usuario |
 | dni_verificado | boolean | DEFAULT false | Si verificó su identidad |
@@ -127,6 +128,9 @@ Reportes de mascotas perdidas, encontradas o avistadas publicados por los usuari
 | hora_avistamiento | time | | Hora del avistamiento |
 | esta_archivado | boolean | DEFAULT false | Si el reporte fue archivado por el usuario |
 | ubicacion | varchar | | Texto legible geocodificado (ej: "Miraflores, Lima") |
+| departamento | varchar | NOT NULL, DEFAULT '' | Departamento del avistamiento |
+| provincia | varchar | NOT NULL, DEFAULT '' | Provincia del avistamiento |
+| distrito | varchar | NOT NULL, DEFAULT '' | Distrito del avistamiento |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
 | actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
 
@@ -341,7 +345,7 @@ Controla cuántos intentos de comparación por IA le quedan a cada usuario. En e
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_limite_comparacion | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | uuid | FK → usuarios, UNIQUE, NOT NULL | Usuario al que pertenece el límite |
+| id_usuario | varchar(10) | FK → usuarios, UNIQUE, NOT NULL | Usuario al que pertenece el límite |
 | intentos_usados | int | DEFAULT 0 | Cuántos intentos ya usó |
 | intentos_maximos | int | DEFAULT 3 | Límite permitido (aumenta con plan premium) |
 | actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
@@ -394,11 +398,11 @@ Gestiona las apelaciones de usuarios baneados del sistema.
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_solicitud_desbaneo | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario baneado que solicita desbaneo |
+| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario baneado que solicita desbaneo |
 | mensaje | text | NOT NULL | Justificación del usuario |
 | estado | varchar | DEFAULT 'pendiente' | `pendiente` \| `aceptado` \| `rechazado` |
 | respuesta | text | NULL | Respuesta del moderador |
-| id_usuario_moderador | uuid | FK → usuarios, NULL | Moderador que revisó la solicitud |
+| id_usuario_moderador | varchar(10) | FK → usuarios, NULL | Moderador que revisó la solicitud |
 | revisado_en | timestamp | NULL | Fecha y hora de revisión |
 | creado_en | timestamp | AUTO | Fecha y hora de la solicitud |
 
@@ -449,11 +453,11 @@ Auditoría de cambios en los reportes. Cada vez que se edita un campo se registr
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_historial_reporte | uuid | PK | ID generado por PostgreSQL |
-| id_reporte_mascota | uuid | FK → reporte_mascotas, NOT NULL | Reporte modificado |
+| id_reporte_mascota | varchar(10) | FK → reporte_mascotas, NOT NULL | Reporte modificado |
 | campo_modificado | varchar | NOT NULL | Nombre del campo que cambió |
 | valor_anterior | text | | Valor antes del cambio |
 | valor_nuevo | text | | Valor después del cambio |
-| id_usuario | uuid | FK → usuarios, NOT NULL | Quién hizo el cambio |
+| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Quién hizo el cambio |
 | modificado_en | timestamp | AUTO | Fecha y hora del cambio |
 
 **Relaciones:**
@@ -477,10 +481,10 @@ Log de auditoría y analytics de acciones realizadas por los usuarios.
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_registro_uso | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario que realizó la acción |
+| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario que realizó la acción |
 | accion | varchar | NOT NULL | `comparar` \| `publicar` \| `editar` \| `eliminar` |
 | entidad_tipo | varchar | | `reporte` \| `comparacion` \| `comentario` |
-| id_entidad | uuid | | ID del objeto sobre el que actuó |
+| id_entidad | varchar(10) | | ID del objeto sobre el que actuó |
 | ip | varchar | | IP desde donde se realizó la acción |
 | creado_en | timestamp | AUTO | Fecha y hora de la acción |
 

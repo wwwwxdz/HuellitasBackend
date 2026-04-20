@@ -9,6 +9,10 @@ type ReporteFiltros struct {
 	Search          string  // busca en nombre
 	Estado          int     // 1=encontrado 2=perdido 3=avistado (0=todos)
 	Ubicacion       string  // busca en ubicacion
+	Departamento    string  // busca en departamento
+	Provincia       string  // busca en provincia
+	Distrito        string  // busca en distrito
+	Tipo            string  // perro, gato, etc.
 	IDUsuario       string  // filtrar por usuario creador
 	IDUsuarioActual string  // para saber si el usuario actual dio like
 	StartDate       string  // YYYY-MM-DD
@@ -17,13 +21,21 @@ type ReporteFiltros struct {
 	Longitud        float64 // Centro de búsqueda: Longitud
 	Radio           float64 // Radio en kilómetros
 	Page            int     // página (default 1)
-	Limit           int     // cantidad por página (default 6)
+	Limit           int     // cantidad por página (default 12)
+}
+
+type ReportStats struct {
+	Total       int64
+	Perdidos    int64
+	Encontrados int64
+	Avistados   int64
 }
 
 type ReporteMascotaRepository interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
 	FindAll(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, int64, error)
 	FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
+	GetStats(ctx context.Context) (*ReportStats, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error
 }

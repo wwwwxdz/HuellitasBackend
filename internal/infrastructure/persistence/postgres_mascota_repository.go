@@ -41,6 +41,18 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	if filtros.Ubicacion != "" {
 		baseQuery = baseQuery.Where("rm.ubicacion ILIKE ?", "%"+filtros.Ubicacion+"%")
 	}
+	if filtros.Departamento != "" {
+		baseQuery = baseQuery.Where("rm.departamento ILIKE ?", "%"+filtros.Departamento+"%")
+	}
+	if filtros.Provincia != "" {
+		baseQuery = baseQuery.Where("rm.provincia ILIKE ?", "%"+filtros.Provincia+"%")
+	}
+	if filtros.Distrito != "" {
+		baseQuery = baseQuery.Where("rm.distrito ILIKE ?", "%"+filtros.Distrito+"%")
+	}
+	if filtros.Tipo != "" {
+		baseQuery = baseQuery.Where("rm.tipo = ?", filtros.Tipo)
+	}
 	if filtros.IDUsuario != "" {
 		baseQuery = baseQuery.Where("rm.id_usuario = ?", filtros.IDUsuario)
 	}
@@ -127,6 +139,17 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 
 	return reportes, total, nil
 }
+func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repository.ReportStats, error) {
+	var stats repository.ReportStats
+	err := r.db.WithContext(ctx).Table("reporte_mascotas").
+		Select(`COUNT(*) as total, 
+			COUNT(*) FILTER (WHERE estado = 1) as encontrados,
+			COUNT(*) FILTER (WHERE estado = 2) as perdidos,
+			COUNT(*) FILTER (WHERE estado = 3) as avistados`).
+		Scan(&stats).Error
+	return &stats, err
+}
+
 func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {
 	var reporte entity.ReporteMascota
 	if err := r.db.WithContext(ctx).
@@ -164,6 +187,9 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 			"hora_avistamiento":           reporte.HoraAvistamiento,
 			"esta_archivado":              reporte.EstaArchivado,
 			"ubicacion":                   reporte.Ubicacion,
+			"departamento":                reporte.Departamento,
+			"provincia":                   reporte.Provincia,
+			"distrito":                    reporte.Distrito,
 		}).Error
 }
 

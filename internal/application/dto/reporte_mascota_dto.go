@@ -25,6 +25,9 @@ type ReporteMascotaDTO struct {
 	CreadoEn                  time.Time          `json:"creado_en"`
 	ActualizadoEn             time.Time          `json:"actualizado_en"`
 	Ubicacion                 string             `json:"ubicacion"`
+	Departamento              string             `json:"departamento"`
+	Provincia                 string             `json:"provincia"`
+	Distrito                  string             `json:"distrito"`
 	ImagenPrincipal           *ImagenMascotaDTO  `json:"imagen_principal,omitempty"`
 	Usuario                   UsuarioPublicoDTO  `json:"usuario"`
 	Chat                      *ChatDTO           `json:"chat,omitempty"`
@@ -36,6 +39,9 @@ type ReporteMascotaSimplificadoDTO struct {
 	Nombre            string            `json:"nombre"`
 	Estado            int               `json:"estado"`
 	Ubicacion         string            `json:"ubicacion"`
+	Departamento      string            `json:"departamento"`
+	Provincia         string            `json:"provincia"`
+	Distrito          string            `json:"distrito"`
 	Descripcion       string            `json:"descripcion"`
 	CreadoEn          time.Time         `json:"creado_en"`
 	ImagenPrincipal   *ImagenMascotaDTO `json:"imagen_principal,omitempty"`

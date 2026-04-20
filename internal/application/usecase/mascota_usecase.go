@@ -18,6 +18,7 @@ type ReporteMascotaUseCase interface {
 	GetByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error
+	GetStats(ctx context.Context) (*repository.ReportStats, error)
 }
 
 type reporteMascotaUseCase struct {
@@ -127,4 +128,8 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 
 func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string) error {
 	return uc.repo.Delete(ctx, id)
+}
+
+func (uc *reporteMascotaUseCase) GetStats(ctx context.Context) (*repository.ReportStats, error) {
+	return uc.repo.GetStats(ctx)
 }

@@ -98,33 +98,26 @@ func _EnviarMensaje() {}
 
 // BanearUsuario godoc
 // @Summary      Banear usuario
-// @Description  Banea a un usuario de la plataforma por una razón específica (Admin/Moderador)
-// @Tags         moderacion
+// @Description  Banea a un usuario de la plataforma (Admin/Moderador). Se recomienda usar el Update general de usuarios para esto.
+// @Tags         usuarios
 // @Accept       json
-// @Param        id     path      string                  true  "ID del usuario a banear"
-// @Param        datos  body      dto.BanearUsuarioRequest  true  "Razón del baneo"
-// @Success      200    {object}  map[string]string
-// @Router       /moderacion/banear/{id} [post]
+// @Param        id     path      string                   true  "ID del usuario a banear"
+// @Param        datos  body      dto.UpdateUsuarioRequest  true  "Datos de actualización"
+// @Success      200    {object}  dto.UsuarioPublicoDTO
+// @Router       /api/v1/usuarios/{id} [put]
 func _BanearUsuario() {}
 
-// DesbanearUsuario godoc
-// @Summary      Desbanear usuario
-// @Description  Levanta el baneo de un usuario (Admin/Moderador)
-// @Tags         moderacion
-// @Param        id   path      string  true  "ID del usuario a desbanear"
-// @Success      200  {object}  map[string]string
-// @Router       /moderacion/desbanear/{id} [post]
-func _DesbanearUsuario() {}
-
-// SolicitarDesbaneo godoc
-// @Summary      Solicitar desbaneo
-// @Description  Permite a un usuario baneado enviar una apelación
-// @Tags         moderacion
+// ResolverSolicitudDesbaneo godoc
+// @Summary      Resolver apelación
+// @Description  Moderador/admin acepta o rechaza una solicitud de desbaneo. Si se acepta, el usuario es desbaneado automáticamente.
+// @Tags         solicitudes-desbaneo
 // @Accept       json
-// @Param        solicitud  body      dto.CreateSolicitudDesbaneoRequest  true  "Mensaje de apelación"
-// @Success      201        {object}  map[string]string
-// @Router       /solicitudes-desbaneo [post]
-func _SolicitarDesbaneo() {}
+// @Produce      json
+// @Param        id    path  string                                  true  "ID de la solicitud"
+// @Param        body  body  dto.ResolverSolicitudDesbaneoRequest    true  "Resolución"
+// @Success      200   {object}  dto.SolicitudDesbaneoDTO
+// @Router       /api/v1/solicitudes-desbaneo/{id}/resolver [put]
+func _ResolverSolicitudDesbaneo() {}
 
 // BloquearUsuario godoc
 // @Summary      Bloquear usuario

@@ -119,9 +119,9 @@ func main() {
 	likeComentarioRepo    := persistence.NewPostgresLikeComentarioRepository(db)
 	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioRepo)
 
-	solicitudDesbaneoRepo    := persistence.NewPostgresSolicitudDesbaNeoRepository(db)
-	solicitudDesbaneoUC      := usecase.NewSolicitudDesbaNeoUseCase(solicitudDesbaneoRepo, usuarioRepo)
-	solicitudDesbaneoHandler := handlers.NewSolicitudDesbaNeoHandler(solicitudDesbaneoUC)
+	solicitudDesbaneoRepo    := persistence.NewPostgresSolicitudDesbaneoRepository(db)
+	solicitudDesbaneoUC      := usecase.NewSolicitudDesbaneoUseCase(solicitudDesbaneoRepo, usuarioRepo)
+	solicitudDesbaneoHandler := handlers.NewSolicitudDesbaneoHandler(solicitudDesbaneoUC)
 
 	// Iniciar servidor HTTP
 	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler)

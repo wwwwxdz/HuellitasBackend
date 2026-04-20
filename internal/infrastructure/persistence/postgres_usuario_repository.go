@@ -52,7 +52,11 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 
 	// Filtro por Rol
 	if filters.Rol != "" {
-		query = query.Where("rol = ?", filters.Rol)
+		if filters.Rol == "staff" {
+			query = query.Where("rol IN (?, ?)", "admin", "moderator")
+		} else {
+			query = query.Where("rol = ?", filters.Rol)
+		}
 	}
 
 	// Filtro por Estado
@@ -122,7 +126,9 @@ func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.Us
 			COUNT(*) FILTER (WHERE activo = true) AS activos,
 			COUNT(*) FILTER (WHERE activo = false) AS inactivos,
 			COUNT(*) FILTER (WHERE esta_baneado = true) AS baneados,
-			COUNT(*) FILTER (WHERE esta_baneado = false) AS desbaneados
+			COUNT(*) FILTER (WHERE esta_baneado = false) AS desbaneados,
+			COUNT(*) FILTER (WHERE rol = 'admin') AS admins,
+			COUNT(*) FILTER (WHERE rol = 'moderator') AS moderators
 		FROM usuarios
 	`).Scan(&stats).Error
 	return stats, err
@@ -133,7 +139,8 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"nombre":          usuario.Nombre,
 		"email":           usuario.Email,
 		"telefono":        usuario.Telefono,
-		"ciudad":          usuario.Ciudad,
+		"departamento":    usuario.Departamento,
+		"provincia":       usuario.Provincia,
 		"distrito":        usuario.Distrito,
 		"bio":             usuario.Bio,
 		"foto_perfil":     usuario.FotoPerfil,
@@ -150,6 +157,12 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 	return r.db.WithContext(ctx).Model(usuario).
 		Where("id_usuario = ?", usuario.IDUsuario).
 		Updates(updates).Error
+}
+
+func (r *postgresUsuarioRepository) UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool) error {
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("id_usuario = ?", id).
+		Update("esta_baneado", estaBaneado).Error
 }
 
 func (r *postgresUsuarioRepository) Delete(ctx context.Context, id string) error {

@@ -10,21 +10,21 @@ import (
 	"gorm.io/gorm"
 )
 
-type postgresSolicitudDesbaNeoRepository struct {
+type postgresSolicitudDesbaneoRepository struct {
 	db *gorm.DB
 }
 
-func NewPostgresSolicitudDesbaNeoRepository(db *gorm.DB) repository.SolicitudDesbaNeoRepository {
-	return &postgresSolicitudDesbaNeoRepository{db}
+func NewPostgresSolicitudDesbaneoRepository(db *gorm.DB) repository.SolicitudDesbaneoRepository {
+	return &postgresSolicitudDesbaneoRepository{db}
 }
 
-func (r *postgresSolicitudDesbaNeoRepository) Create(ctx context.Context, s *entity.SolicitudDesbaneo) error {
+func (r *postgresSolicitudDesbaneoRepository) Create(ctx context.Context, s *entity.SolicitudDesbaneo) error {
 	s.IDSolicitudDesbaneo = uuid.New().String()
 	s.CreadoEn = time.Now()
 	return r.db.WithContext(ctx).Create(s).Error
 }
 
-func (r *postgresSolicitudDesbaNeoRepository) GetByUsuario(ctx context.Context, idUsuario string) (*entity.SolicitudDesbaneo, error) {
+func (r *postgresSolicitudDesbaneoRepository) GetByUsuario(ctx context.Context, idUsuario string) (*entity.SolicitudDesbaneo, error) {
 	var s entity.SolicitudDesbaneo
 	err := r.db.WithContext(ctx).
 		Preload("Usuario").
@@ -37,7 +37,7 @@ func (r *postgresSolicitudDesbaNeoRepository) GetByUsuario(ctx context.Context, 
 	return &s, nil
 }
 
-func (r *postgresSolicitudDesbaNeoRepository) GetAll(ctx context.Context, estado string) ([]entity.SolicitudDesbaneo, error) {
+func (r *postgresSolicitudDesbaneoRepository) GetAll(ctx context.Context, estado string) ([]entity.SolicitudDesbaneo, error) {
 	var solicitudes []entity.SolicitudDesbaneo
 	query := r.db.WithContext(ctx).Preload("Usuario").Preload("Moderador")
 	if estado != "" {
@@ -47,7 +47,7 @@ func (r *postgresSolicitudDesbaNeoRepository) GetAll(ctx context.Context, estado
 	return solicitudes, err
 }
 
-func (r *postgresSolicitudDesbaNeoRepository) GetByID(ctx context.Context, id string) (*entity.SolicitudDesbaneo, error) {
+func (r *postgresSolicitudDesbaneoRepository) GetByID(ctx context.Context, id string) (*entity.SolicitudDesbaneo, error) {
 	var s entity.SolicitudDesbaneo
 	err := r.db.WithContext(ctx).
 		Preload("Usuario").
@@ -60,7 +60,7 @@ func (r *postgresSolicitudDesbaNeoRepository) GetByID(ctx context.Context, id st
 	return &s, nil
 }
 
-func (r *postgresSolicitudDesbaNeoRepository) Resolver(ctx context.Context, id, idModerador, estado, respuesta string) error {
+func (r *postgresSolicitudDesbaneoRepository) Resolver(ctx context.Context, id, idModerador, estado, respuesta string) error {
 	now := time.Now()
 	return r.db.WithContext(ctx).Exec(`
 		UPDATE solicitud_desbaneos 

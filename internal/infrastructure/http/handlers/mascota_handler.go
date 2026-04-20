@@ -57,6 +57,9 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
 		Ubicacion:                 req.Ubicacion,
+		Departamento:              req.Departamento,
+		Provincia:                 req.Provincia,
+		Distrito:                  req.Distrito,
 	}
 
 	reporte.Imagenes = make([]entity.ImagenMascota, len(req.Imagenes))
@@ -113,6 +116,10 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		Search:          c.Query("search"),
 		Estado:          estado,
 		Ubicacion:       c.Query("ubicacion"),
+		Departamento:    c.Query("departamento"),
+		Provincia:       c.Query("provincia"),
+		Distrito:        c.Query("distrito"),
+		Tipo:            c.Query("tipo"),
 		IDUsuario:       c.Query("id_usuario"),
 		IDUsuarioActual: c.Query("id_usuario_actual"),
 		StartDate:       c.Query("start_date"),
@@ -199,6 +206,9 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
 		Ubicacion:                 req.Ubicacion,
+		Departamento:              req.Departamento,
+		Provincia:                 req.Provincia,
+		Distrito:                  req.Distrito,
 	}
 	if req.EstaArchivado != nil {
 		reporte.EstaArchivado = *req.EstaArchivado
@@ -252,6 +262,28 @@ func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 		"has_more": int64(page*limit) < total,
 	})
 }
+// GetStats godoc
+// @Summary      Obtener estadísticas de reportes
+// @Description  Obtiene el conteo total, perdidos, encontrados y avistados
+// @Tags         reportes
+// @Produce      json
+// @Success      200  {object}  map[string]int64
+// @Router       /api/v1/reportes/stats [get]
+func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
+	stats, err := h.useCase.GetStats(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"total":       stats.Total,
+		"perdidos":    stats.Perdidos,
+		"encontrados": stats.Encontrados,
+		"avistados":   stats.Avistados,
+	})
+}
+
 // @Summary      Eliminar reporte de mascota
 // @Description  Elimina un reporte por su ID
 // @Tags         reportes

@@ -10,7 +10,7 @@ import (
 	"github.com/lib/pq"
 )
 
-type SolicitudDesbaNeoUseCase interface {
+type SolicitudDesbaneoUseCase interface {
 	Crear(ctx context.Context, idUsuario, mensaje string, imagenes []string) (*entity.SolicitudDesbaneo, error)
 	GetByUsuario(ctx context.Context, idUsuario string) (*entity.SolicitudDesbaneo, error)
 	GetAll(ctx context.Context, estado string) ([]entity.SolicitudDesbaneo, error)
@@ -18,16 +18,16 @@ type SolicitudDesbaNeoUseCase interface {
 	Resolver(ctx context.Context, id, idModerador, estado, respuesta string) error
 }
 
-type solicitudDesbaNeoUseCase struct {
-	repo        repository.SolicitudDesbaNeoRepository
+type solicitudDesbaneoUseCase struct {
+	repo        repository.SolicitudDesbaneoRepository
 	usuarioRepo repository.UsuarioRepository
 }
 
-func NewSolicitudDesbaNeoUseCase(repo repository.SolicitudDesbaNeoRepository, usuarioRepo repository.UsuarioRepository) SolicitudDesbaNeoUseCase {
-	return &solicitudDesbaNeoUseCase{repo, usuarioRepo}
+func NewSolicitudDesbaneoUseCase(repo repository.SolicitudDesbaneoRepository, usuarioRepo repository.UsuarioRepository) SolicitudDesbaneoUseCase {
+	return &solicitudDesbaneoUseCase{repo, usuarioRepo}
 }
 
-func (uc *solicitudDesbaNeoUseCase) Crear(ctx context.Context, idUsuario, mensaje string, imagenes []string) (*entity.SolicitudDesbaneo, error) {
+func (uc *solicitudDesbaneoUseCase) Crear(ctx context.Context, idUsuario, mensaje string, imagenes []string) (*entity.SolicitudDesbaneo, error) {
 	// Verificar que el usuario existe y está baneado
 	usuario, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
 	if err != nil {
@@ -59,19 +59,19 @@ func (uc *solicitudDesbaNeoUseCase) Crear(ctx context.Context, idUsuario, mensaj
 	return s, nil
 }
 
-func (uc *solicitudDesbaNeoUseCase) GetByUsuario(ctx context.Context, idUsuario string) (*entity.SolicitudDesbaneo, error) {
+func (uc *solicitudDesbaneoUseCase) GetByUsuario(ctx context.Context, idUsuario string) (*entity.SolicitudDesbaneo, error) {
 	return uc.repo.GetByUsuario(ctx, idUsuario)
 }
 
-func (uc *solicitudDesbaNeoUseCase) GetAll(ctx context.Context, estado string) ([]entity.SolicitudDesbaneo, error) {
+func (uc *solicitudDesbaneoUseCase) GetAll(ctx context.Context, estado string) ([]entity.SolicitudDesbaneo, error) {
 	return uc.repo.GetAll(ctx, estado)
 }
 
-func (uc *solicitudDesbaNeoUseCase) GetByID(ctx context.Context, id string) (*entity.SolicitudDesbaneo, error) {
+func (uc *solicitudDesbaneoUseCase) GetByID(ctx context.Context, id string) (*entity.SolicitudDesbaneo, error) {
 	return uc.repo.GetByID(ctx, id)
 }
 
-func (uc *solicitudDesbaNeoUseCase) Resolver(ctx context.Context, id, idModerador, estado, respuesta string) error {
+func (uc *solicitudDesbaneoUseCase) Resolver(ctx context.Context, id, idModerador, estado, respuesta string) error {
 	s, err := uc.repo.GetByID(ctx, id)
 	if err != nil {
 		return fmt.Errorf("solicitud no encontrada (id=%s): %w", id, err)
@@ -86,12 +86,9 @@ func (uc *solicitudDesbaNeoUseCase) Resolver(ctx context.Context, id, idModerado
 
 	// Si se acepta, desbanear al usuario automáticamente
 	if estado == "aceptado" {
-		usuario, err := uc.usuarioRepo.GetByID(ctx, s.IDUsuario)
-		if err != nil {
-			return nil
+		if err := uc.usuarioRepo.UpdateBaneadoStatus(ctx, s.IDUsuario, false); err != nil {
+			return fmt.Errorf("error al desbanear usuario (id=%s): %w", s.IDUsuario, err)
 		}
-		usuario.EstaBaneado = false
-		_ = uc.usuarioRepo.Update(ctx, usuario)
 	}
 
 	return nil

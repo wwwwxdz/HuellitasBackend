@@ -21,6 +21,7 @@ type UsuarioRepository interface {
 	GetAll(ctx context.Context, limit, offset int, filters UsuarioFilters) ([]entity.Usuario, int64, error)
 	GetStats(ctx context.Context) (UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
+	UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	Delete(ctx context.Context, id string) error
 }
@@ -31,4 +32,6 @@ type UsuarioStats struct {
 	Inactivos   int64 `gorm:"column:inactivos"`
 	Baneados    int64 `gorm:"column:baneados"`
 	Desbaneados int64 `gorm:"column:desbaneados"`
+	Admins      int64 `gorm:"column:admins"`
+	Moderators  int64 `gorm:"column:moderators"`
 }

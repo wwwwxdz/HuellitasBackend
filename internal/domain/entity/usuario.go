@@ -10,8 +10,9 @@ type Usuario struct {
 	Email         string      `gorm:"not null;uniqueIndex" json:"email"`
 	Telefono      string      `gorm:"not null" json:"telefono"`
 	Password      string      `json:"-"`
-	Ciudad        string      `gorm:"not null" json:"ciudad"`
-	Distrito      string      `gorm:"not null" json:"distrito"`
+	Departamento  string      `gorm:"not null;default:''" json:"departamento"`
+	Provincia     string      `gorm:"not null;default:''" json:"provincia"`
+	Distrito      string      `gorm:"not null;default:''" json:"distrito"`
 	FotoPerfil    string      `json:"foto_perfil"`
 	Bio           string      `json:"bio"`
 	DNIVerificado bool        `gorm:"default:false" json:"dni_verificado"`

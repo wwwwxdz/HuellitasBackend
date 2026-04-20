@@ -5,7 +5,7 @@ import (
 	"mascotas/internal/domain/entity"
 )
 
-type SolicitudDesbaNeoRepository interface {
+type SolicitudDesbaneoRepository interface {
 	Create(ctx context.Context, s *entity.SolicitudDesbaneo) error
 	GetByUsuario(ctx context.Context, idUsuario string) (*entity.SolicitudDesbaneo, error)
 	GetAll(ctx context.Context, estado string) ([]entity.SolicitudDesbaneo, error)

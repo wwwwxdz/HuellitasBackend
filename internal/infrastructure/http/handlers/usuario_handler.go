@@ -42,7 +42,8 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 		Email:      req.Email,
 		Password:   req.Password,
 		Telefono:   req.Telefono,
-		Ciudad:     req.Ciudad,
+		Departamento: req.Departamento,
+		Provincia:    req.Provincia,
 		Distrito:   req.Distrito,
 		FotoPerfil: req.FotoPerfil,
 		Bio:        req.Bio,
@@ -160,6 +161,8 @@ func (h *UsuarioHandler) GetStats(c *gin.Context) {
 		Inactivos:   stats.Inactivos,
 		Baneados:    stats.Baneados,
 		Desbaneados: stats.Desbaneados,
+		Admins:      stats.Admins,
+		Moderators:  stats.Moderators,
 	})
 }
 
@@ -220,20 +223,44 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// Mapear DTO a Entidad
-	usuario := entity.Usuario{
-		IDUsuario:  id,
-		Nombre:     req.Nombre,
-		Email:      req.Email,
-		Password:   req.Password,
-		Telefono:   req.Telefono,
-		Ciudad:     req.Ciudad,
-		Distrito:   req.Distrito,
-		Bio:        req.Bio,
-		FotoPerfil: req.FotoPerfil,
-		Rol:        req.Rol,
+	// Obtener usuario actual para comparación o actualización parcial
+	usuario, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Usuario no encontrado"})
+		return
 	}
 
+	// Actualizar solo los campos que vienen en el request
+	if req.Nombre != nil {
+		usuario.Nombre = *req.Nombre
+	}
+	if req.Email != nil {
+		usuario.Email = *req.Email
+	}
+	if req.Password != nil && *req.Password != "" {
+		usuario.Password = *req.Password
+	}
+	if req.Telefono != nil {
+		usuario.Telefono = *req.Telefono
+	}
+	if req.Departamento != nil {
+		usuario.Departamento = *req.Departamento
+	}
+	if req.Provincia != nil {
+		usuario.Provincia = *req.Provincia
+	}
+	if req.Distrito != nil {
+		usuario.Distrito = *req.Distrito
+	}
+	if req.Bio != nil {
+		usuario.Bio = *req.Bio
+	}
+	if req.FotoPerfil != nil {
+		usuario.FotoPerfil = *req.FotoPerfil
+	}
+	if req.Rol != nil {
+		usuario.Rol = *req.Rol
+	}
 	if req.DNIVerificado != nil {
 		usuario.DNIVerificado = *req.DNIVerificado
 	}
@@ -244,18 +271,12 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 		usuario.EstaBaneado = *req.EstaBaneado
 	}
 
-	if err := h.useCase.Update(c.Request.Context(), &usuario); err != nil {
+	if err := h.useCase.Update(c.Request.Context(), usuario); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	// Obtener usuario actualizado para devolver perfil completo
-	updated, err := h.useCase.GetByID(c.Request.Context(), id)
-	if err != nil {
-		c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(usuario))
-		return
-	}
-	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
+	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*usuario))
 }
 
 // Delete godoc

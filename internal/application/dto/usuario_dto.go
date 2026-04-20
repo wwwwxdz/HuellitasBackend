@@ -10,7 +10,8 @@ type UsuarioPublicoDTO struct {
 	Nombre      string       `json:"nombre"`
 	Email       string       `json:"email"`
 	Telefono    string       `json:"telefono"`
-	Ciudad      string       `json:"ciudad"`
+	Departamento string      `json:"departamento"`
+	Provincia    string      `json:"provincia"`
 	Distrito    string       `json:"distrito"`
 	Rol         string       `json:"rol"`
 	Permisos    []PermisoDTO `json:"permisos"`
@@ -26,7 +27,8 @@ type CreateUsuarioRequest struct {
 	Email         string   `json:"email" binding:"required,email"`
 	Password      string   `json:"password" binding:"required,min=6"`
 	Telefono      string   `json:"telefono"`
-	Ciudad        string   `json:"ciudad"`
+	Departamento  string   `json:"departamento"`
+	Provincia     string   `json:"provincia"`
 	Distrito      string   `json:"distrito"`
 	FotoPerfil    string   `json:"foto_perfil"`
 	Bio           string   `json:"bio"`
@@ -37,15 +39,16 @@ type CreateUsuarioRequest struct {
 }
 
 type UpdateUsuarioRequest struct {
-	Nombre        string `json:"nombre"`
-	Email         string `json:"email"`
-	Password      string `json:"password"`
-	Telefono      string `json:"telefono"`
-	Ciudad        string `json:"ciudad"`
-	Distrito      string `json:"distrito"`
-	FotoPerfil    string `json:"foto_perfil"`
-	Bio           string `json:"bio"`
-	Rol           string `json:"rol"`
+	Nombre        *string `json:"nombre"`
+	Email         *string `json:"email"`
+	Password      *string `json:"password"`
+	Telefono      *string `json:"telefono"`
+	Departamento  *string `json:"departamento"`
+	Provincia     *string `json:"provincia"`
+	Distrito      *string `json:"distrito"`
+	FotoPerfil    *string `json:"foto_perfil"`
+	Bio           *string `json:"bio"`
+	Rol           *string `json:"rol"`
 	DNIVerificado *bool  `json:"dni_verificado"`
 	Activo        *bool  `json:"activo"`
 	EstaBaneado   *bool  `json:"esta_baneado"`
@@ -57,6 +60,8 @@ type UsuarioStatsDTO struct {
 	Inactivos   int64 `json:"inactivos"`
 	Baneados    int64 `json:"baneados"`
 	Desbaneados int64 `json:"desbaneados"`
+	Admins      int64 `json:"admins"`
+	Moderators  int64 `json:"moderators"`
 }
 
 type UpdatePermisosRequest struct {

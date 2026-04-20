@@ -34,6 +34,9 @@ type ReporteMascota struct {
 	CreadoEn                  time.Time `gorm:"autoCreateTime" json:"creado_en"`
 	ActualizadoEn             time.Time `gorm:"autoUpdateTime" json:"actualizado_en"`
 	Ubicacion                 string    `json:"ubicacion"`
+	Departamento              string    `gorm:"not null;default:''" json:"departamento"`
+	Provincia                 string    `gorm:"not null;default:''" json:"provincia"`
+	Distrito                  string    `gorm:"not null;default:''" json:"distrito"`
 
 	// Relaciones
 	Usuario  Usuario         `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"usuario,omitempty"`
