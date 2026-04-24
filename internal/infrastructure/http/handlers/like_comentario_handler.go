@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"mascotas/internal/application/usecase"
 	"mascotas/internal/infrastructure/persistence"
 	"net/http"
 
@@ -8,11 +9,12 @@ import (
 )
 
 type LikeComentarioHandler struct {
-	repo persistence.LikeComentarioRepository
+	useCase usecase.LikeComentarioUseCase
+	repo    persistence.LikeComentarioRepository
 }
 
-func NewLikeComentarioHandler(repo persistence.LikeComentarioRepository) *LikeComentarioHandler {
-	return &LikeComentarioHandler{repo: repo}
+func NewLikeComentarioHandler(uc usecase.LikeComentarioUseCase, repo persistence.LikeComentarioRepository) *LikeComentarioHandler {
+	return &LikeComentarioHandler{useCase: uc, repo: repo}
 }
 
 // Toggle godoc
@@ -30,7 +32,7 @@ func (h *LikeComentarioHandler) Toggle(c *gin.Context) {
 		return
 	}
 
-	liked, total, err := h.repo.Toggle(c.Request.Context(), idUsuario, idComentario)
+	liked, total, err := h.useCase.Toggle(c.Request.Context(), idUsuario, idComentario)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

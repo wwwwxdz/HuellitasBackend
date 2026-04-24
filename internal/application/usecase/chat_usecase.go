@@ -1,0 +1,152 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
+)
+
+// ChatUseCase define las operaciones de negocio para chats.
+type ChatUseCase interface {
+	// ObtenerOCrearChat devuelve el chat entre dos usuarios, creándolo si no existe.
+	ObtenerOCrearChat(ctx context.Context, idUsuarioUno, idUsuarioDos string) (*entity.Chat, error)
+
+	// GetByID devuelve un chat por ID, validando que el usuario sea participante.
+	GetByID(ctx context.Context, idChat, idUsuario string) (*entity.Chat, error)
+
+	// GetMisChats devuelve todos los chats del usuario autenticado.
+	GetMisChats(ctx context.Context, idUsuario string) ([]entity.Chat, error)
+
+	// EnviarMensaje guarda un mensaje y lo devuelve con el remitente cargado.
+	EnviarMensaje(ctx context.Context, idChat, idRemitente, contenido, tipo string, idReporteMascota *string) (*entity.Mensaje, error)
+
+	// GetMensajes devuelve el historial paginado de un chat.
+	GetMensajes(ctx context.Context, idChat, idUsuario string, limit, offset int) ([]entity.Mensaje, int64, error)
+
+	// MarcarLeidos marca como leídos los mensajes del otro usuario en el chat.
+	MarcarLeidos(ctx context.Context, idChat, idUsuario string) error
+
+	// OcultarChat oculta un chat para el usuario especificado.
+	OcultarChat(ctx context.Context, idChat, idUsuario string) error
+}
+
+type chatUseCase struct {
+	repo        repository.ChatRepository
+	usuarioRepo repository.UsuarioRepository
+}
+
+func NewChatUseCase(repo repository.ChatRepository, usuarioRepo repository.UsuarioRepository) ChatUseCase {
+	return &chatUseCase{repo: repo, usuarioRepo: usuarioRepo}
+}
+
+func (uc *chatUseCase) ObtenerOCrearChat(ctx context.Context, idUsuarioUno, idUsuarioDos string) (*entity.Chat, error) {
+	if idUsuarioUno == idUsuarioDos {
+		return nil, errors.New("no puedes iniciar un chat contigo mismo")
+	}
+
+	// Verificar que el otro usuario existe
+	if _, err := uc.usuarioRepo.GetByID(ctx, idUsuarioDos); err != nil {
+		return nil, errors.New("el usuario no existe")
+	}
+
+	return uc.repo.CrearOObtener(ctx, idUsuarioUno, idUsuarioDos)
+}
+
+func (uc *chatUseCase) GetByID(ctx context.Context, idChat, idUsuario string) (*entity.Chat, error) {
+	chat, err := uc.repo.GetByID(ctx, idChat)
+	if err != nil {
+		return nil, errors.New("chat no encontrado")
+	}
+
+	if chat.IDUsuarioUno != idUsuario && chat.IDUsuarioDos != idUsuario {
+		return nil, errors.New("no tienes acceso a este chat")
+	}
+
+	return chat, nil
+}
+
+func (uc *chatUseCase) GetMisChats(ctx context.Context, idUsuario string) ([]entity.Chat, error) {
+	return uc.repo.GetMisChats(ctx, idUsuario)
+}
+
+func (uc *chatUseCase) EnviarMensaje(ctx context.Context, idChat, idRemitente, contenido, tipo string, idReporteMascota *string) (*entity.Mensaje, error) {
+	// Verificar que el remitente pertenece al chat
+	chat, err := uc.repo.GetByID(ctx, idChat)
+	if err != nil {
+		return nil, errors.New("chat no encontrado")
+	}
+
+	if chat.IDUsuarioUno != idRemitente && chat.IDUsuarioDos != idRemitente {
+		return nil, errors.New("no tienes acceso a este chat")
+	}
+
+	// Validar tipo
+	if tipo == "" {
+		tipo = entity.TipoMensajeTexto
+	}
+	if tipo != entity.TipoMensajeTexto && tipo != entity.TipoMensajeReporte {
+		return nil, errors.New("tipo de mensaje no válido")
+	}
+
+	// Si es tipo reporte, validar que se proporcione el ID
+	if tipo == entity.TipoMensajeReporte {
+		if idReporteMascota == nil || *idReporteMascota == "" {
+			return nil, errors.New("id_reporte_mascota es requerido para mensajes de tipo reporte")
+		}
+	}
+
+	// Si es texto, validar que no esté vacío
+	if tipo == entity.TipoMensajeTexto && contenido == "" {
+		return nil, errors.New("el mensaje no puede estar vacío")
+	}
+
+	m := &entity.Mensaje{
+		IDChat:           idChat,
+		IDRemitente:      idRemitente,
+		Contenido:        contenido,
+		Tipo:             tipo,
+		IDReporteMascota: idReporteMascota,
+		Leido:            false,
+	}
+
+	if err := uc.repo.CrearMensaje(ctx, m); err != nil {
+		return nil, err
+	}
+
+	// Al enviar un nuevo mensaje, el chat debe volver a ser visible para ambos usuarios (si estaba oculto)
+	_ = uc.repo.MostrarChat(ctx, idChat)
+
+	// Recargar con remitente y reporte (si aplica) para la respuesta / broadcast WS
+	return uc.repo.GetMensajeByID(ctx, m.IDMensaje)
+}
+
+func (uc *chatUseCase) GetMensajes(ctx context.Context, idChat, idUsuario string, limit, offset int) ([]entity.Mensaje, int64, error) {
+	// Verificar acceso
+	if _, err := uc.GetByID(ctx, idChat, idUsuario); err != nil {
+		return nil, 0, err
+	}
+
+	if limit <= 0 {
+		limit = 30
+	}
+
+	return uc.repo.GetMensajes(ctx, idChat, limit, offset)
+}
+
+func (uc *chatUseCase) MarcarLeidos(ctx context.Context, idChat, idUsuario string) error {
+	// Verificar acceso
+	if _, err := uc.GetByID(ctx, idChat, idUsuario); err != nil {
+		return err
+	}
+	return uc.repo.MarcarLeidos(ctx, idChat, idUsuario)
+}
+
+func (uc *chatUseCase) OcultarChat(ctx context.Context, idChat, idUsuario string) error {
+	// Verificar que el usuario pertenece al chat
+	if _, err := uc.GetByID(ctx, idChat, idUsuario); err != nil {
+		return err
+	}
+	return uc.repo.OcultarChat(ctx, idChat, idUsuario)
+}
+

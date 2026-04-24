@@ -56,3 +56,10 @@ func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario,
 		Where("id_comentario = ? AND id_usuario = ?", idComentario, idUsuario).
 		Update("esta_eliminado", true).Error
 }
+
+func (r *postgresComentarioRepository) DeleteByModerador(ctx context.Context, idComentario string) error {
+	return r.db.WithContext(ctx).
+		Model(&entity.ComentarioReporte{}).
+		Where("id_comentario = ?", idComentario).
+		Update("esta_eliminado", true).Error
+}

@@ -1,0 +1,139 @@
+package ws
+
+import (
+	"encoding/json"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"net/http"
+)
+
+// Upgrader es la configuración compartida para mejorar conexiones HTTP a WebSocket.
+var Upgrader = websocket.Upgrader{
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+	CheckOrigin: func(r *http.Request) bool {
+		return true // En producción, restringir a dominios permitidos
+	},
+}
+
+// NotificacionWSMessage es el sobre que viaja por el WebSocket.
+type NotificacionWSMessage struct {
+	Tipo    string      `json:"tipo"` // "NOTIFICACION" | "CONTEO" | "PING"
+	Payload interface{} `json:"payload"`
+}
+
+type NotifClient struct {
+	IDUsuario string
+	Conn      *websocket.Conn
+	Send      chan []byte
+}
+
+// NotificationHub gestiona las conexiones WebSocket globales por usuario.
+type NotificationHub struct {
+	mu      sync.RWMutex
+	clients map[string]map[*NotifClient]struct{} // idUsuario -> set de conexiones
+}
+
+var notifHubInstance *NotificationHub
+var notifHubOnce sync.Once
+
+// GetNotificationHub devuelve el singleton del hub de notificaciones.
+func GetNotificationHub() *NotificationHub {
+	notifHubOnce.Do(func() {
+		notifHubInstance = &NotificationHub{
+			clients: make(map[string]map[*NotifClient]struct{}),
+		}
+	})
+	return notifHubInstance
+}
+
+func (h *NotificationHub) Register(c *NotifClient) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.clients[c.IDUsuario] == nil {
+		h.clients[c.IDUsuario] = make(map[*NotifClient]struct{})
+	}
+	h.clients[c.IDUsuario][c] = struct{}{}
+}
+
+func (h *NotificationHub) Unregister(c *NotifClient) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if conns, ok := h.clients[c.IDUsuario]; ok {
+		delete(conns, c)
+		if len(conns) == 0 {
+			delete(h.clients, c.IDUsuario)
+		}
+	}
+	close(c.Send)
+}
+
+func (h *NotificationHub) NotificarUsuario(idUsuario string, msg NotificacionWSMessage) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	if conns, ok := h.clients[idUsuario]; ok {
+		for c := range conns {
+			select {
+			case c.Send <- data:
+			default:
+			}
+		}
+	}
+}
+
+func (c *NotifClient) WritePump() {
+	ticker := time.NewTicker(30 * time.Second)
+	defer func() {
+		ticker.Stop()
+		c.Conn.Close()
+	}()
+
+	for {
+		select {
+		case msg, ok := <-c.Send:
+			c.Conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if !ok {
+				c.Conn.WriteMessage(websocket.CloseMessage, []byte{})
+				return
+			}
+			if err := c.Conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				return
+			}
+
+		case <-ticker.C:
+			c.Conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if err := c.Conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (c *NotifClient) ReadPump(hub *NotificationHub) {
+	defer func() {
+		hub.Unregister(c)
+		c.Conn.Close()
+	}()
+
+	c.Conn.SetReadLimit(512)
+	c.Conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	c.Conn.SetPongHandler(func(string) error {
+		c.Conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		return nil
+	})
+
+	for {
+		_, _, err := c.Conn.ReadMessage()
+		if err != nil {
+			break
+		}
+	}
+}

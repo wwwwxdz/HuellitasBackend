@@ -10,23 +10,29 @@ import (
 	"mascotas/internal/domain/repository"
 
 	gonanoid "github.com/matoous/go-nanoid/v2"
+	"github.com/google/uuid"
 )
 
 type ReporteMascotaUseCase interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
 	GetAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error)
 	GetByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
-	Update(ctx context.Context, reporte *entity.ReporteMascota) error
+	Update(ctx context.Context, reporte *entity.ReporteMascota, idUsuario string) error
 	Delete(ctx context.Context, id string) error
 	GetStats(ctx context.Context) (*repository.ReportStats, error)
+	GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error)
 }
 
 type reporteMascotaUseCase struct {
-	repo repository.ReporteMascotaRepository
+	repo          repository.ReporteMascotaRepository
+	historialRepo repository.HistorialReporteMascotaRepository
 }
 
-func NewReporteMascotaUseCase(repo repository.ReporteMascotaRepository) ReporteMascotaUseCase {
-	return &reporteMascotaUseCase{repo: repo}
+func NewReporteMascotaUseCase(repo repository.ReporteMascotaRepository, historialRepo repository.HistorialReporteMascotaRepository) ReporteMascotaUseCase {
+	return &reporteMascotaUseCase{
+		repo:          repo,
+		historialRepo: historialRepo,
+	}
 }
 
 // geocodificarUbicacion convierte lat/long en una cadena corta legible usando Nominatim.
@@ -119,11 +125,100 @@ func (uc *reporteMascotaUseCase) GetByID(ctx context.Context, id string) (*entit
 	return uc.repo.FindByID(ctx, id)
 }
 
-func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.ReporteMascota) error {
+func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.ReporteMascota, idUsuario string) error {
+	// 1. Obtener el reporte anterior
+	viejoReporte, err := uc.repo.FindByID(ctx, reporte.IDReporteMascota)
+	if err != nil {
+		return err
+	}
+
+	// 2. Preservar el usuario original si no viene en la petición
+	if reporte.IDUsuario == "" {
+		reporte.IDUsuario = viejoReporte.IDUsuario
+	}
+
+	// 3. Actualizar ubicación si es necesario
 	if reporte.Ubicacion == "" && reporte.Latitud != 0 && reporte.Longitud != 0 {
 		reporte.Ubicacion = geocodificarUbicacion(reporte.Latitud, reporte.Longitud)
 	}
-	return uc.repo.Update(ctx, reporte)
+
+	// 4. Guardar el reporte actualizado
+	if err := uc.repo.Update(ctx, reporte); err != nil {
+		return err
+	}
+
+	// 4. Registrar cambios en historial (snapshot + cambios en JSON)
+	uc.registrarCambios(ctx, viejoReporte, reporte, idUsuario)
+
+	return nil
+}
+
+// registrarCambios guarda un snapshot completo y solo los cambios en JSONB
+func (uc *reporteMascotaUseCase) registrarCambios(ctx context.Context, viejo, nuevo *entity.ReporteMascota, idUsuario string) {
+	// Detectar qué cambió
+	cambios := map[string]map[string]interface{}{}
+
+	campos := []struct {
+		nombre string
+		viejo  interface{}
+		nuevo  interface{}
+	}{
+		{"nombre", viejo.Nombre, nuevo.Nombre},
+		{"tipo", viejo.Tipo, nuevo.Tipo},
+		{"raza", viejo.Raza, nuevo.Raza},
+		{"sexo", viejo.Sexo, nuevo.Sexo},
+		{"tamanio", viejo.Tamanio, nuevo.Tamanio},
+		{"color", viejo.Color, nuevo.Color},
+		{"color_secundario", viejo.ColorSecundario, nuevo.ColorSecundario},
+		{"pelo", viejo.Pelo, nuevo.Pelo},
+		{"caracteristicas_especiales", viejo.CaracteristicasEspeciales, nuevo.CaracteristicasEspeciales},
+		{"descripcion", viejo.Descripcion, nuevo.Descripcion},
+		{"estado", viejo.Estado, nuevo.Estado},
+		{"latitud", viejo.Latitud, nuevo.Latitud},
+		{"longitud", viejo.Longitud, nuevo.Longitud},
+		{"radio", viejo.Radio, nuevo.Radio},
+		{"fecha_avistamiento", viejo.FechaAvistamiento, nuevo.FechaAvistamiento},
+		{"hora_avistamiento", viejo.HoraAvistamiento, nuevo.HoraAvistamiento},
+		{"ubicacion", viejo.Ubicacion, nuevo.Ubicacion},
+		{"departamento", viejo.Departamento, nuevo.Departamento},
+		{"provincia", viejo.Provincia, nuevo.Provincia},
+		{"distrito", viejo.Distrito, nuevo.Distrito},
+		{"esta_archivado", viejo.EstaArchivado, nuevo.EstaArchivado},
+	}
+
+	// Solo agregar cambios reales
+	for _, c := range campos {
+		if c.viejo != c.nuevo {
+			cambios[c.nombre] = map[string]interface{}{
+				"anterior": c.viejo,
+				"nuevo":    c.nuevo,
+			}
+		}
+	}
+
+	// Si no hay cambios, no registrar
+	if len(cambios) == 0 {
+		return
+	}
+
+	// Serializar snapshot (TODO el reporte)
+	snapshotJSON, _ := json.Marshal(nuevo)
+
+	// Serializar cambios (SOLO lo modificado)
+	cambiosJSON, _ := json.Marshal(cambios)
+
+	// Crear registro de historial
+	historial := &entity.HistorialReporteMascota{
+		IDHistorialReporte: uuid.New().String(),
+		IDReporteMascota:   nuevo.IDReporteMascota,
+		Snapshot:           json.RawMessage(snapshotJSON),
+		Cambios:            json.RawMessage(cambiosJSON),
+		IDUsuario:          idUsuario,
+		ModificadoEn:       time.Now(),
+	}
+
+	// Guardar (ignorar errores de historial)
+	_ = uc.historialRepo.Create(ctx, historial)
 }
 
 func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string) error {
@@ -132,4 +227,8 @@ func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string) error {
 
 func (uc *reporteMascotaUseCase) GetStats(ctx context.Context) (*repository.ReportStats, error) {
 	return uc.repo.GetStats(ctx)
+}
+
+func (uc *reporteMascotaUseCase) GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error) {
+	return uc.historialRepo.GetByReporteID(ctx, idReporte, limit, offset)
 }

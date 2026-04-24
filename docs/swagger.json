@@ -376,6 +376,135 @@
           "500": { "description": "Error interno", "schema": { "$ref": "#/definitions/ErrorResponse" } }
         }
       }
+    },
+    "/api/v1/usuarios/{id}/permisos": {
+      "put": {
+        "tags": [
+          "usuarios"
+        ],
+        "summary": "Actualizar permisos de un usuario",
+        "description": "Asigna o reemplaza los permisos (vistas + acciones) de un usuario",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "ID del usuario"
+          },
+          {
+            "name": "permisos",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/UpdatePermisosRequest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "schema": {
+              "$ref": "#/definitions/UsuarioPublicoDTO"
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          },
+          "500": {
+            "description": "Error interno",
+            "schema": {
+              "$ref": "#/definitions/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/denuncias": {
+      "get": {
+        "tags": ["denuncias"],
+        "summary": "Listar denuncias",
+        "description": "Devuelve todas las denuncias con filtros opcionales (solo moderadores y admins)",
+        "produces": ["application/json"],
+        "parameters": [
+          { "name": "page",          "in": "query", "type": "integer", "description": "Página (default 1)" },
+          { "name": "limit",         "in": "query", "type": "integer", "description": "Resultados por página (default 20)" },
+          { "name": "tipo_objetivo", "in": "query", "type": "string",  "description": "reporte | comentario | perfil" },
+          { "name": "id_objetivo",   "in": "query", "type": "string",  "description": "ID del objetivo" },
+          { "name": "estado",        "in": "query", "type": "string",  "description": "pendiente | revisada | descartada" }
+        ],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "OK", "schema": { "$ref": "#/definitions/DenunciaListResponse" } }
+        }
+      },
+      "post": {
+        "tags": ["denuncias"],
+        "summary": "Crear una denuncia",
+        "description": "Permite a cualquier usuario autenticado denunciar un reporte, comentario o perfil",
+        "consumes": ["application/json"],
+        "produces": ["application/json"],
+        "parameters": [
+          {
+            "name": "denuncia",
+            "in": "body",
+            "required": true,
+            "schema": { "$ref": "#/definitions/CrearDenunciaRequest" }
+          }
+        ],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "201": { "description": "Creado", "schema": { "$ref": "#/definitions/DenunciaDTO" } },
+          "409": { "description": "Conflicto - Denuncia duplicada", "schema": { "$ref": "#/definitions/ErrorResponse" } }
+        }
+      }
+    },
+    "/api/v1/denuncias/{id}": {
+      "get": {
+        "tags": ["denuncias"],
+        "summary": "Obtener denuncia por ID",
+        "description": "Devuelve el detalle de una denuncia (solo moderadores y admins)",
+        "produces": ["application/json"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "type": "string", "description": "ID de la denuncia" }
+        ],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "OK", "schema": { "$ref": "#/definitions/DenunciaDTO" } },
+          "404": { "description": "No encontrado" }
+        }
+      }
+    },
+    "/api/v1/denuncias/{id}/estado": {
+      "put": {
+        "tags": ["denuncias"],
+        "summary": "Actualizar estado de una denuncia",
+        "description": "Permite a un moderador o admin marcar una denuncia como revisada o descartada",
+        "consumes": ["application/json"],
+        "produces": ["application/json"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "type": "string" },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": { "$ref": "#/definitions/UpdateEstadoDenunciaRequest" }
+          }
+        ],
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "OK", "schema": { "$ref": "#/definitions/MessageResponse" } }
+        }
+      }
     }
   },
   "definitions": {
@@ -431,6 +560,7 @@
         "provincia":    { "type": "string", "example": "Lima" },
         "distrito":     { "type": "string", "example": "Miraflores" },
         "rol":          { "type": "string", "enum": ["user", "moderator", "admin"], "example": "user" },
+        "permisos":     { "type": "array", "items": { "$ref": "#/definitions/PermisoDTO" } },
         "activo":       { "type": "boolean", "example": true },
         "esta_baneado": { "type": "boolean", "example": false },
         "foto_perfil":  { "type": "string", "example": "https://cdn.example.com/foto.jpg" },
@@ -747,6 +877,85 @@
         "id_usuario_que_es_bloqueado": { "type": "string", "format": "uuid" },
         "razon":                       { "type": "string", "example": "Mensajes inapropiados" },
         "creado_en":                   { "type": "string", "format": "date-time" }
+      }
+    },
+    "PermisoDTO": {
+      "type": "object",
+      "properties": {
+        "vista": {
+          "type": "string",
+          "example": "reportes"
+        },
+        "acciones": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "example": [
+            "leer",
+            "crear",
+            "editar",
+            "eliminar"
+          ]
+        }
+      }
+    },
+    "UpdatePermisosRequest": {
+      "type": "object",
+      "required": [
+        "permisos"
+      ],
+      "properties": {
+        "permisos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PermisoDTO"
+          }
+        }
+      }
+    },
+    "CrearDenunciaRequest": {
+      "type": "object",
+      "required": ["tipo_objetivo", "id_objetivo", "motivo"],
+      "properties": {
+        "tipo_objetivo": { "type": "string", "enum": ["reporte", "comentario", "perfil"], "example": "reporte" },
+        "id_objetivo":   { "type": "string", "example": "RPT0000001" },
+        "motivo":        { "type": "string", "enum": ["spam", "contenido_inapropiado", "informacion_falsa", "acoso", "otro"], "example": "spam" },
+        "descripcion":   { "type": "string", "example": "Este usuario está publicando contenido falso repetidamente" }
+      }
+    },
+    "UpdateEstadoDenunciaRequest": {
+      "type": "object",
+      "required": ["estado"],
+      "properties": {
+        "estado": { "type": "string", "enum": ["revisada", "descartada"], "example": "revisada" }
+      }
+    },
+    "DenunciaDTO": {
+      "type": "object",
+      "properties": {
+        "id_denuncia":    { "type": "string", "example": "DEN0000001" },
+        "id_denunciante": { "type": "string", "example": "uS3r1d0001" },
+        "denunciante":    { "$ref": "#/definitions/UsuarioPublicoDTO" },
+        "tipo_objetivo":  { "type": "string", "example": "reporte" },
+        "id_objetivo":    { "type": "string", "example": "RPT0000001" },
+        "motivo":         { "type": "string", "example": "spam" },
+        "descripcion":    { "type": "string", "example": "Descripción de la denuncia" },
+        "estado":         { "type": "string", "example": "pendiente" },
+        "creado_en":      { "type": "string", "format": "date-time" },
+        "revisado_en":    { "type": "string", "format": "date-time" }
+      }
+    },
+    "DenunciaListResponse": {
+      "type": "object",
+      "properties": {
+        "total": { "type": "integer", "example": 10 },
+        "page":  { "type": "integer", "example": 1 },
+        "limit": { "type": "integer", "example": 20 },
+        "data": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/DenunciaDTO" }
+        }
       }
     }
   }

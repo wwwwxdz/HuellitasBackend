@@ -8,3 +8,16 @@ type BloquearUsuarioRequest struct {
 	Razon string `json:"razon" example:"El usuario es spammer."`
 }
 
+// AccionModeracionRequest es el body para ejecutar una acción de moderación.
+type AccionModeracionRequest struct {
+	Accion       string `json:"accion" binding:"required,oneof=eliminar_publicacion banear_usuario eliminar_comentario desbanear_usuario" example:"banear_usuario"`
+	TipoObjetivo string `json:"tipo_objetivo" binding:"required,oneof=reporte comentario usuario" example:"usuario"`
+	IDObjetivo   string `json:"id_objetivo" binding:"required" example:"USR0000010"`
+	Razon        string `json:"razon" binding:"required" example:"Publicó contenido inapropiado repetidamente"`
+}
+
+// RevertirModeracionRequest es el body para revertir una acción de moderación.
+type RevertirModeracionRequest struct {
+	Razon string `json:"razon" binding:"required" example:"La acción fue tomada por error"`
+}
+

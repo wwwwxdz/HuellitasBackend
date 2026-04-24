@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
@@ -16,11 +17,17 @@ type ComentarioUseCase interface {
 }
 
 type comentarioUseCase struct {
-	repo repository.ComentarioRepository
+	repo        repository.ComentarioRepository
+	notifUC     NotificacionUseCase
+	reporteRepo repository.ReporteMascotaRepository
 }
 
-func NewComentarioUseCase(repo repository.ComentarioRepository) ComentarioUseCase {
-	return &comentarioUseCase{repo: repo}
+func NewComentarioUseCase(repo repository.ComentarioRepository, notifUC NotificacionUseCase, reporteRepo repository.ReporteMascotaRepository) ComentarioUseCase {
+	return &comentarioUseCase{
+		repo:        repo,
+		notifUC:     notifUC,
+		reporteRepo: reporteRepo,
+	}
 }
 
 func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error) {
@@ -42,6 +49,20 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 	if err != nil {
 		return comentario, nil
 	}
+
+	// --- Notificación ---
+	reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
+	if err == nil && reporte.IDUsuario != idUsuario {
+		uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			IDUsuario:   reporte.IDUsuario,
+			IDActor:     idUsuario,
+			Tipo:        "COMENTARIO",
+			Mensaje:     fmt.Sprintf("comentó en tu reporte de %s", reporte.Tipo),
+			EntidadTipo: "REPORTE",
+			IDEntidad:   idReporte,
+		})
+	}
+
 	return recargado, nil
 }
 
@@ -65,6 +86,20 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 	if err != nil {
 		return comentario, nil
 	}
+
+	// --- Notificación al dueño del comentario padre ---
+	padre, err := uc.repo.FindByID(ctx, idComentarioPadre)
+	if err == nil && padre.IDUsuario != idUsuario {
+		uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			IDUsuario:   padre.IDUsuario,
+			IDActor:     idUsuario,
+			Tipo:        "RESPUESTA",
+			Mensaje:     "respondió a tu comentario",
+			EntidadTipo: "REPORTE", // O COMENTARIO, pero REPORTE es mejor para redirección
+			IDEntidad:   idReporte,
+		})
+	}
+
 	return recargado, nil
 }
 

@@ -40,7 +40,30 @@ func (h *AuthHandler) Me(c *gin.Context) {
 
 	c.JSON(http.StatusOK, resp)
 }
-// @Summary      Iniciar sesión
+
+// Logout godoc
+// @Summary      Cerrar sesión
+// @Description  Marca al usuario como inactivo (offline)
+// @Tags         auth
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  map[string]string
+// @Failure      401  {object}  map[string]string
+// @Router       /auth/logout [post]
+func (h *AuthHandler) Logout(c *gin.Context) {
+	idUsuario, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
+	if err := h.useCase.Logout(c.Request.Context(), idUsuario.(string)); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error al cerrar sesión"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "sesión cerrada"})
+}// @Summary      Iniciar sesión
 // @Description  Autentica a un moderador o admin y devuelve un token JWT
 // @Tags         auth
 // @Accept       json
@@ -71,4 +94,28 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+// Heartbeat godoc
+// @Summary      Heartbeat de sesión
+// @Description  Mantiene al usuario marcado como activo (online). Llamar cada 30 segundos.
+// @Tags         auth
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  map[string]string
+// @Failure      401  {object}  map[string]string
+// @Router       /auth/heartbeat [post]
+func (h *AuthHandler) Heartbeat(c *gin.Context) {
+	idUsuario, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
+	if err := h.useCase.Heartbeat(c.Request.Context(), idUsuario.(string)); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error en heartbeat"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

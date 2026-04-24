@@ -1,0 +1,153 @@
+package usecase
+
+import (
+	"context"
+	"errors"
+	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
+
+	gonanoid "github.com/matoous/go-nanoid/v2"
+)
+
+type ModeracionUseCase interface {
+	EjecutarAccion(ctx context.Context, idModerador string, req EjecutarAccionInput) (*entity.RegistroModeracion, error)
+	RevertirAccion(ctx context.Context, idRegistro string, idRevertidor string) error
+	GetAll(ctx context.Context, filtros repository.ModeracionFiltros) ([]entity.RegistroModeracion, int64, error)
+	GetByID(ctx context.Context, id string) (*entity.RegistroModeracion, error)
+}
+
+type EjecutarAccionInput struct {
+	Accion       string
+	TipoObjetivo string
+	IDObjetivo   string
+	Razon        string
+}
+
+type moderacionUseCase struct {
+	repo         repository.ModeracionRepository
+	usuarioRepo  repository.UsuarioRepository
+	comentarioRepo repository.ComentarioRepository
+	reporteRepo  repository.ReporteMascotaRepository
+}
+
+func NewModeracionUseCase(
+	repo repository.ModeracionRepository,
+	usuarioRepo repository.UsuarioRepository,
+	comentarioRepo repository.ComentarioRepository,
+	reporteRepo repository.ReporteMascotaRepository,
+) ModeracionUseCase {
+	return &moderacionUseCase{
+		repo:           repo,
+		usuarioRepo:    usuarioRepo,
+		comentarioRepo: comentarioRepo,
+		reporteRepo:    reporteRepo,
+	}
+}
+
+func (uc *moderacionUseCase) EjecutarAccion(ctx context.Context, idModerador string, req EjecutarAccionInput) (*entity.RegistroModeracion, error) {
+	// Validar que la combinación accion/tipo_objetivo sea coherente
+	if err := validarAccionObjetivo(req.Accion, req.TipoObjetivo); err != nil {
+		return nil, err
+	}
+
+	// Ejecutar el efecto real de la acción
+	if err := uc.aplicarEfecto(ctx, req.Accion, req.IDObjetivo); err != nil {
+		return nil, err
+	}
+
+	// Registrar la acción
+	id, err := gonanoid.New(10)
+	if err != nil {
+		return nil, err
+	}
+
+	registro := &entity.RegistroModeracion{
+		IDModeracion:       id,
+		IDUsuarioModerador: idModerador,
+		Accion:             req.Accion,
+		TipoObjetivo:       req.TipoObjetivo,
+		IDObjetivo:         req.IDObjetivo,
+		Razon:              req.Razon,
+	}
+
+	if err := uc.repo.Create(ctx, registro); err != nil {
+		return nil, err
+	}
+
+	// Recargar con relaciones
+	return uc.repo.GetByID(ctx, id)
+}
+
+func (uc *moderacionUseCase) RevertirAccion(ctx context.Context, idRegistro string, idRevertidor string) error {
+	registro, err := uc.repo.GetByID(ctx, idRegistro)
+	if err != nil {
+		return errors.New("registro de moderación no encontrado")
+	}
+	if registro.Revertido {
+		return errors.New("esta acción ya fue revertida")
+	}
+
+	// Revertir el efecto real
+	if err := uc.revertirEfecto(ctx, registro.Accion, registro.IDObjetivo); err != nil {
+		return err
+	}
+
+	return uc.repo.Revertir(ctx, idRegistro, idRevertidor)
+}
+
+func (uc *moderacionUseCase) GetAll(ctx context.Context, filtros repository.ModeracionFiltros) ([]entity.RegistroModeracion, int64, error) {
+	return uc.repo.GetAll(ctx, filtros)
+}
+
+func (uc *moderacionUseCase) GetByID(ctx context.Context, id string) (*entity.RegistroModeracion, error) {
+	return uc.repo.GetByID(ctx, id)
+}
+
+// aplicarEfecto ejecuta el cambio real en la entidad objetivo.
+func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjetivo string) error {
+	switch accion {
+	case entity.AccionBanearUsuario:
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true)
+	case entity.AccionDesbanearUsuario:
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, false)
+	case entity.AccionEliminarPublicacion:
+		return uc.reporteRepo.Delete(ctx, idObjetivo)
+	case entity.AccionEliminarComentario:
+		// Eliminación lógica: pasamos string vacío como idUsuario para forzar eliminación por moderador
+		return uc.comentarioRepo.DeleteByModerador(ctx, idObjetivo)
+	}
+	return nil
+}
+
+// revertirEfecto deshace el efecto de una acción previa.
+func (uc *moderacionUseCase) revertirEfecto(ctx context.Context, accion, idObjetivo string) error {
+	switch accion {
+	case entity.AccionBanearUsuario:
+		// Revertir un baneo = desbanear
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, false)
+	case entity.AccionDesbanearUsuario:
+		// Revertir un desbaneo = volver a banear
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true)
+	// Eliminar publicación/comentario no es reversible automáticamente
+	case entity.AccionEliminarPublicacion, entity.AccionEliminarComentario:
+		return errors.New("no se puede revertir automáticamente la eliminación de contenido")
+	}
+	return nil
+}
+
+func validarAccionObjetivo(accion, tipoObjetivo string) error {
+	validos := map[string]string{
+		entity.AccionBanearUsuario:       entity.ObjetivoUsuario,
+		entity.AccionDesbanearUsuario:    entity.ObjetivoUsuario,
+		entity.AccionEliminarPublicacion: entity.ObjetivoReporte,
+		entity.AccionEliminarComentario:  entity.ObjetivoComentario,
+	}
+	esperado, ok := validos[accion]
+	if !ok {
+		return errors.New("acción no reconocida")
+	}
+	if tipoObjetivo != esperado {
+		return errors.New("el tipo_objetivo no corresponde a la acción indicada")
+	}
+	return nil
+}

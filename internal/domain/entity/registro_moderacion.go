@@ -2,20 +2,35 @@ package entity
 
 import "time"
 
+// Acciones válidas de moderación
+const (
+	AccionEliminarPublicacion = "eliminar_publicacion"
+	AccionBanearUsuario       = "banear_usuario"
+	AccionEliminarComentario  = "eliminar_comentario"
+	AccionDesbanearUsuario    = "desbanear_usuario"
+)
+
+// Tipos de objetivo válidos
+const (
+	ObjetivoReporte    = "reporte"
+	ObjetivoComentario = "comentario"
+	ObjetivoUsuario    = "usuario"
+)
+
 // RegistroModeracion registra todas las acciones tomadas por los moderadores del sistema.
 type RegistroModeracion struct {
 	IDModeracion        string     `gorm:"type:varchar(10);primaryKey" json:"id_moderacion"`
 	IDUsuarioModerador  string     `gorm:"type:varchar(10);not null" json:"id_usuario_moderador"`
-	Accion             string     `gorm:"not null" json:"accion"` // eliminar_publicacion | banear_usuario | eliminar_comentario
-	TipoObjetivo       string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | usuario
-	IDObjetivo         string     `gorm:"type:varchar(10);not null" json:"id_objetivo"`
-	Razon              string     `gorm:"not null" json:"razon"`
-	Revertido          bool       `gorm:"default:false" json:"revertido"`
+	Accion              string     `gorm:"not null" json:"accion"`        // eliminar_publicacion | banear_usuario | eliminar_comentario | desbanear_usuario
+	TipoObjetivo        string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | usuario
+	IDObjetivo          string     `gorm:"type:varchar(10);not null" json:"id_objetivo"`
+	Razon               string     `gorm:"not null" json:"razon"`
+	Revertido           bool       `gorm:"default:false" json:"revertido"`
 	IDUsuarioRevertidor *string    `gorm:"type:varchar(10)" json:"id_usuario_revertidor,omitempty"`
-	RevertidoEn        *time.Time `json:"revertido_en,omitempty"`
-	CreadoEn           time.Time  `json:"creado_en"`
+	RevertidoEn         *time.Time `json:"revertido_en,omitempty"`
+	CreadoEn            time.Time  `gorm:"autoCreateTime" json:"creado_en"`
 
 	// Relaciones
-	Moderador   Usuario `gorm:"foreignKey:IDUsuarioModerador" json:"moderador,omitempty"`
-	Revertidor  Usuario `gorm:"foreignKey:IDUsuarioRevertidor" json:"revertidor,omitempty"`
+	Moderador  Usuario `gorm:"foreignKey:IDUsuarioModerador;references:IDUsuario" json:"moderador,omitempty"`
+	Revertidor Usuario `gorm:"foreignKey:IDUsuarioRevertidor;references:IDUsuario" json:"revertidor,omitempty"`
 }

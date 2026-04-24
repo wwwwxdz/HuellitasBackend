@@ -8,6 +8,7 @@ import (
 	router_http "mascotas/internal/infrastructure/http"
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/persistence"
+	"mascotas/internal/infrastructure/ws"
 	"os"
 	"strings"
 
@@ -78,6 +79,7 @@ func main() {
 		&entity.RegistroModeracion{},
 		&entity.SolicitudDesbaneo{},
 		&entity.UsuarioBloqueado{},
+		&entity.Denuncia{},
 		// Nivel 2 - Dependen de Usuario y/o Chat
 		&entity.ReporteMascota{},
 		&entity.IntentoComparacion{},
@@ -99,7 +101,8 @@ func main() {
 
 	// Inicializar dependencias (Inyección de dependencias)
 	reporteRepo    := persistence.NewPostgresReporteMascotaRepository(db)
-	reporteUC      := usecase.NewReporteMascotaUseCase(reporteRepo)
+	historialRepo  := persistence.NewPostgresHistorialRepository(db)
+	reporteUC      := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	usuarioRepo    := persistence.NewPostgresUsuarioRepository(db)
@@ -109,22 +112,49 @@ func main() {
 	authUC      := usecase.NewAuthUseCase(usuarioRepo)
 	authHandler := handlers.NewAuthHandler(authUC)
 
-	comentarioRepo    := persistence.NewPostgresComentarioRepository(db)
-	comentarioUC      := usecase.NewComentarioUseCase(comentarioRepo)
+	// Iniciar worker que marca inactivos a usuarios sin ping en los últimos 60s
+	usecase.StartInactivityWorker(usuarioRepo)
+
+	// Notificaciones (singleton hub)
+	notifHub := ws.GetNotificationHub()
+	notifRepo := persistence.NewPostgresNotificacionRepository(db)
+	notifUC := usecase.NewNotificacionUseCase(notifRepo, notifHub)
+	notifHandler := handlers.NewNotificacionHandler(notifUC, notifHub)
+
+	comentarioRepo := persistence.NewPostgresComentarioRepository(db)
+	comentarioUC := usecase.NewComentarioUseCase(comentarioRepo, notifUC, reporteRepo)
 	comentarioHandler := handlers.NewComentarioHandler(comentarioUC)
 
-	likeRepo    := persistence.NewPostgresLikeRepository(db)
-	likeHandler := handlers.NewLikeHandler(likeRepo)
+	likeRepo := persistence.NewPostgresLikeRepository(db)
+	likeUC := usecase.NewLikeUseCase(likeRepo, notifUC, reporteRepo)
+	likeHandler := handlers.NewLikeHandler(likeUC, likeRepo)
 
-	likeComentarioRepo    := persistence.NewPostgresLikeComentarioRepository(db)
-	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioRepo)
+	likeComentarioRepo := persistence.NewPostgresLikeComentarioRepository(db)
+	likeComentarioUC := usecase.NewLikeComentarioUseCase(likeComentarioRepo, notifUC, comentarioRepo)
+	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioUC, likeComentarioRepo)
 
 	solicitudDesbaneoRepo    := persistence.NewPostgresSolicitudDesbaneoRepository(db)
 	solicitudDesbaneoUC      := usecase.NewSolicitudDesbaneoUseCase(solicitudDesbaneoRepo, usuarioRepo)
 	solicitudDesbaneoHandler := handlers.NewSolicitudDesbaneoHandler(solicitudDesbaneoUC)
 
+	amistadRepo    := persistence.NewPostgresAmistadRepository(db)
+	amistadUC      := usecase.NewAmistadUseCase(amistadRepo, usuarioRepo)
+	amistadHandler := handlers.NewAmistadHandler(amistadUC)
+
+	chatRepo    := persistence.NewPostgresChatRepository(db)
+	chatUC      := usecase.NewChatUseCase(chatRepo, usuarioRepo)
+	chatHandler := handlers.NewChatHandler(chatUC)
+
+	moderacionRepo    := persistence.NewPostgresModeracionRepository(db)
+	moderacionUC      := usecase.NewModeracionUseCase(moderacionRepo, usuarioRepo, comentarioRepo, reporteRepo)
+	moderacionHandler := handlers.NewModeracionHandler(moderacionUC)
+
+	denunciaRepo    := persistence.NewPostgresDenunciaRepository(db)
+	denunciaUC      := usecase.NewDenunciaUseCase(denunciaRepo)
+	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
+
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler)
 
 	port := os.Getenv("PORT")
 	if port == "" {

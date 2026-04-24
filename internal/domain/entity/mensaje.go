@@ -2,16 +2,25 @@ package entity
 
 import "time"
 
+// TipoMensaje define los tipos de mensaje soportados.
+const (
+	TipoMensajeTexto   = "texto"
+	TipoMensajeReporte = "reporte"
+)
+
 // Mensaje representa un mensaje dentro de un chat entre usuarios.
 type Mensaje struct {
-	IDMensaje   string    `gorm:"type:varchar(10);primaryKey" json:"id_mensaje"`
-	IDChat      string    `gorm:"type:varchar(10);not null" json:"id_chat"`
-	IDRemitente string    `gorm:"type:varchar(10);not null" json:"id_remitente"`
-	Contenido   string    `gorm:"not null" json:"contenido"`
-	Leido       bool      `gorm:"default:false" json:"leido"`
-	CreadoEn    time.Time `json:"creado_en"`
+	IDMensaje          string    `gorm:"type:varchar(10);primaryKey" json:"id_mensaje"`
+	IDChat             string    `gorm:"type:varchar(10);not null" json:"id_chat"`
+	IDRemitente        string    `gorm:"type:varchar(10);not null" json:"id_remitente"`
+	Contenido          string    `gorm:"not null" json:"contenido"`
+	Tipo               string    `gorm:"type:varchar(20);default:'texto'" json:"tipo"` // texto | reporte
+	IDReporteMascota   *string   `gorm:"type:varchar(10)" json:"id_reporte_mascota,omitempty"`
+	Leido              bool      `gorm:"default:false" json:"leido"`
+	CreadoEn           time.Time `json:"creado_en"`
 
 	// Relaciones
-	Chat      Chat    `gorm:"foreignKey:IDChat" json:"-"`
-	Remitente Usuario `gorm:"foreignKey:IDRemitente" json:"remitente,omitempty"`
+	Chat           Chat           `gorm:"foreignKey:IDChat" json:"-"`
+	Remitente      Usuario        `gorm:"foreignKey:IDRemitente" json:"remitente,omitempty"`
+	ReporteMascota *ReporteMascota `gorm:"foreignKey:IDReporteMascota" json:"reporte_mascota,omitempty"`
 }

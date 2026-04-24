@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"mascotas/internal/domain/entity"
+	"time"
 )
 
 type UsuarioFilters struct {
@@ -22,6 +23,9 @@ type UsuarioRepository interface {
 	GetStats(ctx context.Context) (UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 	UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool) error
+	UpdateActivo(ctx context.Context, id string, activo bool) error
+	UpdateUltimoPing(ctx context.Context, id string) error
+	DesactivarInactivos(ctx context.Context, timeout time.Duration) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	Delete(ctx context.Context, id string) error
 }

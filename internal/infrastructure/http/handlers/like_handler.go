@@ -1,17 +1,19 @@
 package handlers
 
 import (
+	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/repository"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 type LikeHandler struct {
-	repo repository.LikeRepository
+	useCase usecase.LikeUseCase
+	repo    repository.LikeRepository // Mantenemos repo solo para lectura directa si es necesario
 }
 
-func NewLikeHandler(repo repository.LikeRepository) *LikeHandler {
-	return &LikeHandler{repo: repo}
+func NewLikeHandler(uc usecase.LikeUseCase, repo repository.LikeRepository) *LikeHandler {
+	return &LikeHandler{useCase: uc, repo: repo}
 }
 
 // Toggle godoc
@@ -25,13 +27,16 @@ func NewLikeHandler(repo repository.LikeRepository) *LikeHandler {
 // @Router       /api/v1/reportes/{id}/likes [post]
 func (h *LikeHandler) Toggle(c *gin.Context) {
 	idReporte := c.Param("id")
-	idUsuario := c.Query("id_usuario")
-	if idUsuario == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario requerido"})
+
+	// Tomar el id del usuario autenticado desde el JWT
+	idUsuarioRaw, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
 		return
 	}
+	idUsuario := idUsuarioRaw.(string)
 
-	liked, total, err := h.repo.Toggle(c.Request.Context(), idUsuario, idReporte)
+	liked, total, err := h.useCase.Toggle(c.Request.Context(), idUsuario, idReporte)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

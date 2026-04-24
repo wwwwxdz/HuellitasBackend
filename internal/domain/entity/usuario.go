@@ -21,6 +21,7 @@ type Usuario struct {
 	EstaBaneado   bool        `gorm:"default:false" json:"esta_baneado"`
 	Activo        bool        `gorm:"default:true" json:"activo"`
 	UltimoLogin   *time.Time  `json:"ultimo_login"`
+	UltimoPing    *time.Time  `json:"ultimo_ping"`
 	CreadoEn      time.Time   `json:"creado_en"`
 	ActualizadoEn time.Time   `json:"actualizado_en"`
 }

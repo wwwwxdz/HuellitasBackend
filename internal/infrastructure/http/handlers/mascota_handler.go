@@ -186,6 +186,13 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		return
 	}
 
+	// Obtener el ID del usuario autenticado del contexto
+	idUsuario, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
 	reporte := entity.ReporteMascota{
 		IDReporteMascota:          id,
 		IDUsuario:                 req.IDUsuario,
@@ -214,7 +221,7 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		reporte.EstaArchivado = *req.EstaArchivado
 	}
 
-	if err := h.useCase.Update(c.Request.Context(), &reporte); err != nil {
+	if err := h.useCase.Update(c.Request.Context(), &reporte, idUsuario.(string)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -242,10 +249,19 @@ func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
 
+	// Tomar id_usuario_actual del JWT si está disponible, o del query param como fallback
+	idUsuarioActual := c.Query("id_usuario_actual")
+	if idUsuarioActual == "" {
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuarioActual, _ = val.(string)
+		}
+	}
+
 	filtros := repository.ReporteFiltros{
-		IDUsuario: idUsuario,
-		Page:      page,
-		Limit:     limit,
+		IDUsuario:       idUsuario,
+		IDUsuarioActual: idUsuarioActual,
+		Page:            page,
+		Limit:           limit,
 	}
 
 	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
@@ -300,4 +316,44 @@ func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Reporte eliminado correctamente"})
+}
+
+// GetHistorial godoc
+// @Summary      Obtener historial de cambios de un reporte
+// @Description  Lista todos los cambios realizados en un reporte
+// @Tags         reportes
+// @Produce      json
+// @Param        id     path      string  true   "ID del reporte"
+// @Param        page   query     int     false  "Página (default 1)"
+// @Param        limit  query     int     false  "Límite por página (default 20)"
+// @Success      200    {object}  map[string]interface{}
+// @Failure      404    {object}  map[string]string
+// @Router       /api/v1/reportes/{id}/historial [get]
+func (h *ReporteMascotaHandler) GetHistorial(c *gin.Context) {
+	id := c.Param("id")
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	offset := (page - 1) * limit
+
+	historiales, total, err := h.useCase.GetHistorial(c.Request.Context(), id, limit, offset)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":     historiales,
+		"total":    total,
+		"page":     page,
+		"limit":    limit,
+		"has_more": int64(page*limit) < total,
+	})
 }

@@ -134,6 +134,7 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Descripcion:      dto.Descripcion,
 		CreadoEn:         dto.CreadoEn,
 		ImagenPrincipal:  dto.ImagenPrincipal,
+		Usuario:          dto.Usuario,
 		TotalComentarios: r.TotalComentarios,
 		TotalLikes:       r.TotalLikes,
 		LikedPorUsuario:  r.LikedPorUsuario,
@@ -188,12 +189,74 @@ func ToIntentoComparacionDTO(i entity.IntentoComparacion) IntentoComparacionDTO 
 }
 
 func ToMensajeDTO(m entity.Mensaje) MensajeDTO {
-	return MensajeDTO{
-		IDMensaje: m.IDMensaje,
-		IDChat:    m.IDChat,
-		Contenido: m.Contenido,
-		Leido:     m.Leido,
-		CreadoEn:  m.CreadoEn,
-		Remitente: ToUsuarioPublicoDTO(m.Remitente),
+	dto := MensajeDTO{
+		IDMensaje:        m.IDMensaje,
+		IDChat:           m.IDChat,
+		Contenido:        m.Contenido,
+		Tipo:             m.Tipo,
+		IDReporteMascota: m.IDReporteMascota,
+		Leido:            m.Leido,
+		CreadoEn:         m.CreadoEn,
+		Remitente:        ToUsuarioPublicoDTO(m.Remitente),
 	}
+
+	// Si es un mensaje de tipo reporte y tiene el reporte cargado, incluirlo
+	if m.Tipo == entity.TipoMensajeReporte && m.ReporteMascota != nil {
+		reporteDTO := ToReporteMascotaSimplificadoDTO(*m.ReporteMascota)
+		dto.ReporteMascota = &reporteDTO
+	}
+
+	return dto
+}
+
+func ToRegistroModeracionDTO(r entity.RegistroModeracion) RegistroModeracionDTO {
+	dto := RegistroModeracionDTO{
+		IDModeracion:        r.IDModeracion,
+		IDUsuarioModerador:  r.IDUsuarioModerador,
+		Moderador:           ToUsuarioPublicoDTO(r.Moderador),
+		Accion:              r.Accion,
+		TipoObjetivo:        r.TipoObjetivo,
+		IDObjetivo:          r.IDObjetivo,
+		Razon:               r.Razon,
+		Revertido:           r.Revertido,
+		IDUsuarioRevertidor: r.IDUsuarioRevertidor,
+		RevertidoEn:         r.RevertidoEn,
+		CreadoEn:            r.CreadoEn,
+	}
+	if r.IDUsuarioRevertidor != nil && r.Revertidor.IDUsuario != "" {
+		revertidorDTO := ToUsuarioPublicoDTO(r.Revertidor)
+		dto.Revertidor = &revertidorDTO
+	}
+	return dto
+}
+
+func ToRegistroModeracionDTOList(registros []entity.RegistroModeracion) []RegistroModeracionDTO {
+	dtos := make([]RegistroModeracionDTO, len(registros))
+	for i, r := range registros {
+		dtos[i] = ToRegistroModeracionDTO(r)
+	}
+	return dtos
+}
+
+func ToDenunciaDTO(d entity.Denuncia) DenunciaDTO {
+	return DenunciaDTO{
+		IDDenuncia:    d.IDDenuncia,
+		IDDenunciante: d.IDDenunciante,
+		Denunciante:   ToUsuarioPublicoDTO(d.Denunciante),
+		TipoObjetivo:  d.TipoObjetivo,
+		IDObjetivo:    d.IDObjetivo,
+		Motivo:        d.Motivo,
+		Descripcion:   d.Descripcion,
+		Estado:        d.Estado,
+		CreadoEn:      d.CreadoEn,
+		RevisadoEn:    d.RevisadoEn,
+	}
+}
+
+func ToDenunciaDTOList(denuncias []entity.Denuncia) []DenunciaDTO {
+	dtos := make([]DenunciaDTO, len(denuncias))
+	for i, d := range denuncias {
+		dtos[i] = ToDenunciaDTO(d)
+	}
+	return dtos
 }

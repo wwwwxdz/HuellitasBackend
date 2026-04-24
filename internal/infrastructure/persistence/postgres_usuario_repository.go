@@ -165,6 +165,29 @@ func (r *postgresUsuarioRepository) UpdateBaneadoStatus(ctx context.Context, id 
 		Update("esta_baneado", estaBaneado).Error
 }
 
+func (r *postgresUsuarioRepository) UpdateActivo(ctx context.Context, id string, activo bool) error {
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("id_usuario = ?", id).
+		Update("activo", activo).Error
+}
+
+func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id string) error {
+	now := time.Now()
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("id_usuario = ?", id).
+		Updates(map[string]interface{}{
+			"ultimo_ping": now,
+			"activo":      true,
+		}).Error
+}
+
+func (r *postgresUsuarioRepository) DesactivarInactivos(ctx context.Context, timeout time.Duration) error {
+	limite := time.Now().Add(-timeout)
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("activo = ? AND (ultimo_ping IS NULL OR ultimo_ping < ?)", true, limite).
+		Update("activo", false).Error
+}
+
 func (r *postgresUsuarioRepository) Delete(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Where("id_usuario = ?", id).Delete(&entity.Usuario{}).Error
 }

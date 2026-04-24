@@ -21,6 +21,7 @@
    - [registro_moderacions](#registro_moderacions)
    - [solicitud_desbaneos](#solicitud_desbaneos)
    - [usuario_bloqueados](#usuario_bloqueados)
+   - [denuncias](#denuncias)
 7. [Auditoría y Logs](#auditoría-y-logs)
    - [historial_reporte_mascotas](#historial_reporte_mascotas)
    - [registro_usos](#registro_usos)
@@ -51,15 +52,21 @@ usuarios (1) ──┬─── (N) reporte_mascotas
                ├─── (N) usuario_bloqueados [como bloqueado]
                ├─── (N) chats [como usuario_uno]
                ├─── (N) chats [como usuario_dos]
-               └─── (N) mensajes
+               ├─── (N) mensajes
+               └─── (N) denuncias [como denunciante]
 
 chats (1) ──── (N) mensajes
 
 comentario_reportes (1) ──┬─── (N) comentario_reportes [respuestas]
                           └─── (N) imagen_comentarios
 
-intento_comparacions (1) ──── (N) coincidencia_comparacions
-```
+
+62: intento_comparacions (1) ──── (N) coincidencia_comparacions
+63: 
+64: denuncias (N) ──── (1) usuarios [denunciante]
+65: denuncias (N) ──── (1) reporte_mascotas [opcional]
+66: denuncias (N) ──── (1) comentario_reportes [opcional]
+67: ```
 
 ---
 
@@ -445,6 +452,27 @@ Gestiona la lista de usuarios bloqueados por otros usuarios (bloqueo personal, n
 
 ---
 
+### denuncias
+Reportes realizados por usuarios sobre contenido inapropiado.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_denuncia | varchar(10) | PK | ID generado con NanoID |
+| id_denunciante | varchar(10) | FK → usuarios, NOT NULL | Usuario que realiza la denuncia |
+| tipo_objetivo | varchar | NOT NULL | `reporte` \| `comentario` \| `perfil` |
+| id_objetivo | varchar(10) | NOT NULL | ID del objeto denunciado |
+| motivo | varchar | NOT NULL | `spam` \| `contenido_inapropiado` \| `informacion_falsa` \| `acoso` \| `otro` |
+| descripcion | text | | Detalles adicionales |
+| estado | varchar | DEFAULT 'pendiente' | `pendiente` \| `revisada` \| `descartada` |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| revisado_en | timestamp | | Fecha de revisión por staff |
+
+**Relaciones:**
+- N:1 con `usuarios` (muchas denuncias realizadas por un usuario)
+- Relación polimórfica manual con `reporte_mascotas`, `comentario_reportes` o `usuarios` según `tipo_objetivo`.
+
+---
+
 ## Auditoría y Logs
 
 ### historial_reporte_mascotas
@@ -501,28 +529,31 @@ Log de auditoría y analytics de acciones realizadas por los usuarios.
 ---
 
 ### notificacions
-Centraliza las alertas del sistema enviadas a los usuarios.
+Centraliza las alertas del sistema enviadas a los usuarios para mostrar en tiempo real o diferido.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_notificacion | varchar(10) | PK | ID generado con NanoID |
 | id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario que recibe la notificación |
-| tipo | varchar | NOT NULL | `match` \| `comentario` \| `reclamo` \| `moderacion` |
-| mensaje | text | NOT NULL | Texto de la notificación |
-| entidad_tipo | varchar | | `reporte` \| `comentario` \| `reclamo` |
-| id_entidad | varchar(10) | | ID del objeto relacionado |
+| id_actor | varchar(10) | FK → usuarios, NULL | Usuario que disparó la acción (ej: quien dio like) |
+| tipo | varchar | NOT NULL | `LIKE`, `COMENTARIO`, `RESPUESTA`, `MATCH_IA`, `MODERACION` |
+| mensaje | text | NOT NULL | Texto descriptivo de la notificación |
+| entidad_tipo | varchar | | `REPORTE`, `COMENTARIO`, `DENUNCIA`, `USUARIO` |
+| id_entidad | varchar(10) | | ID del objeto relacionado para redirección |
 | leido | boolean | DEFAULT false | Si el usuario leyó la notificación |
 | leido_en | timestamp | NULL | Fecha y hora de lectura |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
 
 **Relaciones:**
-- N:1 con `usuarios` (muchas notificaciones pertenecen a un usuario)
+- N:1 con `usuarios` (destinatario)
+- N:1 con `usuarios` (actor)
 
 **Tipos de notificaciones:**
-- `match`: "¡Encontramos una mascota similar a la tuya!"
-- `comentario`: "Alguien comentó en tu reporte"
-- `reclamo`: "Tu reporte fue reportado por otro usuario"
-- `moderacion`: "Tu contenido fue moderado"
+- `LIKE`: "A [Actor] le gustó tu reporte"
+- `COMENTARIO`: "[Actor] comentó en tu reporte"
+- `RESPUESTA`: "[Actor] respondió a tu comentario"
+- `MATCH_IA`: "¡Encontramos una mascota similar a la tuya!"
+- `MODERACION`: "Tu contenido fue moderado por [Razon]"
 
 **Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
 

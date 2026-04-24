@@ -1,0 +1,33 @@
+package entity
+
+import "time"
+
+// Tipos de objetivo para denuncias
+const (
+	DenunciaObjetivoReporte    = "reporte"
+	DenunciaObjetivoComentario = "comentario"
+	DenunciaObjetivoPerfil     = "perfil"
+)
+
+// Estados de la denuncia
+const (
+	DenunciaPendiente  = "pendiente"
+	DenunciaRevisada   = "revisada"
+	DenunciaDescartada = "descartada"
+)
+
+// Denuncia representa una denuncia realizada por un usuario sobre un reporte, comentario o perfil.
+type Denuncia struct {
+	IDDenuncia    string     `gorm:"type:varchar(10);primaryKey" json:"id_denuncia"`
+	IDDenunciante string     `gorm:"type:varchar(10);not null" json:"id_denunciante"`
+	TipoObjetivo  string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | perfil
+	IDObjetivo    string     `gorm:"type:varchar(10);not null" json:"id_objetivo"`
+	Motivo        string     `gorm:"not null" json:"motivo"` // spam | contenido_inapropiado | informacion_falsa | acoso | otro
+	Descripcion   string     `json:"descripcion"`
+	Estado        string     `gorm:"default:'pendiente'" json:"estado"` // pendiente | revisada | descartada
+	CreadoEn      time.Time  `gorm:"autoCreateTime" json:"creado_en"`
+	RevisadoEn    *time.Time `json:"revisado_en,omitempty"`
+
+	// Relaciones
+	Denunciante Usuario `gorm:"foreignKey:IDDenunciante;references:IDUsuario" json:"denunciante,omitempty"`
+}

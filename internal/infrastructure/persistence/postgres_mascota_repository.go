@@ -121,8 +121,6 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	if err := r.db.WithContext(ctx).
 		Table("reporte_mascotas AS rm").
 		Select(selectQuery).
-		Preload("Imagenes").
-		Preload("Usuario").
 		Where("rm.id_reporte_mascota IN ?", ids).
 		Order("rm.creado_en DESC").
 		Find(&resultados).Error; err != nil {
@@ -132,6 +130,23 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	reportes = make([]entity.ReporteMascota, len(resultados))
 	for i, res := range resultados {
 		reportes[i] = res.ReporteMascota
+		reportes[i].TotalComentarios = res.TotalComentarios
+		reportes[i].TotalLikes = res.TotalLikes
+		reportes[i].LikedPorUsuario = res.LikedPorUsuario
+	}
+
+	// Preload de Imagenes y Usuario en un paso separado para garantizar que se carguen correctamente
+	if err := r.db.WithContext(ctx).
+		Preload("Imagenes").
+		Preload("Usuario").
+		Where("id_reporte_mascota IN ?", ids).
+		Order("creado_en DESC").
+		Find(&reportes).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// Re-aplicar los conteos calculados (el segundo Find los sobreescribe con cero)
+	for i, res := range resultados {
 		reportes[i].TotalComentarios = res.TotalComentarios
 		reportes[i].TotalLikes = res.TotalLikes
 		reportes[i].LikedPorUsuario = res.LikedPorUsuario
