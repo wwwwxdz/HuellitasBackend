@@ -43,6 +43,52 @@ paths:
           schema:
             $ref: "#/definitions/ErrorResponse"
 
+  /auth/request-code:
+    post:
+      tags: [auth]
+      summary: "Solicitar código de recuperación"
+      description: "Genera un código de 6 dígitos y lo envía al correo vinculado"
+      consumes: [application/json]
+      produces: [application/json]
+      parameters:
+        - name: datos
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/RequestCodeRequest"
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: "#/definitions/MessageResponse"
+        "404":
+          description: Usuario no encontrado
+          schema:
+            $ref: "#/definitions/ErrorResponse"
+
+  /auth/reset-password:
+    post:
+      tags: [auth]
+      summary: "Restablecer contraseña con código"
+      description: "Valida el código de 6 dígitos y actualiza la contraseña"
+      consumes: [application/json]
+      produces: [application/json]
+      parameters:
+        - name: datos
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/ResetPasswordWithCodeRequest"
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: "#/definitions/MessageResponse"
+        "401":
+          description: Código inválido o expirado
+          schema:
+            $ref: "#/definitions/ErrorResponse"
+
   /api/v1/reportes:
     get:
       tags: [reportes]
@@ -393,6 +439,34 @@ paths:
           schema:
             $ref: "#/definitions/ErrorResponse"
 
+  /api/v1/usuarios/{id}/password:
+    put:
+      tags: [usuarios]
+      summary: "Actualizar contraseña de usuario"
+      description: "Cambia la contraseña de un usuario. La nueva contraseña se hashea con bcrypt."
+      consumes: [application/json]
+      produces: [application/json]
+      parameters:
+        - { name: id, in: path, required: true, type: string }
+        - name: datos
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/UpdatePasswordRequest"
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: "#/definitions/MessageResponse"
+        "400":
+          description: Datos inválidos
+          schema:
+            $ref: "#/definitions/ErrorResponse"
+        "500":
+          description: Error interno
+          schema:
+            $ref: "#/definitions/ErrorResponse"
+
   /api/v1/usuarios/{id}/likes:
     get:
       tags: [likes]
@@ -592,7 +666,6 @@ definitions:
       distrito: { type: string, example: "Miraflores" }
       rol: { type: string, enum: [user, moderator, admin], example: user }
       permisos: { type: array, items: { $ref: "#/definitions/PermisoDTO" } }
-      activo: { type: boolean, example: true }
       esta_baneado: { type: boolean, example: false }
       foto_perfil: { type: string, example: "https://cdn.example.com/foto.jpg" }
       bio: { type: string, example: "Amante de los animales" }
@@ -602,8 +675,6 @@ definitions:
     type: object
     properties:
       total: { type: integer, example: 500 }
-      activos: { type: integer, example: 320 }
-      inactivos: { type: integer, example: 130 }
       baneados: { type: integer, example: 50 }
       desbaneados: { type: integer, example: 450 }
 
@@ -622,7 +693,6 @@ definitions:
       bio: { type: string, example: "Amante de los animales" }
       rol: { type: string, enum: [user, moderator, admin], example: user }
       dni_verificado: { type: boolean, example: false }
-      activo: { type: boolean, example: true }
       esta_baneado: { type: boolean, example: false }
 
   UpdateUsuarioRequest:
@@ -639,8 +709,28 @@ definitions:
       bio: { type: string }
       rol: { type: string, enum: [user, moderator, admin] }
       dni_verificado: { type: boolean }
-      activo: { type: boolean }
       esta_baneado: { type: boolean }
+
+  UpdatePasswordRequest:
+    type: object
+    required: [password]
+    properties:
+      password: { type: string, minLength: 6, example: "nuevaSegura123" }
+      telefono: { type: string, example: "+51999888777", description: "Opcional para admin, obligatorio para otros" }
+
+  RequestCodeRequest:
+    type: object
+    required: [identifier]
+    properties:
+      identifier: { type: string, example: "juan@example.com", description: "Email o Teléfono" }
+
+  ResetPasswordWithCodeRequest:
+    type: object
+    required: [identifier, code, new_password]
+    properties:
+      identifier: { type: string, example: "juan@example.com" }
+      code: { type: string, minLength: 6, maxLength: 6, example: "123456" }
+      new_password: { type: string, minLength: 6, example: "nuevaClave123" }
 
   PermisoDTO:
     type: object

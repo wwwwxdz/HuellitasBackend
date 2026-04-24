@@ -8,6 +8,7 @@ import (
 	router_http "mascotas/internal/infrastructure/http"
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/persistence"
+	"mascotas/internal/infrastructure/service"
 	"mascotas/internal/infrastructure/ws"
 	"os"
 	"strings"
@@ -106,14 +107,14 @@ func main() {
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	usuarioRepo    := persistence.NewPostgresUsuarioRepository(db)
-	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo)
+	emailService   := service.NewEmailService()
+	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo, emailService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
 
 	authUC      := usecase.NewAuthUseCase(usuarioRepo)
 	authHandler := handlers.NewAuthHandler(authUC)
 
-	// Iniciar worker que marca inactivos a usuarios sin ping en los últimos 60s
-	usecase.StartInactivityWorker(usuarioRepo)
+
 
 	// Notificaciones (singleton hub)
 	notifHub := ws.GetNotificationHub()

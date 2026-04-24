@@ -32,6 +32,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 
 	// Auth
 	r.POST("/auth/login", ah.Login)
+	r.POST("/auth/request-code", uh.RequestCode)
+	r.POST("/auth/reset-password", uh.ResetPasswordWithCode)
 	r.GET("/auth/me", middleware.JWTAuth(), ah.Me)
 	r.POST("/auth/logout", middleware.JWTAuth(), ah.Logout)
 	r.POST("/auth/heartbeat", middleware.JWTAuth(), ah.Heartbeat)
@@ -71,6 +73,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.GET("/stats", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "leer"), uh.GetStats)
 			usuarios.GET("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "leer"), uh.GetByID)
 			usuarios.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.Update)
+			usuarios.PUT("/:id/password", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.UpdatePassword)
 			usuarios.PUT("/:id/permisos", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.UpdatePermisos)
 			usuarios.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "eliminar"), uh.Delete)
 			// Posts creados por el usuario

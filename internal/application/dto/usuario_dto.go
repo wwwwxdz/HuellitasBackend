@@ -15,7 +15,6 @@ type UsuarioPublicoDTO struct {
 	Distrito    string       `json:"distrito"`
 	Rol         string       `json:"rol"`
 	Permisos    []PermisoDTO `json:"permisos"`
-	Activo      bool         `json:"activo"`
 	EstaBaneado bool         `json:"esta_baneado"`
 	FotoPerfil  string       `json:"foto_perfil"`
 	Bio         string       `json:"bio"`
@@ -34,7 +33,6 @@ type CreateUsuarioRequest struct {
 	Bio           string   `json:"bio"`
 	Rol           string   `json:"rol"`
 	DNIVerificado *bool    `json:"dni_verificado"`
-	Activo        *bool    `json:"activo"`
 	EstaBaneado   *bool    `json:"esta_baneado"`
 }
 
@@ -50,14 +48,11 @@ type UpdateUsuarioRequest struct {
 	Bio           *string `json:"bio"`
 	Rol           *string `json:"rol"`
 	DNIVerificado *bool  `json:"dni_verificado"`
-	Activo        *bool  `json:"activo"`
 	EstaBaneado   *bool  `json:"esta_baneado"`
 }
 
 type UsuarioStatsDTO struct {
 	Total       int64 `json:"total"`
-	Activos     int64 `json:"activos"`
-	Inactivos   int64 `json:"inactivos"`
 	Baneados    int64 `json:"baneados"`
 	Desbaneados int64 `json:"desbaneados"`
 	Admins      int64 `json:"admins"`
@@ -66,4 +61,19 @@ type UsuarioStatsDTO struct {
 
 type UpdatePermisosRequest struct {
 	Permisos []PermisoDTO `json:"permisos" binding:"required"`
+}
+
+type UpdatePasswordRequest struct {
+	Password string `json:"password" binding:"required,min=6"`
+	Telefono string `json:"telefono"` // Opcional para admin, obligatorio para otros
+}
+
+type RequestCodeRequest struct {
+	Identifier string `json:"identifier" binding:"required"` // Email o Teléfono
+}
+
+type ResetPasswordWithCodeRequest struct {
+	Identifier  string `json:"identifier" binding:"required"`
+	Code        string `json:"code" binding:"required,len=6"`
+	NewPassword string `json:"new_password" binding:"required,min=6"`
 }

@@ -2,9 +2,12 @@ package usecase
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"mascotas/internal/infrastructure/service"
 	"time"
 
 	gonanoid "github.com/matoous/go-nanoid/v2"
@@ -18,17 +21,19 @@ type UsuarioUseCase interface {
 	GetStats(ctx context.Context) (repository.UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
+	UpdatePassword(ctx context.Context, id string, newPass string) error
+	RequestRecoveryCode(ctx context.Context, identifier string) error
+	ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error
 	Delete(ctx context.Context, id string) error
 }
 
-
-
 type usuarioUseCase struct {
-	repo repository.UsuarioRepository
+	repo         repository.UsuarioRepository
+	emailService service.EmailService
 }
 
-func NewUsuarioUseCase(repo repository.UsuarioRepository) UsuarioUseCase {
-	return &usuarioUseCase{repo}
+func NewUsuarioUseCase(repo repository.UsuarioRepository, emailService service.EmailService) UsuarioUseCase {
+	return &usuarioUseCase{repo, emailService}
 }
 
 func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario) error {
@@ -91,6 +96,73 @@ func (uc *usuarioUseCase) Update(ctx context.Context, usuario *entity.Usuario) e
 
 func (uc *usuarioUseCase) UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error {
 	return uc.repo.UpdatePermisos(ctx, id, permisos)
+}
+
+func (uc *usuarioUseCase) UpdatePassword(ctx context.Context, id string, newPass string) error {
+	hashed, err := bcrypt.GenerateFromPassword([]byte(newPass), bcrypt.DefaultCost)
+	if err != nil {
+		return errors.New("error procesando contraseña")
+	}
+	return uc.repo.UpdatePassword(ctx, id, string(hashed))
+}
+
+func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier string) error {
+	// Buscar por email o teléfono
+	user, err := uc.repo.GetByEmail(ctx, identifier)
+	if err != nil {
+		user, err = uc.repo.GetByTelefono(ctx, identifier)
+		if err != nil {
+			return errors.New("usuario no encontrado")
+		}
+	}
+
+	// Generar código de 6 dígitos
+	b := make([]byte, 3)
+	rand.Read(b)
+	code := fmt.Sprintf("%06d", (uint32(b[0])<<16|uint32(b[1])<<8|uint32(b[2]))%1000000)
+
+	// Guardar en DB
+	expires := time.Now().Add(10 * time.Minute)
+	user.RecoveryCode = code
+	user.RecoveryExpires = &expires
+
+	if err := uc.repo.Update(ctx, user); err != nil {
+		return err
+	}
+
+	// Enviar por email (si tiene) o loguear para el caso de teléfono
+	return uc.emailService.SendRecoveryCode(user.Email, code)
+}
+
+func (uc *usuarioUseCase) ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error {
+	user, err := uc.repo.GetByEmail(ctx, identifier)
+	if err != nil {
+		user, err = uc.repo.GetByTelefono(ctx, identifier)
+		if err != nil {
+			return errors.New("usuario no encontrado")
+		}
+	}
+
+	if user.RecoveryCode == "" || user.RecoveryCode != code {
+		return errors.New("código de recuperación inválido")
+	}
+
+	if user.RecoveryExpires == nil || time.Now().After(*user.RecoveryExpires) {
+		return errors.New("el código ha expirado")
+	}
+
+	// Hashear nueva contraseña
+	hashed, err := bcrypt.GenerateFromPassword([]byte(newPass), bcrypt.DefaultCost)
+	if err != nil {
+		return errors.New("error procesando contraseña")
+	}
+
+	// Limpiar código y actualizar clave
+	user.RecoveryCode = ""
+	user.RecoveryExpires = nil
+	user.Password = string(hashed)
+
+	return uc.repo.Update(ctx, user)
 }
 
 

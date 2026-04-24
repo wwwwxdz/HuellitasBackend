@@ -55,9 +55,7 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 	if req.DNIVerificado != nil {
 		usuario.DNIVerificado = *req.DNIVerificado
 	}
-	if req.Activo != nil {
-		usuario.Activo = *req.Activo
-	}
+
 	if req.EstaBaneado != nil {
 		usuario.EstaBaneado = *req.EstaBaneado
 	}
@@ -157,8 +155,6 @@ func (h *UsuarioHandler) GetStats(c *gin.Context) {
 
 	c.JSON(http.StatusOK, dto.UsuarioStatsDTO{
 		Total:       stats.Total,
-		Activos:     stats.Activos,
-		Inactivos:   stats.Inactivos,
 		Baneados:    stats.Baneados,
 		Desbaneados: stats.Desbaneados,
 		Admins:      stats.Admins,
@@ -239,6 +235,10 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 	if req.Password != nil && *req.Password != "" {
 		usuario.Password = *req.Password
+	} else {
+		// Importante: Limpiamos la contraseña del objeto entidad
+		// para que el UseCase no intente re-hashear el hash que vino de la BD
+		usuario.Password = ""
 	}
 	if req.Telefono != nil {
 		usuario.Telefono = *req.Telefono
@@ -264,9 +264,6 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.DNIVerificado != nil {
 		usuario.DNIVerificado = *req.DNIVerificado
 	}
-	if req.Activo != nil {
-		usuario.Activo = *req.Activo
-	}
 	if req.EstaBaneado != nil {
 		usuario.EstaBaneado = *req.EstaBaneado
 	}
@@ -277,6 +274,95 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*usuario))
+}
+
+// UpdatePassword godoc
+// @Summary      Actualizar contraseña
+// @Description  Cambia la contraseña de un usuario por su ID
+// @Tags         usuarios
+// @Accept       json
+// @Produce      json
+// @Param        id    path      string                   true  "ID del usuario"
+// @Param        datos body      dto.UpdatePasswordRequest true  "Nueva contraseña"
+// @Success      200   {object}  map[string]string
+// @Router       /api/v1/usuarios/{id}/password [put]
+func (h *UsuarioHandler) UpdatePassword(c *gin.Context) {
+	id := c.Param("id")
+	rol, _ := c.Get("rol")
+
+	var req dto.UpdatePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Regla: Si no es admin, se requiere verificación por teléfono
+	if rol != "admin" {
+		usuario, err := h.useCase.GetByID(c.Request.Context(), id)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Usuario no encontrado"})
+			return
+		}
+		if req.Telefono == "" || usuario.Telefono != req.Telefono {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Se requiere el número de teléfono vinculado para cambiar la contraseña"})
+			return
+		}
+	}
+
+	if err := h.useCase.UpdatePassword(c.Request.Context(), id, req.Password); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"mensaje": "contraseña actualizada correctamente"})
+}
+
+// RequestCode godoc
+// @Summary      Solicitar código de recuperación (Público)
+// @Description  Genera un código de 6 dígitos y lo envía al correo vinculado
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        datos body      dto.RequestCodeRequest true  "Identificador (Email o Teléfono)"
+// @Success      200   {object}  map[string]string
+// @Router       /auth/request-code [post]
+func (h *UsuarioHandler) RequestCode(c *gin.Context) {
+	var req dto.RequestCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Identificador requerido"})
+		return
+	}
+
+	if err := h.useCase.RequestRecoveryCode(c.Request.Context(), req.Identifier); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"mensaje": "Código enviado correctamente"})
+}
+
+// ResetPasswordWithCode godoc
+// @Summary      Restablecer contraseña con código (Público)
+// @Description  Valida el código de 6 dígitos y actualiza la contraseña
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        datos body      dto.ResetPasswordWithCodeRequest true  "Datos de restablecimiento"
+// @Success      200   {object}  map[string]string
+// @Router       /auth/reset-password [post]
+func (h *UsuarioHandler) ResetPasswordWithCode(c *gin.Context) {
+	var req dto.ResetPasswordWithCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.useCase.ResetPasswordWithCode(c.Request.Context(), req.Identifier, req.Code, req.NewPassword); err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"mensaje": "Contraseña actualizada con éxito"})
 }
 
 // Delete godoc
@@ -295,3 +381,5 @@ func (h *UsuarioHandler) Delete(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"mensaje": "usuario eliminado"})
 }
+
+

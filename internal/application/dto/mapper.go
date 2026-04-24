@@ -20,7 +20,6 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		Distrito:     u.Distrito,
 		Rol:          u.Rol,
 		Permisos:     permisos,
-		Activo:       u.Activo,
 		EstaBaneado:  u.EstaBaneado,
 		FotoPerfil:   u.FotoPerfil,
 		Bio:          u.Bio,

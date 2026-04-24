@@ -19,9 +19,10 @@ type Usuario struct {
 	Rol           string      `gorm:"default:'user'" json:"rol"` // user | moderator | admin
 	Permisos      PermisoList `gorm:"type:jsonb;default:'[]'" json:"permisos"`
 	EstaBaneado   bool        `gorm:"default:false" json:"esta_baneado"`
-	Activo        bool        `gorm:"default:true" json:"activo"`
 	UltimoLogin   *time.Time  `json:"ultimo_login"`
 	UltimoPing    *time.Time  `json:"ultimo_ping"`
+	RecoveryCode  string      `gorm:"column:recovery_code;type:varchar(6)" json:"-"`
+	RecoveryExpires *time.Time `gorm:"column:recovery_expires" json:"-"`
 	CreadoEn      time.Time   `json:"creado_en"`
 	ActualizadoEn time.Time   `json:"actualizado_en"`
 }

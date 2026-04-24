@@ -57,9 +57,8 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		return nil, errors.New("error generando token")
 	}
 
-	// Marcar usuario como activo (online)
+	// Marcar último login
 	now := time.Now()
-	_ = uc.repo.UpdateActivo(ctx, usuario.IDUsuario, true)
 	usuario.UltimoLogin = &now
 
 	return &dto.LoginResponse{
@@ -82,24 +81,11 @@ func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPu
 }
 
 func (uc *authUseCase) Logout(ctx context.Context, idUsuario string) error {
-	return uc.repo.UpdateActivo(ctx, idUsuario, false)
+	return nil
 }
 
 func (uc *authUseCase) Heartbeat(ctx context.Context, idUsuario string) error {
 	return uc.repo.UpdateUltimoPing(ctx, idUsuario)
 }
 
-// StartInactivityWorker corre en background y marca como inactivos
-// a los usuarios que no han enviado un ping en los últimos 60 segundos.
-func StartInactivityWorker(repo repository.UsuarioRepository) {
-	go func() {
-		ticker := time.NewTicker(1 * time.Minute)
-		defer ticker.Stop()
-		for range ticker.C {
-			ctx := context.Background()
-			if err := repo.DesactivarInactivos(ctx, 60*time.Second); err != nil {
-				println("[WORKER] Error desactivando inactivos:", err.Error())
-			}
-		}
-	}()
-}
+
