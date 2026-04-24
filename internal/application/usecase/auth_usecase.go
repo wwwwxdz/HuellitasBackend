@@ -43,11 +43,22 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		println("[AUTH] Login permitido para usuario baneado (solo para apelación): " + usuario.Email)
 	}
 
+	// Determinar rol y permisos finales
+	rolSlug := usuario.Rol
+	permisos := usuario.Permisos
+
+	if usuario.Role != nil {
+		rolSlug = usuario.Role.Slug
+		if len(usuario.Role.Permisos) > 0 {
+			permisos = usuario.Role.Permisos
+		}
+	}
+
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"id_usuario": usuario.IDUsuario,
 		"email":      usuario.Email,
-		"rol":          usuario.Rol,
-		"permisos":     usuario.Permisos,
+		"rol":          rolSlug,
+		"permisos":     permisos,
 		"esta_baneado": usuario.EstaBaneado,
 		"exp":          time.Now().Add(24 * time.Hour).Unix(),
 	})
@@ -81,7 +92,7 @@ func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPu
 }
 
 func (uc *authUseCase) Logout(ctx context.Context, idUsuario string) error {
-	return nil
+	return uc.repo.ClearUltimoPing(ctx, idUsuario)
 }
 
 func (uc *authUseCase) Heartbeat(ctx context.Context, idUsuario string) error {

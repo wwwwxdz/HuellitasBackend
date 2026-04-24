@@ -16,8 +16,10 @@ type Usuario struct {
 	FotoPerfil    string      `json:"foto_perfil"`
 	Bio           string      `json:"bio"`
 	DNIVerificado bool        `gorm:"default:false" json:"dni_verificado"`
-	Rol           string      `gorm:"default:'user'" json:"rol"` // user | moderator | admin
-	Permisos      PermisoList `gorm:"type:jsonb;default:'[]'" json:"permisos"`
+	IDRol         string      `gorm:"column:id_rol;type:varchar(10)" json:"id_rol"`
+	Role          *Role       `gorm:"foreignKey:IDRol" json:"role,omitempty"`
+	Rol           string      `gorm:"default:'user'" json:"rol"` // Mantener para compatibilidad por ahora (slug)
+	Permisos      PermisoList `gorm:"type:jsonb;default:'[]'" json:"permisos"` // Permisos adicionales/específicos del usuario
 	EstaBaneado   bool        `gorm:"default:false" json:"esta_baneado"`
 	UltimoLogin   *time.Time  `json:"ultimo_login"`
 	UltimoPing    *time.Time  `json:"ultimo_ping"`

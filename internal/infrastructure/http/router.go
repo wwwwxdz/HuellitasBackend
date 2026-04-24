@@ -10,7 +10,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -47,8 +47,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.GET("/stats", h.GetStats)
 			reportes.GET("/:id", h.GetByID)
 			reportes.GET("/:id/historial", h.GetHistorial)
-			reportes.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso("reportes", "editar"), h.Update)
-			reportes.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso("reportes", "eliminar"), h.Delete)
+			reportes.PUT("/:id", middleware.JWTAuth(), h.Update)
+			reportes.DELETE("/:id", middleware.JWTAuth(), h.Delete)
 			// Comentarios
 			reportes.POST("/:id/comentarios", ch.Comentar)
 			reportes.GET("/:id/comentarios", ch.Listar)
@@ -80,6 +80,15 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.GET("/:id/reportes", h.GetByUsuario)
 			// Likes dados por el usuario
 			usuarios.GET("/:id/likes", middleware.JWTAuth(), lh.LikesPorUsuario)
+		}
+
+		roles := api.Group("/roles")
+		roles.Use(middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"))
+		{
+			roles.POST("", rh.Create)
+			roles.GET("", rh.GetAll)
+			roles.PUT("/:id", rh.Update)
+			roles.DELETE("/:id", rh.Delete)
 		}
 
 		solicitudes := api.Group("/solicitudes-desbaneo")

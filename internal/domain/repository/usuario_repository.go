@@ -24,6 +24,7 @@ type UsuarioRepository interface {
 	Update(ctx context.Context, usuario *entity.Usuario) error
 	UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool) error
 	UpdateUltimoPing(ctx context.Context, id string) error
+	ClearUltimoPing(ctx context.Context, id string) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	UpdatePassword(ctx context.Context, id string, hashedPass string) error
 	Delete(ctx context.Context, id string) error
@@ -35,4 +36,5 @@ type UsuarioStats struct {
 	Desbaneados int64 `gorm:"column:desbaneados"`
 	Admins      int64 `gorm:"column:admins"`
 	Moderators  int64 `gorm:"column:moderators"`
+	Activos     int64 `gorm:"column:activos"`
 }

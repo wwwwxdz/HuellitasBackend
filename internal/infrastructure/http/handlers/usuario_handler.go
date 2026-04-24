@@ -50,6 +50,7 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 
 
 		Rol:        req.Rol,
+		IDRol:      req.IDRol,
 	}
 
 	if req.DNIVerificado != nil {
@@ -159,6 +160,7 @@ func (h *UsuarioHandler) GetStats(c *gin.Context) {
 		Desbaneados: stats.Desbaneados,
 		Admins:      stats.Admins,
 		Moderators:  stats.Moderators,
+		Activos:     stats.Activos,
 	})
 }
 
@@ -266,6 +268,9 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 	if req.EstaBaneado != nil {
 		usuario.EstaBaneado = *req.EstaBaneado
+	}
+	if req.IDRol != nil {
+		usuario.IDRol = *req.IDRol
 	}
 
 	if err := h.useCase.Update(c.Request.Context(), usuario); err != nil {

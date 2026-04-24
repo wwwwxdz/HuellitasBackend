@@ -439,6 +439,57 @@ paths:
           schema:
             $ref: "#/definitions/ErrorResponse"
 
+  /api/v1/roles:
+    get:
+      tags: [roles]
+      summary: "Listar todos los roles"
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: array
+            items:
+              $ref: "#/definitions/RoleDTO"
+    post:
+      tags: [roles]
+      summary: "Crear un nuevo rol"
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/CreateRoleRequest"
+      responses:
+        "201":
+          description: Creado
+          schema:
+            $ref: "#/definitions/RoleDTO"
+
+  /api/v1/roles/{id}:
+    put:
+      tags: [roles]
+      summary: "Actualizar un rol"
+      parameters:
+        - { name: id, in: path, required: true, type: string }
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/CreateRoleRequest"
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: "#/definitions/RoleDTO"
+    delete:
+      tags: [roles]
+      summary: "Eliminar un rol"
+      parameters:
+        - { name: id, in: path, required: true, type: string }
+      responses:
+        "200":
+          description: Eliminado
+
   /api/v1/usuarios/{id}/password:
     put:
       tags: [usuarios]
@@ -668,6 +719,8 @@ definitions:
       permisos: { type: array, items: { $ref: "#/definitions/PermisoDTO" } }
       esta_baneado: { type: boolean, example: false }
       foto_perfil: { type: string, example: "https://cdn.example.com/foto.jpg" }
+      id_rol: { type: string, example: "rol_123456" }
+      role: { $ref: "#/definitions/RoleDTO" }
       bio: { type: string, example: "Amante de los animales" }
       creado_en: { type: string, example: "Jan 02, 2006" }
 
@@ -710,6 +763,7 @@ definitions:
       rol: { type: string, enum: [user, moderator, admin] }
       dni_verificado: { type: boolean }
       esta_baneado: { type: boolean }
+      id_rol: { type: string, example: "nanoid_del_rol" }
 
   UpdatePasswordRequest:
     type: object
@@ -786,3 +840,22 @@ definitions:
         type: array
         items:
           $ref: "#/definitions/DenunciaDTO"
+
+  RoleDTO:
+    type: object
+    properties:
+      id_rol: { type: string, example: "rol_123456" }
+      nombre: { type: string, example: "Moderador Senior" }
+      slug: { type: string, example: "mod-senior" }
+      descripcion: { type: string, example: "Moderador con permisos extendidos" }
+      permisos: { type: array, items: { $ref: "#/definitions/PermisoDTO" } }
+      creado_en: { type: string, format: "date-time" }
+
+  CreateRoleRequest:
+    type: object
+    required: [nombre, slug]
+    properties:
+      nombre: { type: string, example: "Moderador Senior" }
+      slug: { type: string, example: "mod-senior" }
+      descripcion: { type: string }
+      permisos: { type: array, items: { $ref: "#/definitions/PermisoDTO" } }

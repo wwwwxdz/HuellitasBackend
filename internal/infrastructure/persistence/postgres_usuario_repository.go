@@ -24,7 +24,7 @@ func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.
 
 func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
-	if err := r.db.WithContext(ctx).First(&usuario, "id_usuario = ?", id).Error; err != nil {
+	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "id_usuario = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return &usuario, nil
@@ -32,7 +32,7 @@ func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*en
 
 func (r *postgresUsuarioRepository) GetByEmail(ctx context.Context, email string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
-	if err := r.db.WithContext(ctx).First(&usuario, "email = ?", email).Error; err != nil {
+	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "email = ?", email).Error; err != nil {
 		return nil, err
 	}
 	return &usuario, nil
@@ -40,7 +40,7 @@ func (r *postgresUsuarioRepository) GetByEmail(ctx context.Context, email string
 
 func (r *postgresUsuarioRepository) GetByTelefono(ctx context.Context, telefono string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
-	if err := r.db.WithContext(ctx).First(&usuario, "telefono = ?", telefono).Error; err != nil {
+	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "telefono = ?", telefono).Error; err != nil {
 		return nil, err
 	}
 	return &usuario, nil
@@ -114,7 +114,7 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 	}
 
 	// Obtener paginados (orden descendente por fecha de creación)
-	if err := query.Order("creado_en DESC").Limit(limit).Offset(offset).Find(&usuarios).Error; err != nil {
+	if err := query.Preload("Role").Order("creado_en DESC").Limit(limit).Offset(offset).Find(&usuarios).Error; err != nil {
 		return nil, 0, err
 	}
 
@@ -124,15 +124,17 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 
 func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.UsuarioStats, error) {
 	var stats repository.UsuarioStats
+	threshold := time.Now().Add(-5 * time.Minute)
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT
 			COUNT(*) AS total,
 			COUNT(*) FILTER (WHERE esta_baneado = true) AS baneados,
 			COUNT(*) FILTER (WHERE esta_baneado = false) AS desbaneados,
 			COUNT(*) FILTER (WHERE rol = 'admin') AS admins,
-			COUNT(*) FILTER (WHERE rol = 'moderator') AS moderators
+			COUNT(*) FILTER (WHERE rol = 'moderator') AS moderators,
+			COUNT(*) FILTER (WHERE ultimo_ping >= ?) AS activos
 		FROM usuarios
-	`).Scan(&stats).Error
+	`, threshold).Scan(&stats).Error
 	return stats, err
 }
 
@@ -146,6 +148,7 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"distrito":        usuario.Distrito,
 		"bio":             usuario.Bio,
 		"foto_perfil":     usuario.FotoPerfil,
+		"id_rol":          usuario.IDRol,
 		"rol":             usuario.Rol,
 		"esta_baneado":    usuario.EstaBaneado,
 		"dni_verificado":  usuario.DNIVerificado,
@@ -177,6 +180,12 @@ func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id str
 		Updates(map[string]interface{}{
 			"ultimo_ping": now,
 		}).Error
+}
+
+func (r *postgresUsuarioRepository) ClearUltimoPing(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("id_usuario = ?", id).
+		Update("ultimo_ping", nil).Error
 }
 
 

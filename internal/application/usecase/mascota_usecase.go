@@ -17,8 +17,8 @@ type ReporteMascotaUseCase interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
 	GetAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error)
 	GetByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
-	Update(ctx context.Context, reporte *entity.ReporteMascota, idUsuario string) error
-	Delete(ctx context.Context, id string) error
+	Update(ctx context.Context, reporte *entity.ReporteMascota, idUsuarioActual string, rolActual string) error
+	Delete(ctx context.Context, id string, idUsuarioActual string, rolActual string) error
 	GetStats(ctx context.Context) (*repository.ReportStats, error)
 	GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error)
 }
@@ -125,30 +125,35 @@ func (uc *reporteMascotaUseCase) GetByID(ctx context.Context, id string) (*entit
 	return uc.repo.FindByID(ctx, id)
 }
 
-func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.ReporteMascota, idUsuario string) error {
+func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.ReporteMascota, idUsuarioActual string, rolActual string) error {
 	// 1. Obtener el reporte anterior
 	viejoReporte, err := uc.repo.FindByID(ctx, reporte.IDReporteMascota)
 	if err != nil {
 		return err
 	}
 
-	// 2. Preservar el usuario original si no viene en la petición
+	// 2. Verificar permisos: Dueño o Staff
+	if rolActual != "admin" && rolActual != "moderator" && viejoReporte.IDUsuario != idUsuarioActual {
+		return fmt.Errorf("no tienes permiso para editar este reporte")
+	}
+
+	// 3. Preservar el usuario original si no viene en la petición
 	if reporte.IDUsuario == "" {
 		reporte.IDUsuario = viejoReporte.IDUsuario
 	}
 
-	// 3. Actualizar ubicación si es necesario
+	// 4. Actualizar ubicación si es necesario
 	if reporte.Ubicacion == "" && reporte.Latitud != 0 && reporte.Longitud != 0 {
 		reporte.Ubicacion = geocodificarUbicacion(reporte.Latitud, reporte.Longitud)
 	}
 
-	// 4. Guardar el reporte actualizado
+	// 5. Guardar el reporte actualizado
 	if err := uc.repo.Update(ctx, reporte); err != nil {
 		return err
 	}
 
-	// 4. Registrar cambios en historial (snapshot + cambios en JSON)
-	uc.registrarCambios(ctx, viejoReporte, reporte, idUsuario)
+	// 6. Registrar cambios en historial
+	uc.registrarCambios(ctx, viejoReporte, reporte, idUsuarioActual)
 
 	return nil
 }
@@ -221,7 +226,17 @@ func (uc *reporteMascotaUseCase) registrarCambios(ctx context.Context, viejo, nu
 	_ = uc.historialRepo.Create(ctx, historial)
 }
 
-func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string) error {
+func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string, idUsuarioActual string, rolActual string) error {
+	reporte, err := uc.repo.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	// Verificar permisos: Dueño o Staff
+	if rolActual != "admin" && rolActual != "moderator" && reporte.IDUsuario != idUsuarioActual {
+		return fmt.Errorf("no tienes permiso para eliminar este reporte")
+	}
+
 	return uc.repo.Delete(ctx, id)
 }
 

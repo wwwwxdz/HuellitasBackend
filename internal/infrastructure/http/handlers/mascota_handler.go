@@ -186,12 +186,9 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// Obtener el ID del usuario autenticado del contexto
-	idUsuario, exists := c.Get("id_usuario")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
-		return
-	}
+	// Obtener ID y Rol del usuario autenticado
+	idUsuario, _ := c.Get("id_usuario")
+	rol, _ := c.Get("rol")
 
 	reporte := entity.ReporteMascota{
 		IDReporteMascota:          id,
@@ -221,7 +218,11 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		reporte.EstaArchivado = *req.EstaArchivado
 	}
 
-	if err := h.useCase.Update(c.Request.Context(), &reporte, idUsuario.(string)); err != nil {
+	if err := h.useCase.Update(c.Request.Context(), &reporte, idUsuario.(string), rol.(string)); err != nil {
+		if err.Error() == "no tienes permiso para editar este reporte" {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -310,7 +311,16 @@ func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
 // @Router       /api/v1/reportes/{id} [delete]
 func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	id := c.Param("id")
-	if err := h.useCase.Delete(c.Request.Context(), id); err != nil {
+
+	// Obtener ID y Rol del usuario autenticado
+	idUsuario, _ := c.Get("id_usuario")
+	rol, _ := c.Get("rol")
+
+	if err := h.useCase.Delete(c.Request.Context(), id, idUsuario.(string), rol.(string)); err != nil {
+		if err.Error() == "no tienes permiso para eliminar este reporte" {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

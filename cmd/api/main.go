@@ -72,6 +72,7 @@ func main() {
 	// Migrar el esquema en orden de dependencias (primero tablas sin FK.)
 	if err := db.AutoMigrate(
 		// Nivel 0 - Sin dependencias
+		&entity.Role{},
 		&entity.Usuario{},
 		// Nivel 1 - Dependen solo de Usuario
 		&entity.Chat{},
@@ -110,6 +111,10 @@ func main() {
 	emailService   := service.NewEmailService()
 	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo, emailService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
+
+	roleRepo    := persistence.NewPostgresRoleRepository(db)
+	roleUC      := usecase.NewRoleUseCase(roleRepo)
+	roleHandler := handlers.NewRoleHandler(roleUC)
 
 	authUC      := usecase.NewAuthUseCase(usuarioRepo)
 	authHandler := handlers.NewAuthHandler(authUC)
@@ -155,7 +160,10 @@ func main() {
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler)
+
+	// Seed roles si no existen
+	seedRoles(db)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -165,5 +173,21 @@ func main() {
 	log.Printf("Server running on port %s", port)
 	if err := r.Run(":" + port); err != nil {
 		log.Fatal("Failed to run server:", err)
+	}
+}
+
+func seedRoles(db *gorm.DB) {
+	roles := []entity.Role{
+		{IDRole: "admin", Nombre: "Administrador", Slug: "admin", Descripcion: "Acceso total al sistema"},
+		{IDRole: "mod", Nombre: "Moderador", Slug: "moderator", Descripcion: "Gestión de reportes y usuarios"},
+		{IDRole: "user", Nombre: "Usuario", Slug: "user", Descripcion: "Usuario estándar"},
+	}
+
+	for _, r := range roles {
+		var count int64
+		db.Model(&entity.Role{}).Where("slug = ?", r.Slug).Count(&count)
+		if count == 0 {
+			db.Create(&r)
+		}
 	}
 }

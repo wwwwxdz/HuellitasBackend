@@ -18,6 +18,8 @@ type UsuarioPublicoDTO struct {
 	EstaBaneado bool         `json:"esta_baneado"`
 	FotoPerfil  string       `json:"foto_perfil"`
 	Bio         string       `json:"bio"`
+	Activo      bool         `json:"activo"`
+	IDRol       string       `json:"id_rol"`
 	CreadoEn    string       `json:"creado_en,omitempty"`
 }
 
@@ -34,6 +36,7 @@ type CreateUsuarioRequest struct {
 	Rol           string   `json:"rol"`
 	DNIVerificado *bool    `json:"dni_verificado"`
 	EstaBaneado   *bool    `json:"esta_baneado"`
+	IDRol         string   `json:"id_rol"`
 }
 
 type UpdateUsuarioRequest struct {
@@ -49,6 +52,7 @@ type UpdateUsuarioRequest struct {
 	Rol           *string `json:"rol"`
 	DNIVerificado *bool  `json:"dni_verificado"`
 	EstaBaneado   *bool  `json:"esta_baneado"`
+	IDRol         *string `json:"id_rol"`
 }
 
 type UsuarioStatsDTO struct {
@@ -57,6 +61,7 @@ type UsuarioStatsDTO struct {
 	Desbaneados int64 `json:"desbaneados"`
 	Admins      int64 `json:"admins"`
 	Moderators  int64 `json:"moderators"`
+	Activos     int64 `json:"activos"`
 }
 
 type UpdatePermisosRequest struct {

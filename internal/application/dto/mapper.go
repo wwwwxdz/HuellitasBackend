@@ -1,6 +1,9 @@
 package dto
 
-import "mascotas/internal/domain/entity"
+import (
+	"mascotas/internal/domain/entity"
+	"time"
+)
 
 func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 	permisos := make([]PermisoDTO, 0)
@@ -19,10 +22,12 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		Provincia:    u.Provincia,
 		Distrito:     u.Distrito,
 		Rol:          u.Rol,
+		IDRol:        u.IDRol,
 		Permisos:     permisos,
 		EstaBaneado:  u.EstaBaneado,
 		FotoPerfil:   u.FotoPerfil,
 		Bio:          u.Bio,
+		Activo:       u.UltimoPing != nil && time.Since(*u.UltimoPing) < 5*time.Minute,
 		CreadoEn:     u.CreadoEn.Format("Jan 02, 2006"),
 	}
 }
