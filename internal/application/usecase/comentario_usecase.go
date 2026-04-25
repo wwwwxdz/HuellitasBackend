@@ -6,7 +6,7 @@ import (
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
+	"github.com/google/uuid"
 )
 
 type ComentarioUseCase interface {
@@ -31,10 +31,7 @@ func NewComentarioUseCase(repo repository.ComentarioRepository, notifUC Notifica
 }
 
 func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error) {
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return nil, err
-	}
+	id := uuid.New().String()
 	comentario := &entity.ComentarioReporte{
 		IDComentario:     id,
 		IDReporteMascota: idReporte,
@@ -67,10 +64,7 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 }
 
 func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error) {
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return nil, err
-	}
+	id := uuid.New().String()
 	comentario := &entity.ComentarioReporte{
 		IDComentario:      id,
 		IDReporteMascota:  idReporte,

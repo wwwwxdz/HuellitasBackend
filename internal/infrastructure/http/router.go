@@ -34,6 +34,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	r.POST("/auth/login", ah.Login)
 	r.POST("/auth/request-code", uh.RequestCode)
 	r.POST("/auth/reset-password", uh.ResetPasswordWithCode)
+	r.POST("/auth/request-register-code", uh.RequestRegisterCode)
+	r.POST("/auth/register-with-code", uh.RegisterWithCode)
 	r.GET("/auth/me", middleware.JWTAuth(), ah.Me)
 	r.POST("/auth/logout", middleware.JWTAuth(), ah.Logout)
 	r.POST("/auth/heartbeat", middleware.JWTAuth(), ah.Heartbeat)
@@ -43,7 +45,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		reportes := api.Group("/reportes")
 		{
 			reportes.POST("", middleware.JWTAuth(), middleware.RequierePermiso("reportes", "crear"), h.Create)
-			reportes.GET("", h.GetAll)
+			reportes.GET("", middleware.JWTOptional(), h.GetAll)
 			reportes.GET("/stats", h.GetStats)
 			reportes.GET("/:id", h.GetByID)
 			reportes.GET("/:id/historial", h.GetHistorial)
@@ -56,14 +58,14 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.DELETE("/:id/comentarios/:comentario_id", ch.Eliminar)
 			// Likes
 			reportes.POST("/:id/likes", middleware.JWTAuth(), lh.Toggle)
-			reportes.GET("/:id/likes", lh.GetLikes)
+			reportes.GET("/:id/likes", middleware.JWTOptional(), lh.GetLikes)
 		}
 
 		// Likes de comentarios
 		comentarios := api.Group("/comentarios")
 		{
-			comentarios.POST("/:comentario_id/likes", lch.Toggle)
-			comentarios.GET("/:comentario_id/likes", lch.GetLikes)
+			comentarios.POST("/:comentario_id/likes", middleware.JWTAuth(), lch.Toggle)
+			comentarios.GET("/:comentario_id/likes", middleware.JWTOptional(), lch.GetLikes)
 		}
 
 		usuarios := api.Group("/usuarios")
@@ -74,7 +76,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.GET("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "leer"), uh.GetByID)
 			usuarios.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.Update)
 			usuarios.PUT("/:id/password", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.UpdatePassword)
-			usuarios.PUT("/:id/permisos", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), uh.UpdatePermisos)
+			usuarios.PUT("/:id/permisos", middleware.JWTAuth(), middleware.RequierePermiso("permisos", "editar"), uh.UpdatePermisos)
 			usuarios.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "eliminar"), uh.Delete)
 			// Posts creados por el usuario
 			usuarios.GET("/:id/reportes", h.GetByUsuario)
@@ -83,7 +85,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		}
 
 		roles := api.Group("/roles")
-		roles.Use(middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"))
+		roles.Use(middleware.JWTAuth(), middleware.RequierePermiso("permisos", "editar"))
 		{
 			roles.POST("", rh.Create)
 			roles.GET("", rh.GetAll)
@@ -95,8 +97,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		{
 			solicitudes.POST("", middleware.JWTAuth(), sdh.Crear)
 			solicitudes.GET("/mia", middleware.JWTAuth(), sdh.GetMia)
-			solicitudes.GET("", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "leer"), sdh.GetAll)
-			solicitudes.PUT("/:id/resolver", middleware.JWTAuth(), middleware.RequierePermiso("usuarios", "editar"), sdh.Resolver)
+			solicitudes.GET("", middleware.JWTAuth(), middleware.RequierePermiso("mod_desbaneos", "leer"), sdh.GetAll)
+			solicitudes.PUT("/:id/resolver", middleware.JWTAuth(), middleware.RequierePermiso("mod_desbaneos", "editar"), sdh.Resolver)
 		}
 
 		amistades := api.Group("/amistades")
@@ -129,10 +131,10 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		moderacion := api.Group("/moderacion")
 		moderacion.Use(middleware.JWTAuth())
 		{
-			moderacion.POST("/acciones", middleware.RequierePermiso("moderacion", "ejecutar"), mh.EjecutarAccion)
-			moderacion.GET("/acciones", middleware.RequierePermiso("moderacion", "leer"), mh.GetAll)
-			moderacion.GET("/acciones/:id", middleware.RequierePermiso("moderacion", "leer"), mh.GetByID)
-			moderacion.PUT("/acciones/:id/revertir", middleware.RequierePermiso("moderacion", "revertir"), mh.RevertirAccion)
+			moderacion.POST("/acciones", middleware.RequierePermiso("mod_contenido", "ejecutar"), mh.EjecutarAccion)
+			moderacion.GET("/acciones", middleware.RequierePermiso("mod_contenido", "leer"), mh.GetAll)
+			moderacion.GET("/acciones/:id", middleware.RequierePermiso("mod_contenido", "leer"), mh.GetByID)
+			moderacion.PUT("/acciones/:id/revertir", middleware.RequierePermiso("mod_contenido", "revertir"), mh.RevertirAccion)
 		}
 
 		// Denuncias — cualquier usuario autenticado puede crear, solo staff puede leer/gestionar
@@ -140,9 +142,9 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		denuncias.Use(middleware.JWTAuth())
 		{
 			denuncias.POST("", dh.Crear)
-			denuncias.GET("", middleware.RequierePermiso("moderacion", "leer"), dh.GetAll)
-			denuncias.GET("/:id", middleware.RequierePermiso("moderacion", "leer"), dh.GetByID)
-			denuncias.PUT("/:id/estado", middleware.RequierePermiso("moderacion", "ejecutar"), dh.UpdateEstado)
+			denuncias.GET("", middleware.RequierePermiso("mod_contenido", "leer"), dh.GetAll)
+			denuncias.GET("/:id", middleware.RequierePermiso("mod_contenido", "leer"), dh.GetByID)
+			denuncias.PUT("/:id/estado", middleware.RequierePermiso("mod_contenido", "ejecutar"), dh.UpdateEstado)
 		}
 
 		// Notificaciones

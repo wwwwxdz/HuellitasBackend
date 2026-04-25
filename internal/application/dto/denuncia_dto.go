@@ -12,6 +12,8 @@ type DenunciaDTO struct {
 	Motivo        string            `json:"motivo"`
 	Descripcion   string            `json:"descripcion"`
 	Estado        string            `json:"estado"`
+	ObjetivoNombre string           `json:"objetivo_nombre,omitempty"`
+	ObjetivoImagen string           `json:"objetivo_imagen,omitempty"`
 	CreadoEn      time.Time         `json:"creado_en"`
 	RevisadoEn    *time.Time        `json:"revisado_en,omitempty"`
 }

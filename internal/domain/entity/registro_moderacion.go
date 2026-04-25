@@ -19,14 +19,14 @@ const (
 
 // RegistroModeracion registra todas las acciones tomadas por los moderadores del sistema.
 type RegistroModeracion struct {
-	IDModeracion        string     `gorm:"type:varchar(10);primaryKey" json:"id_moderacion"`
-	IDUsuarioModerador  string     `gorm:"type:varchar(10);not null" json:"id_usuario_moderador"`
+	IDModeracion        string     `gorm:"type:text;primaryKey" json:"id_moderacion"`
+	IDUsuarioModerador  string     `gorm:"type:text;not null" json:"id_usuario_moderador"`
 	Accion              string     `gorm:"not null" json:"accion"`        // eliminar_publicacion | banear_usuario | eliminar_comentario | desbanear_usuario
 	TipoObjetivo        string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | usuario
-	IDObjetivo          string     `gorm:"type:varchar(10);not null" json:"id_objetivo"`
+	IDObjetivo          string     `gorm:"type:text;not null" json:"id_objetivo"`
 	Razon               string     `gorm:"not null" json:"razon"`
 	Revertido           bool       `gorm:"default:false" json:"revertido"`
-	IDUsuarioRevertidor *string    `gorm:"type:varchar(10)" json:"id_usuario_revertidor,omitempty"`
+	IDUsuarioRevertidor *string    `gorm:"type:text" json:"id_usuario_revertidor,omitempty"`
 	RevertidoEn         *time.Time `json:"revertido_en,omitempty"`
 	CreadoEn            time.Time  `gorm:"autoCreateTime" json:"creado_en"`
 

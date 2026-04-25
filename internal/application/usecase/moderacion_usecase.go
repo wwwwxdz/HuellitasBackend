@@ -5,8 +5,9 @@ import (
 	"errors"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"time"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
+	"github.com/google/uuid"
 )
 
 type ModeracionUseCase interface {
@@ -21,6 +22,7 @@ type EjecutarAccionInput struct {
 	TipoObjetivo string
 	IDObjetivo   string
 	Razon        string
+	BaneadoHasta *time.Time
 }
 
 type moderacionUseCase struct {
@@ -51,15 +53,12 @@ func (uc *moderacionUseCase) EjecutarAccion(ctx context.Context, idModerador str
 	}
 
 	// Ejecutar el efecto real de la acción
-	if err := uc.aplicarEfecto(ctx, req.Accion, req.IDObjetivo); err != nil {
+	if err := uc.aplicarEfecto(ctx, req.Accion, req.IDObjetivo, req.BaneadoHasta); err != nil {
 		return nil, err
 	}
 
 	// Registrar la acción
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return nil, err
-	}
+	id := uuid.New().String()
 
 	registro := &entity.RegistroModeracion{
 		IDModeracion:       id,
@@ -104,12 +103,12 @@ func (uc *moderacionUseCase) GetByID(ctx context.Context, id string) (*entity.Re
 }
 
 // aplicarEfecto ejecuta el cambio real en la entidad objetivo.
-func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjetivo string) error {
+func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjetivo string, hasta *time.Time) error {
 	switch accion {
 	case entity.AccionBanearUsuario:
-		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true)
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true, hasta)
 	case entity.AccionDesbanearUsuario:
-		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, false)
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, false, nil)
 	case entity.AccionEliminarPublicacion:
 		return uc.reporteRepo.Delete(ctx, idObjetivo)
 	case entity.AccionEliminarComentario:
@@ -124,10 +123,10 @@ func (uc *moderacionUseCase) revertirEfecto(ctx context.Context, accion, idObjet
 	switch accion {
 	case entity.AccionBanearUsuario:
 		// Revertir un baneo = desbanear
-		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, false)
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, false, nil)
 	case entity.AccionDesbanearUsuario:
-		// Revertir un desbaneo = volver a banear
-		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true)
+		// Revertir un desbaneo = volver a banear (sin fecha específica por defecto al revertir desbaneo)
+		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true, nil)
 	// Eliminar publicación/comentario no es reversible automáticamente
 	case entity.AccionEliminarPublicacion, entity.AccionEliminarComentario:
 		return errors.New("no se puede revertir automáticamente la eliminación de contenido")

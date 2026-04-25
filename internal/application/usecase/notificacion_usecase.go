@@ -6,7 +6,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"mascotas/internal/infrastructure/ws"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
+	"github.com/google/uuid"
 )
 
 type NotificacionUseCase interface {
@@ -39,7 +39,7 @@ func NewNotificacionUseCase(repo repository.NotificacionRepository, hub *ws.Noti
 }
 
 func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNotificacionInput) error {
-	id, _ := gonanoid.New(10)
+	id := uuid.New().String()
 	notif := &entity.Notificacion{
 		IDNotificacion: id,
 		IDUsuario:      in.IDUsuario,

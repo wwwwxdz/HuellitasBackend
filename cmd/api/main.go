@@ -64,9 +64,44 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
-	// Habilitar extensión pgvector (necesaria para el campo embedding en ImagenMascota)
+	// Habilitar extensión pgvector
 	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
 		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
+	}
+
+	// Migración manual forzada para cambiar varchar(10) a text (GORM a veces falla en esto con Postgres)
+	log.Println("Ejecutando migraciones manuales de tipos de datos...")
+	manualMigrations := []string{
+		"ALTER TABLE usuarios ALTER COLUMN id_usuario TYPE text",
+		"ALTER TABLE roles ALTER COLUMN id_role TYPE text",
+		"ALTER TABLE reporte_mascotas ALTER COLUMN id_reporte_mascota TYPE text",
+		"ALTER TABLE reporte_mascotas ALTER COLUMN id_usuario TYPE text",
+		"ALTER TABLE reporte_mascotas ALTER COLUMN id_chat TYPE text",
+		"ALTER TABLE imagen_mascotas ALTER COLUMN id_imagen_mascota TYPE text",
+		"ALTER TABLE imagen_mascotas ALTER COLUMN id_reporte_mascota TYPE text",
+		"ALTER TABLE mensajes ALTER COLUMN id_mensaje TYPE text",
+		"ALTER TABLE mensajes ALTER COLUMN id_chat TYPE text",
+		"ALTER TABLE mensajes ALTER COLUMN id_remitente TYPE text",
+		"ALTER TABLE chats ALTER COLUMN id_chat TYPE text",
+		"ALTER TABLE chats ALTER COLUMN id_usuario_uno TYPE text",
+		"ALTER TABLE chats ALTER COLUMN id_usuario_dos TYPE text",
+		"ALTER TABLE historial_reporte_mascotas ALTER COLUMN id_historial_reporte TYPE text",
+		"ALTER TABLE historial_reporte_mascotas ALTER COLUMN id_reporte_mascota TYPE text",
+		"ALTER TABLE historial_reporte_mascotas ALTER COLUMN id_usuario TYPE text",
+		"ALTER TABLE notificaciones ALTER COLUMN id_notificacion TYPE text",
+		"ALTER TABLE notificaciones ALTER COLUMN id_usuario TYPE text",
+		"ALTER TABLE notificaciones ALTER COLUMN id_actor TYPE text",
+		"ALTER TABLE notificaciones ALTER COLUMN id_entidad TYPE text",
+		"ALTER TABLE like_reportes ALTER COLUMN id_usuario TYPE text",
+		"ALTER TABLE like_reportes ALTER COLUMN id_reporte_mascota TYPE text",
+		"ALTER TABLE like_comentarios ALTER COLUMN id_usuario TYPE text",
+		"ALTER TABLE like_comentarios ALTER COLUMN id_comentario TYPE text",
+	}
+
+	for _, sql := range manualMigrations {
+		if err := db.Exec(sql).Error; err != nil {
+			log.Printf("Aviso en migración manual (%s): %v", sql, err)
+		}
 	}
 
 	// Migrar el esquema en orden de dependencias (primero tablas sin FK.)
@@ -156,7 +191,7 @@ func main() {
 	moderacionHandler := handlers.NewModeracionHandler(moderacionUC)
 
 	denunciaRepo    := persistence.NewPostgresDenunciaRepository(db)
-	denunciaUC      := usecase.NewDenunciaUseCase(denunciaRepo)
+	denunciaUC      := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo)
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	// Iniciar servidor HTTP

@@ -112,6 +112,13 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 	lng, _ := strconv.ParseFloat(c.Query("lng"), 64)
 	radio, _ := strconv.ParseFloat(c.Query("radio"), 64)
 
+	idUsuarioActual := c.Query("id_usuario_actual")
+	if idUsuarioActual == "" {
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuarioActual, _ = val.(string)
+		}
+	}
+
 	filtros := repository.ReporteFiltros{
 		Search:          c.Query("search"),
 		Estado:          estado,
@@ -121,7 +128,7 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		Distrito:        c.Query("distrito"),
 		Tipo:            c.Query("tipo"),
 		IDUsuario:       c.Query("id_usuario"),
-		IDUsuarioActual: c.Query("id_usuario_actual"),
+		IDUsuarioActual: idUsuarioActual,
 		StartDate:       c.Query("start_date"),
 		EndDate:         c.Query("end_date"),
 		Latitud:         lat,

@@ -9,7 +9,6 @@ import (
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
 	"github.com/google/uuid"
 )
 
@@ -95,10 +94,7 @@ func geocodificarUbicacion(lat, lon float64) string {
 }
 
 func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return err
-	}
+	id := uuid.New().String()
 	reporte.IDReporteMascota = id
 
 	if reporte.Ubicacion == "" && reporte.Latitud != 0 && reporte.Longitud != 0 {
@@ -106,10 +102,7 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 	}
 
 	for i := range reporte.Imagenes {
-		imgID, err := gonanoid.New(10)
-		if err != nil {
-			return err
-		}
+		imgID := uuid.New().String()
 		reporte.Imagenes[i].IDImagenMascota = imgID
 		reporte.Imagenes[i].IDReporteMascota = id
 	}

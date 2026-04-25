@@ -44,6 +44,8 @@ type ReporteMascotaSimplificadoDTO struct {
 	Distrito          string            `json:"distrito"`
 	Descripcion       string            `json:"descripcion"`
 	CreadoEn          time.Time         `json:"creado_en"`
+	Latitud           float64           `json:"latitud"`
+	Longitud          float64           `json:"longitud"`
 	ImagenPrincipal   *ImagenMascotaDTO `json:"imagen_principal,omitempty"`
 	Usuario           UsuarioPublicoDTO `json:"usuario"`
 	TotalComentarios  int               `json:"total_comentarios"`

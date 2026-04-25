@@ -46,6 +46,7 @@ func (h *ModeracionHandler) EjecutarAccion(c *gin.Context) {
 		TipoObjetivo: req.TipoObjetivo,
 		IDObjetivo:   req.IDObjetivo,
 		Razon:        req.Razon,
+		BaneadoHasta: req.BaneadoHasta,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

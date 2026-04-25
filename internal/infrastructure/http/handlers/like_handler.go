@@ -67,7 +67,13 @@ func (h *LikeHandler) GetLikes(c *gin.Context) {
 	}
 
 	liked := false
-	if idUsuario := c.Query("id_usuario"); idUsuario != "" {
+	idUsuario := c.Query("id_usuario")
+	if idUsuario == "" {
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuario = val.(string)
+		}
+	}
+	if idUsuario != "" {
 		liked, _ = h.repo.UsuarioDioLike(c.Request.Context(), idUsuario, idReporte)
 	}
 

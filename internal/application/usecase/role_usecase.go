@@ -6,7 +6,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"time"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
+	"github.com/google/uuid"
 )
 
 type RoleUseCase interface {
@@ -26,10 +26,7 @@ func NewRoleUseCase(repo repository.RoleRepository) RoleUseCase {
 }
 
 func (uc *roleUseCase) Create(ctx context.Context, role *entity.Role) error {
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return err
-	}
+	id := uuid.New().String()
 	role.IDRole = id
 	role.CreadoEn = time.Now()
 	role.ActualizadoEn = time.Now()

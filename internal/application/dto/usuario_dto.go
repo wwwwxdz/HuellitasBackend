@@ -5,12 +5,14 @@ type PermisoDTO struct {
 	Acciones []string `json:"acciones"`
 }
 
+
 type UsuarioPublicoDTO struct {
 	IDUsuario   string       `json:"id_usuario,omitempty"`
 	Nombre      string       `json:"nombre"`
 	Email       string       `json:"email"`
 	Telefono    string       `json:"telefono"`
-	Departamento string      `json:"departamento"`
+	Departamento string       `json:"departamento"`
+	Ciudad       string       `json:"ciudad"`
 	Provincia    string      `json:"provincia"`
 	Distrito    string       `json:"distrito"`
 	Rol         string       `json:"rol"`
@@ -20,6 +22,7 @@ type UsuarioPublicoDTO struct {
 	Bio         string       `json:"bio"`
 	Activo      bool         `json:"activo"`
 	IDRol       string       `json:"id_rol"`
+	Role        *RoleDTO     `json:"role,omitempty"`
 	CreadoEn    string       `json:"creado_en,omitempty"`
 }
 
@@ -29,6 +32,7 @@ type CreateUsuarioRequest struct {
 	Password      string   `json:"password" binding:"required,min=6"`
 	Telefono      string   `json:"telefono"`
 	Departamento  string   `json:"departamento"`
+	Ciudad        string   `json:"ciudad"`
 	Provincia     string   `json:"provincia"`
 	Distrito      string   `json:"distrito"`
 	FotoPerfil    string   `json:"foto_perfil"`
@@ -45,6 +49,7 @@ type UpdateUsuarioRequest struct {
 	Password      *string `json:"password"`
 	Telefono      *string `json:"telefono"`
 	Departamento  *string `json:"departamento"`
+	Ciudad        *string `json:"ciudad"`
 	Provincia     *string `json:"provincia"`
 	Distrito      *string `json:"distrito"`
 	FotoPerfil    *string `json:"foto_perfil"`
@@ -81,4 +86,15 @@ type ResetPasswordWithCodeRequest struct {
 	Identifier  string `json:"identifier" binding:"required"`
 	Code        string `json:"code" binding:"required,len=6"`
 	NewPassword string `json:"new_password" binding:"required,min=6"`
+}
+
+type RequestRegisterCodeRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+type RegisterWithCodeRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Code     string `json:"code" binding:"required,len=6"`
+	Nombre   string `json:"nombre" binding:"required"`
+	Password string `json:"password" binding:"required,min=6"`
 }

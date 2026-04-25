@@ -4,8 +4,8 @@ import "time"
 
 // ImagenMascota almacena las imágenes asociadas a un reporte de mascota.
 type ImagenMascota struct {
-	IDImagenMascota  string    `gorm:"type:varchar(10);primaryKey" json:"id_imagen_mascota"`
-	IDReporteMascota string    `gorm:"type:varchar(10);not null" json:"id_reporte_mascota"`
+	IDImagenMascota  string    `gorm:"type:text;primaryKey" json:"id_imagen_mascota"`
+	IDReporteMascota string    `gorm:"type:text;not null" json:"id_reporte_mascota"`
 	URL              string    `gorm:"not null" json:"url"`
 	EsPrincipal      bool      `gorm:"default:false" json:"es_principal"`
 	Embedding        []float32 `gorm:"type:vector" json:"-"`

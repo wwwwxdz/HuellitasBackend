@@ -18,10 +18,10 @@ const (
 
 // Denuncia representa una denuncia realizada por un usuario sobre un reporte, comentario o perfil.
 type Denuncia struct {
-	IDDenuncia    string     `gorm:"type:varchar(10);primaryKey" json:"id_denuncia"`
-	IDDenunciante string     `gorm:"type:varchar(10);not null" json:"id_denunciante"`
+	IDDenuncia    string     `gorm:"type:text;primaryKey" json:"id_denuncia"`
+	IDDenunciante string     `gorm:"type:text;not null" json:"id_denunciante"`
 	TipoObjetivo  string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | perfil
-	IDObjetivo    string     `gorm:"type:varchar(10);not null" json:"id_objetivo"`
+	IDObjetivo    string     `gorm:"type:text;not null" json:"id_objetivo"`
 	Motivo        string     `gorm:"not null" json:"motivo"` // spam | contenido_inapropiado | informacion_falsa | acoso | otro
 	Descripcion   string     `json:"descripcion"`
 	Estado        string     `gorm:"default:'pendiente'" json:"estado"` // pendiente | revisada | descartada
@@ -30,4 +30,8 @@ type Denuncia struct {
 
 	// Relaciones
 	Denunciante Usuario `gorm:"foreignKey:IDDenunciante;references:IDUsuario" json:"denunciante,omitempty"`
+
+	// Campos virtuales (no persistidos en DB)
+	ObjetivoNombre string `gorm:"-" json:"objetivo_nombre,omitempty"`
+	ObjetivoImagen string `gorm:"-" json:"objetivo_imagen,omitempty"`
 }

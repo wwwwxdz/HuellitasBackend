@@ -23,7 +23,9 @@ type UsuarioUseCase interface {
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	UpdatePassword(ctx context.Context, id string, newPass string) error
 	RequestRecoveryCode(ctx context.Context, identifier string) error
+	RequestRegistrationCode(ctx context.Context, email string) error
 	ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error
+	RegisterWithCode(ctx context.Context, email, code, nombre, password string) (*entity.Usuario, error)
 	Delete(ctx context.Context, id string) error
 }
 
@@ -132,6 +134,88 @@ func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier st
 
 	// Enviar por email (si tiene) o loguear para el caso de teléfono
 	return uc.emailService.SendRecoveryCode(user.Email, code)
+}
+
+func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email string) error {
+	// 1. Verificar si ya existe un usuario REAL (con password)
+	user, err := uc.repo.GetByEmail(ctx, email)
+	if err == nil && user.Password != "" {
+		return errors.New("este correo ya está registrado")
+	}
+
+	// 2. Generar código de 6 dígitos
+	b := make([]byte, 3)
+	rand.Read(b)
+	code := fmt.Sprintf("%06d", (uint32(b[0])<<16|uint32(b[1])<<8|uint32(b[2]))%1000000)
+
+	expires := time.Now().Add(10 * time.Minute)
+
+	if err != nil {
+		// Crear usuario "fantasma"
+		id, _ := gonanoid.New(10)
+		user = &entity.Usuario{
+			IDUsuario:       id,
+			Email:           email,
+			Nombre:          "Pendiente de Registro",
+			Telefono:        "",
+			Ciudad:          "",
+			Departamento:    "",
+			Provincia:       "",
+			Distrito:        "",
+			Password:        "", // Sin password no pueden loguear
+			RecoveryCode:    code,
+			RecoveryExpires: &expires,
+			Rol:             "user",
+			CreadoEn:        time.Now(),
+			ActualizadoEn:   time.Now(),
+		}
+		if err := uc.repo.Create(ctx, user); err != nil {
+			return err
+		}
+	} else {
+		// Actualizar código en usuario existente (si era un registro previo incompleto)
+		user.RecoveryCode = code
+		user.RecoveryExpires = &expires
+		if err := uc.repo.Update(ctx, user); err != nil {
+			return err
+		}
+	}
+
+	return uc.emailService.SendRegistrationCode(email, code)
+}
+
+func (uc *usuarioUseCase) RegisterWithCode(ctx context.Context, email, code, nombre, password string) (*entity.Usuario, error) {
+	user, err := uc.repo.GetByEmail(ctx, email)
+	if err != nil {
+		return nil, errors.New("correo no encontrado")
+	}
+
+	if user.RecoveryCode == "" || user.RecoveryCode != code {
+		return nil, errors.New("código de verificación inválido")
+	}
+
+	if user.RecoveryExpires == nil || time.Now().After(*user.RecoveryExpires) {
+		return nil, errors.New("el código ha expirado")
+	}
+
+	// Hashear nueva contraseña
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, errors.New("error procesando contraseña")
+	}
+
+	// Limpiar código y completar datos
+	user.RecoveryCode = ""
+	user.RecoveryExpires = nil
+	user.Nombre = nombre
+	user.Password = string(hashed)
+	user.ActualizadoEn = time.Now()
+
+	if err := uc.repo.Update(ctx, user); err != nil {
+		return nil, err
+	}
+
+	return user, nil
 }
 
 func (uc *usuarioUseCase) ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error {

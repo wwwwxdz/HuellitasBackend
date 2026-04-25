@@ -89,6 +89,52 @@ paths:
           schema:
             $ref: "#/definitions/ErrorResponse"
 
+  /auth/request-register-code:
+    post:
+      tags: [auth]
+      summary: "Solicitar código de registro"
+      description: "Genera un código de 6 dígitos para un nuevo correo"
+      consumes: [application/json]
+      produces: [application/json]
+      parameters:
+        - name: datos
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/RequestRegisterCodeRequest"
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: "#/definitions/MessageResponse"
+        "400":
+          description: Correo ya registrado o inválido
+          schema:
+            $ref: "#/definitions/ErrorResponse"
+
+  /auth/register-with-code:
+    post:
+      tags: [auth]
+      summary: "Registrar usuario con código"
+      description: "Completa el registro validando el código de 6 dígitos"
+      consumes: [application/json]
+      produces: [application/json]
+      parameters:
+        - name: datos
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/RegisterWithCodeRequest"
+      responses:
+        "201":
+          description: Creado
+          schema:
+            $ref: "#/definitions/UsuarioPublicoDTO"
+        "401":
+          description: Código inválido o expirado
+          schema:
+            $ref: "#/definitions/ErrorResponse"
+
   /api/v1/reportes:
     get:
       tags: [reportes]
@@ -713,6 +759,7 @@ definitions:
       email: { type: string, example: "juan@example.com" }
       telefono: { type: string, example: "+51999888777" }
       departamento: { type: string, example: "Lima" }
+      ciudad: { type: string, example: "Lima" }
       provincia: { type: string, example: "Lima" }
       distrito: { type: string, example: "Miraflores" }
       rol: { type: string, enum: [user, moderator, admin], example: user }
@@ -723,6 +770,21 @@ definitions:
       role: { $ref: "#/definitions/RoleDTO" }
       bio: { type: string, example: "Amante de los animales" }
       creado_en: { type: string, example: "Jan 02, 2006" }
+
+  RoleDTO:
+    type: object
+    properties:
+      id_role: { type: string, example: "rol_123" }
+      nombre: { type: string, example: "Moderador" }
+      slug: { type: string, example: "moderator" }
+      descripcion: { type: string, example: "Gestión de contenido" }
+      permisos: { type: array, items: { $ref: "#/definitions/PermisoDTO" } }
+
+  PermisoDTO:
+    type: object
+    properties:
+      vista: { type: string, example: "usuarios" }
+      acciones: { type: array, items: { type: string }, example: ["leer", "editar"] }
 
   UsuarioStatsDTO:
     type: object
@@ -740,6 +802,7 @@ definitions:
       password: { type: string, minLength: 6, example: "segura123" }
       telefono: { type: string, example: "+51999888777" }
       departamento: { type: string, example: "Lima" }
+      ciudad: { type: string, example: "Lima" }
       provincia: { type: string, example: "Lima" }
       distrito: { type: string, example: "Miraflores" }
       foto_perfil: { type: string, example: "https://cdn.example.com/foto.jpg" }
@@ -756,6 +819,7 @@ definitions:
       password: { type: string }
       telefono: { type: string }
       departamento: { type: string }
+      ciudad: { type: string }
       provincia: { type: string }
       distrito: { type: string }
       foto_perfil: { type: string }
@@ -778,13 +842,22 @@ definitions:
     properties:
       identifier: { type: string, example: "juan@example.com", description: "Email o Teléfono" }
 
-  ResetPasswordWithCodeRequest:
-    type: object
-    required: [identifier, code, new_password]
-    properties:
-      identifier: { type: string, example: "juan@example.com" }
-      code: { type: string, minLength: 6, maxLength: 6, example: "123456" }
       new_password: { type: string, minLength: 6, example: "nuevaClave123" }
+
+  RequestRegisterCodeRequest:
+    type: object
+    required: [email]
+    properties:
+      email: { type: string, format: email, example: "nuevo@example.com" }
+
+  RegisterWithCodeRequest:
+    type: object
+    required: [email, code, nombre, password]
+    properties:
+      email: { type: string, format: email, example: "nuevo@example.com" }
+      code: { type: string, minLength: 6, maxLength: 6, example: "123456" }
+      nombre: { type: string, example: "Juan Pérez" }
+      password: { type: string, minLength: 6, example: "segura123" }
 
   PermisoDTO:
     type: object

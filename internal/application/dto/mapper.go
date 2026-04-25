@@ -7,12 +7,41 @@ import (
 
 func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 	permisos := make([]PermisoDTO, 0)
-	for _, p := range u.Permisos {
-		permisos = append(permisos, PermisoDTO{
-			Vista:    p.Vista,
-			Acciones: p.Acciones,
-		})
+	
+	// Permisos heredados del ROL (si existe)
+	if u.Role != nil {
+		for _, p := range u.Role.Permisos {
+			permisos = append(permisos, PermisoDTO{
+				Vista:    p.Vista,
+				Acciones: p.Acciones,
+			})
+		}
 	}
+
+	// Permisos manuales del usuario (si los tuviera, aunque ahora priorizamos roles)
+	for _, p := range u.Permisos {
+		// Evitar duplicados si ya existen por rol
+		exists := false
+		for _, ep := range permisos {
+			if ep.Vista == p.Vista {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			permisos = append(permisos, PermisoDTO{
+				Vista:    p.Vista,
+				Acciones: p.Acciones,
+			})
+		}
+	}
+
+	var roleDTO *RoleDTO
+	if u.Role != nil {
+		dto := ToRoleDTO(*u.Role)
+		roleDTO = &dto
+	}
+
 	return UsuarioPublicoDTO{
 		IDUsuario:    u.IDUsuario,
 		Nombre:       u.Nombre,
@@ -23,6 +52,7 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		Distrito:     u.Distrito,
 		Rol:          u.Rol,
 		IDRol:        u.IDRol,
+		Role:         roleDTO,
 		Permisos:     permisos,
 		EstaBaneado:  u.EstaBaneado,
 		FotoPerfil:   u.FotoPerfil,
@@ -137,6 +167,8 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Distrito:         dto.Distrito,
 		Descripcion:      dto.Descripcion,
 		CreadoEn:         dto.CreadoEn,
+		Latitud:          dto.Latitud,
+		Longitud:         dto.Longitud,
 		ImagenPrincipal:  dto.ImagenPrincipal,
 		Usuario:          dto.Usuario,
 		TotalComentarios: r.TotalComentarios,
@@ -252,6 +284,8 @@ func ToDenunciaDTO(d entity.Denuncia) DenunciaDTO {
 		Motivo:        d.Motivo,
 		Descripcion:   d.Descripcion,
 		Estado:        d.Estado,
+		ObjetivoNombre: d.ObjetivoNombre,
+		ObjetivoImagen: d.ObjetivoImagen,
 		CreadoEn:      d.CreadoEn,
 		RevisadoEn:    d.RevisadoEn,
 	}

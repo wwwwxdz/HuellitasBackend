@@ -7,6 +7,7 @@ import (
 
 type EmailService interface {
 	SendRecoveryCode(to string, code string) error
+	SendRegistrationCode(to string, code string) error
 }
 
 type gmailService struct {
@@ -30,6 +31,23 @@ Tu código de seguridad para restablecer tu contraseña es: %s
 Este código expirará en 10 minutos.
 
 Si no solicitaste este cambio, ignora este mensaje.
+--------------------------------------------------`, to, code)
+
+	log.Println(message)
+	return nil
+}
+
+func (s *gmailService) SendRegistrationCode(to string, code string) error {
+	message := fmt.Sprintf(`
+--------------------------------------------------
+PARA: %s
+ASUNTO: Código de Registro - Huellitas
+CUERPO:
+Hola,
+¡Bienvenido a Huellitas! Para completar tu registro, ingresa el siguiente código: %s
+Este código expirará en 10 minutos.
+
+Si no solicitaste este código, ignora este mensaje.
 --------------------------------------------------`, to, code)
 
 	log.Println(message)

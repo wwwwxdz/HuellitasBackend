@@ -7,11 +7,11 @@ import (
 
 // HistorialReporteMascota registra cada cambio realizado en un reporte de mascota.
 type HistorialReporteMascota struct {
-	IDHistorialReporte string          `gorm:"type:uuid;primaryKey" json:"id_historial_reporte"`
-	IDReporteMascota   string          `gorm:"type:varchar(10);not null;index" json:"id_reporte_mascota"`
+	IDHistorialReporte string          `gorm:"type:text;primaryKey" json:"id_historial_reporte"`
+	IDReporteMascota   string          `gorm:"type:text;not null;index" json:"id_reporte_mascota"`
 	Snapshot           json.RawMessage `gorm:"type:jsonb" json:"snapshot"`  // TODO el reporte en ese momento
 	Cambios            json.RawMessage `gorm:"type:jsonb" json:"cambios"`   // SOLO lo modificado: {campo: {anterior, nuevo}}
-	IDUsuario          string          `gorm:"type:varchar(10);not null" json:"id_usuario_modificador"`
+	IDUsuario          string          `gorm:"type:text;not null" json:"id_usuario_modificador"`
 	ModificadoEn       time.Time       `gorm:"autoCreateTime" json:"modificado_en"`
 
 	// Relaciones

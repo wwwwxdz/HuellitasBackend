@@ -144,6 +144,7 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"email":           usuario.Email,
 		"telefono":        usuario.Telefono,
 		"departamento":    usuario.Departamento,
+		"ciudad":          usuario.Ciudad,
 		"provincia":       usuario.Provincia,
 		"distrito":        usuario.Distrito,
 		"bio":             usuario.Bio,
@@ -165,10 +166,13 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		Updates(updates).Error
 }
 
-func (r *postgresUsuarioRepository) UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool) error {
+func (r *postgresUsuarioRepository) UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool, hasta *time.Time) error {
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", id).
-		Update("esta_baneado", estaBaneado).Error
+		Updates(map[string]interface{}{
+			"esta_baneado":  estaBaneado,
+			"baneado_hasta": hasta,
+		}).Error
 }
 
 

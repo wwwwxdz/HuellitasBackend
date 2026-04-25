@@ -86,7 +86,7 @@ func (uc *solicitudDesbaneoUseCase) Resolver(ctx context.Context, id, idModerado
 
 	// Si se acepta, desbanear al usuario automáticamente
 	if estado == "aceptado" {
-		if err := uc.usuarioRepo.UpdateBaneadoStatus(ctx, s.IDUsuario, false); err != nil {
+		if err := uc.usuarioRepo.UpdateBaneadoStatus(ctx, s.IDUsuario, false, nil); err != nil {
 			return fmt.Errorf("error al desbanear usuario (id=%s): %w", s.IDUsuario, err)
 		}
 	}

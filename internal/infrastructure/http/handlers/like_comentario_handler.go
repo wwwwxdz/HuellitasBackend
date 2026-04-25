@@ -28,7 +28,12 @@ func (h *LikeComentarioHandler) Toggle(c *gin.Context) {
 	idComentario := c.Param("comentario_id")
 	idUsuario := c.Query("id_usuario")
 	if idUsuario == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario requerido"})
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuario = val.(string)
+		}
+	}
+	if idUsuario == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "id_usuario requerido"})
 		return
 	}
 
@@ -58,7 +63,13 @@ func (h *LikeComentarioHandler) GetLikes(c *gin.Context) {
 	}
 
 	liked := false
-	if idUsuario := c.Query("id_usuario"); idUsuario != "" {
+	idUsuario := c.Query("id_usuario")
+	if idUsuario == "" {
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuario = val.(string)
+		}
+	}
+	if idUsuario != "" {
 		liked, _ = h.repo.UsuarioDioLike(c.Request.Context(), idUsuario, idComentario)
 	}
 

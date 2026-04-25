@@ -370,6 +370,55 @@ func (h *UsuarioHandler) ResetPasswordWithCode(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"mensaje": "Contraseña actualizada con éxito"})
 }
 
+// RequestRegisterCode godoc
+// @Summary      Solicitar código de registro (Público)
+// @Description  Genera un código de 6 dígitos para un nuevo correo
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        datos body      dto.RequestRegisterCodeRequest true  "Correo electrónico"
+// @Success      200   {object}  map[string]string
+// @Router       /auth/request-register-code [post]
+func (h *UsuarioHandler) RequestRegisterCode(c *gin.Context) {
+	var req dto.RequestRegisterCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Email requerido"})
+		return
+	}
+
+	if err := h.useCase.RequestRegistrationCode(c.Request.Context(), req.Email); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"mensaje": "Código de registro enviado correctamente"})
+}
+
+// RegisterWithCode godoc
+// @Summary      Registrar con código (Público)
+// @Description  Completa el registro validando el código
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        datos body      dto.RegisterWithCodeRequest true  "Datos de registro"
+// @Success      201   {object}  dto.UsuarioPublicoDTO
+// @Router       /auth/register-with-code [post]
+func (h *UsuarioHandler) RegisterWithCode(c *gin.Context) {
+	var req dto.RegisterWithCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	usuario, err := h.useCase.RegisterWithCode(c.Request.Context(), req.Email, req.Code, req.Nombre, req.Password)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusCreated, dto.ToUsuarioPublicoDTO(*usuario))
+}
+
 // Delete godoc
 // @Summary      Eliminar usuario
 // @Description  Elimina un usuario por su ID

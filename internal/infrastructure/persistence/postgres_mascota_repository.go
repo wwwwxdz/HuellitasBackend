@@ -127,15 +127,13 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		return nil, 0, err
 	}
 
-	reportes = make([]entity.ReporteMascota, len(resultados))
-	for i, res := range resultados {
-		reportes[i] = res.ReporteMascota
-		reportes[i].TotalComentarios = res.TotalComentarios
-		reportes[i].TotalLikes = res.TotalLikes
-		reportes[i].LikedPorUsuario = res.LikedPorUsuario
+	// Guardar los conteos calculados en un mapa por ID
+	conteosMap := make(map[string]ReporteConConteos, len(resultados))
+	for _, res := range resultados {
+		conteosMap[res.IDReporteMascota] = res
 	}
 
-	// Preload de Imagenes y Usuario en un paso separado para garantizar que se carguen correctamente
+	// Preload de Imagenes y Usuario
 	if err := r.db.WithContext(ctx).
 		Preload("Imagenes").
 		Preload("Usuario").
@@ -145,11 +143,13 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		return nil, 0, err
 	}
 
-	// Re-aplicar los conteos calculados (el segundo Find los sobreescribe con cero)
-	for i, res := range resultados {
-		reportes[i].TotalComentarios = res.TotalComentarios
-		reportes[i].TotalLikes = res.TotalLikes
-		reportes[i].LikedPorUsuario = res.LikedPorUsuario
+	// Re-aplicar los conteos calculados usando el mapa (por ID, no por índice)
+	for i := range reportes {
+		if conteo, ok := conteosMap[reportes[i].IDReporteMascota]; ok {
+			reportes[i].TotalComentarios = conteo.TotalComentarios
+			reportes[i].TotalLikes = conteo.TotalLikes
+			reportes[i].LikedPorUsuario = conteo.LikedPorUsuario
+		}
 	}
 
 	return reportes, total, nil

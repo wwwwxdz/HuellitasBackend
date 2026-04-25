@@ -4,8 +4,8 @@ import "time"
 
 // LikeComentario registra cuando un usuario da like a un comentario.
 type LikeComentario struct {
-	IDUsuario    string    `gorm:"type:varchar(10);primaryKey" json:"id_usuario"`
-	IDComentario string    `gorm:"type:varchar(10);primaryKey" json:"id_comentario"`
+	IDUsuario    string    `gorm:"type:text;primaryKey" json:"id_usuario"`
+	IDComentario string    `gorm:"type:text;primaryKey" json:"id_comentario"`
 	CreadoEn     time.Time `gorm:"autoCreateTime" json:"creado_en"`
 
 	// Relaciones

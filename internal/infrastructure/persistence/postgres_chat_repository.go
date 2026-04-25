@@ -6,7 +6,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"time"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -41,10 +41,7 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 	}
 
 	// No existe → crear
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return nil, err
-	}
+	id := uuid.New().String()
 
 	nuevo := entity.Chat{
 		IDChat:       id,
@@ -99,10 +96,7 @@ func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario stri
 }
 
 func (r *postgresChatRepository) CrearMensaje(ctx context.Context, m *entity.Mensaje) error {
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return err
-	}
+	id := uuid.New().String()
 	m.IDMensaje = id
 	m.CreadoEn = time.Now()
 	return r.db.WithContext(ctx).Create(m).Error
