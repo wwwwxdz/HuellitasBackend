@@ -142,14 +142,14 @@ func main() {
 	reporteUC      := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
+	roleRepo       := persistence.NewPostgresRoleRepository(db)
+	roleUC         := usecase.NewRoleUseCase(roleRepo)
+	roleHandler    := handlers.NewRoleHandler(roleUC)
+
 	usuarioRepo    := persistence.NewPostgresUsuarioRepository(db)
 	emailService   := service.NewEmailService()
-	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo, emailService)
+	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, emailService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
-
-	roleRepo    := persistence.NewPostgresRoleRepository(db)
-	roleUC      := usecase.NewRoleUseCase(roleRepo)
-	roleHandler := handlers.NewRoleHandler(roleUC)
 
 	authUC      := usecase.NewAuthUseCase(usuarioRepo)
 	authHandler := handlers.NewAuthHandler(authUC)
@@ -195,7 +195,7 @@ func main() {
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, usuarioRepo)
 
 	// Seed roles si no existen
 	seedRoles(db)
@@ -213,16 +213,57 @@ func main() {
 
 func seedRoles(db *gorm.DB) {
 	roles := []entity.Role{
-		{IDRole: "admin", Nombre: "Administrador", Slug: "admin", Descripcion: "Acceso total al sistema"},
-		{IDRole: "mod", Nombre: "Moderador", Slug: "moderator", Descripcion: "Gestión de reportes y usuarios"},
-		{IDRole: "user", Nombre: "Usuario", Slug: "user", Descripcion: "Usuario estándar"},
+		{
+			IDRole: "admin", 
+			Nombre: "Administrador", 
+			Slug: "admin", 
+			Color: "#ef4444", 
+			Descripcion: "Acceso total al sistema",
+			Permisos: entity.PermisoList{
+				{Vista: "dashboard", Acciones: []string{"leer"}},
+				{Vista: "usuarios", Acciones: []string{"leer", "crear", "editar", "eliminar"}},
+				{Vista: "permisos", Acciones: []string{"leer", "crear", "editar", "eliminar"}},
+			},
+		},
+		{
+			IDRole: "mod", 
+			Nombre: "Moderador", 
+			Slug: "moderator", 
+			Color: "#a855f7", 
+			Descripcion: "Gestión de reportes y usuarios",
+			Permisos: entity.PermisoList{
+				{Vista: "reportes", Acciones: []string{"leer", "crear", "editar", "eliminar"}},
+				{Vista: "comentarios", Acciones: []string{"leer", "crear", "eliminar"}},
+				{Vista: "mod_contenido", Acciones: []string{"leer", "editar", "eliminar"}},
+			},
+		},
+		{
+			IDRole: "user", 
+			Nombre: "Usuario", 
+			Slug: "user", 
+			Color: "#6366f1", 
+			Descripcion: "Usuario estándar",
+			Permisos: entity.PermisoList{
+				{Vista: "reportes", Acciones: []string{"leer", "crear"}},
+				{Vista: "comentarios", Acciones: []string{"leer", "crear"}},
+				{Vista: "chats", Acciones: []string{"leer"}},
+			},
+		},
 	}
 
 	for _, r := range roles {
-		var count int64
-		db.Model(&entity.Role{}).Where("slug = ?", r.Slug).Count(&count)
-		if count == 0 {
+		var existing entity.Role
+		result := db.Where("slug = ?", r.Slug).First(&existing)
+		if result.Error != nil {
+			// No existe, crear
 			db.Create(&r)
+		} else {
+			// Existe, actualizar nombre y color por si cambiaron en el seed
+			db.Model(&existing).Updates(map[string]interface{}{
+				"nombre":   r.Nombre,
+				"color":    r.Color,
+				"permisos": r.Permisos,
+			})
 		}
 	}
 }

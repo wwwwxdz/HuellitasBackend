@@ -11,6 +11,8 @@ type RegistroModeracionDTO struct {
 	TipoObjetivo        string             `json:"tipo_objetivo"`
 	IDObjetivo          string             `json:"id_objetivo"`
 	Razon               string             `json:"razon"`
+	TipoRestriccion     string             `json:"tipo_restriccion,omitempty"`
+	DiasBaneado         *int               `json:"dias_baneado,omitempty"`
 	Revertido           bool               `json:"revertido"`
 	IDUsuarioRevertidor *string            `json:"id_usuario_revertidor,omitempty"`
 	Revertidor          *UsuarioPublicoDTO `json:"revertidor,omitempty"`

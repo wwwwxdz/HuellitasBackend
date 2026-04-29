@@ -31,11 +31,12 @@ type UsuarioUseCase interface {
 
 type usuarioUseCase struct {
 	repo         repository.UsuarioRepository
+	roleRepo     repository.RoleRepository
 	emailService service.EmailService
 }
 
-func NewUsuarioUseCase(repo repository.UsuarioRepository, emailService service.EmailService) UsuarioUseCase {
-	return &usuarioUseCase{repo, emailService}
+func NewUsuarioUseCase(repo repository.UsuarioRepository, roleRepo repository.RoleRepository, emailService service.EmailService) UsuarioUseCase {
+	return &usuarioUseCase{repo, roleRepo, emailService}
 }
 
 func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario) error {
@@ -47,8 +48,14 @@ func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario)
 	usuario.IDUsuario = id
 
 	// Setear valores por defecto si no vienen especificados
-	if usuario.Rol == "" {
-		usuario.Rol = "user"
+	if usuario.IDRol == "" {
+		role, err := uc.roleRepo.GetBySlug(ctx, "user")
+		if err == nil {
+			usuario.IDRol = role.IDRole
+		} else {
+			// Fallback si no existe el seed (aunque debería existir)
+			usuario.IDRol = "user"
+		}
 	}
 	// Activo por defecto es true en la entidad GORM, pero aquí aseguramos si es necesario.
 	// Si queremos que sea true por defecto solo si no se especificó, podemos chequear
@@ -165,7 +172,7 @@ func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email str
 			Password:        "", // Sin password no pueden loguear
 			RecoveryCode:    code,
 			RecoveryExpires: &expires,
-			Rol:             "user",
+			IDRol:           "user",
 			CreadoEn:        time.Now(),
 			ActualizadoEn:   time.Now(),
 		}

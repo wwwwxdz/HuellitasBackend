@@ -22,7 +22,9 @@ type EjecutarAccionInput struct {
 	TipoObjetivo string
 	IDObjetivo   string
 	Razon        string
-	BaneadoHasta *time.Time
+	BaneadoHasta    *time.Time
+	DiasBaneado     *int
+	TipoRestriccion string
 }
 
 type moderacionUseCase struct {
@@ -53,7 +55,7 @@ func (uc *moderacionUseCase) EjecutarAccion(ctx context.Context, idModerador str
 	}
 
 	// Ejecutar el efecto real de la acción
-	if err := uc.aplicarEfecto(ctx, req.Accion, req.IDObjetivo, req.BaneadoHasta); err != nil {
+	if err := uc.aplicarEfecto(ctx, req.Accion, req.IDObjetivo, req.BaneadoHasta, req.TipoRestriccion, req.Razon); err != nil {
 		return nil, err
 	}
 
@@ -67,6 +69,8 @@ func (uc *moderacionUseCase) EjecutarAccion(ctx context.Context, idModerador str
 		TipoObjetivo:       req.TipoObjetivo,
 		IDObjetivo:         req.IDObjetivo,
 		Razon:              req.Razon,
+		DiasBaneado:        req.DiasBaneado,
+		TipoRestriccion:    req.TipoRestriccion,
 	}
 
 	if err := uc.repo.Create(ctx, registro); err != nil {
@@ -87,7 +91,7 @@ func (uc *moderacionUseCase) RevertirAccion(ctx context.Context, idRegistro stri
 	}
 
 	// Revertir el efecto real
-	if err := uc.revertirEfecto(ctx, registro.Accion, registro.IDObjetivo); err != nil {
+	if err := uc.revertirEfecto(ctx, registro.Accion, registro.IDObjetivo, registro.TipoRestriccion); err != nil {
 		return err
 	}
 
@@ -103,7 +107,7 @@ func (uc *moderacionUseCase) GetByID(ctx context.Context, id string) (*entity.Re
 }
 
 // aplicarEfecto ejecuta el cambio real en la entidad objetivo.
-func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjetivo string, hasta *time.Time) error {
+func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjetivo string, hasta *time.Time, tipoRestriccion, razon string) error {
 	switch accion {
 	case entity.AccionBanearUsuario:
 		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true, hasta)
@@ -114,12 +118,22 @@ func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjeti
 	case entity.AccionEliminarComentario:
 		// Eliminación lógica: pasamos string vacío como idUsuario para forzar eliminación por moderador
 		return uc.comentarioRepo.DeleteByModerador(ctx, idObjetivo)
+	case entity.AccionRestringirUsuario:
+		if hasta == nil {
+			return errors.New("la fecha de fin es requerida para restricciones")
+		}
+		return uc.usuarioRepo.AddRestriccion(ctx, idObjetivo, entity.Restriccion{
+			Tipo:     tipoRestriccion,
+			Hasta:    *hasta,
+			Razon:    razon,
+			CreadoEn: time.Now(),
+		})
 	}
 	return nil
 }
 
 // revertirEfecto deshace el efecto de una acción previa.
-func (uc *moderacionUseCase) revertirEfecto(ctx context.Context, accion, idObjetivo string) error {
+func (uc *moderacionUseCase) revertirEfecto(ctx context.Context, accion, idObjetivo, tipoRestriccion string) error {
 	switch accion {
 	case entity.AccionBanearUsuario:
 		// Revertir un baneo = desbanear
@@ -127,6 +141,8 @@ func (uc *moderacionUseCase) revertirEfecto(ctx context.Context, accion, idObjet
 	case entity.AccionDesbanearUsuario:
 		// Revertir un desbaneo = volver a banear (sin fecha específica por defecto al revertir desbaneo)
 		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true, nil)
+	case entity.AccionRestringirUsuario:
+		return uc.usuarioRepo.RemoveRestriccion(ctx, idObjetivo, tipoRestriccion)
 	// Eliminar publicación/comentario no es reversible automáticamente
 	case entity.AccionEliminarPublicacion, entity.AccionEliminarComentario:
 		return errors.New("no se puede revertir automáticamente la eliminación de contenido")
@@ -138,6 +154,7 @@ func validarAccionObjetivo(accion, tipoObjetivo string) error {
 	validos := map[string]string{
 		entity.AccionBanearUsuario:       entity.ObjetivoUsuario,
 		entity.AccionDesbanearUsuario:    entity.ObjetivoUsuario,
+		entity.AccionRestringirUsuario:   entity.ObjetivoUsuario,
 		entity.AccionEliminarPublicacion: entity.ObjetivoReporte,
 		entity.AccionEliminarComentario:  entity.ObjetivoComentario,
 	}

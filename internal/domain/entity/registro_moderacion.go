@@ -8,6 +8,7 @@ const (
 	AccionBanearUsuario       = "banear_usuario"
 	AccionEliminarComentario  = "eliminar_comentario"
 	AccionDesbanearUsuario    = "desbanear_usuario"
+	AccionRestringirUsuario   = "restringir_usuario"
 )
 
 // Tipos de objetivo válidos
@@ -25,6 +26,8 @@ type RegistroModeracion struct {
 	TipoObjetivo        string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | usuario
 	IDObjetivo          string     `gorm:"type:text;not null" json:"id_objetivo"`
 	Razon               string     `gorm:"not null" json:"razon"`
+	TipoRestriccion     string     `json:"tipo_restriccion,omitempty"` // comentario | publicacion | perfil
+	DiasBaneado         *int       `gorm:"column:dias_baneado" json:"dias_baneado,omitempty"`
 	Revertido           bool       `gorm:"default:false" json:"revertido"`
 	IDUsuarioRevertidor *string    `gorm:"type:text" json:"id_usuario_revertidor,omitempty"`
 	RevertidoEn         *time.Time `json:"revertido_en,omitempty"`

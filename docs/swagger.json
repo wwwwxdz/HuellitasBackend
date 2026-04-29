@@ -531,7 +531,10 @@
       "type": "object",
       "properties": {
         "total": { "type": "integer", "example": 100 },
-        "data":  { "type": "array", "items": { "$ref": "#/definitions/UsuarioPublicoDTO" } }
+        "data":  { "type": "array", "items": { "$ref": "#/definitions/UsuarioPublicoDTO" } },
+        "page": { "type": "integer", "example": 1 },
+        "limit": { "type": "integer", "example": 10 },
+        "has_more": { "type": "boolean", "example": true }
       }
     },
     "LoginRequest": {
@@ -565,6 +568,7 @@
         "esta_baneado": { "type": "boolean", "example": false },
         "foto_perfil":  { "type": "string", "example": "https://cdn.example.com/foto.jpg" },
         "bio":          { "type": "string", "example": "Amante de los animales" },
+        "id_role":      { "type": "string", "example": "user" },
         "creado_en":    { "type": "string", "example": "Jan 02, 2006" }
       }
     },
@@ -590,9 +594,8 @@
         "distrito":      { "type": "string", "example": "Miraflores" },
         "foto_perfil":   { "type": "string", "example": "https://cdn.example.com/foto.jpg" },
         "bio":           { "type": "string", "example": "Amante de los animales" },
-        "rol":           { "type": "string", "enum": ["user", "moderator", "admin"], "example": "user" },
+        "id_role":       { "type": "string", "example": "user" },
         "dni_verificado":{ "type": "boolean", "example": false },
-        "activo":        { "type": "boolean", "example": true },
         "esta_baneado":  { "type": "boolean", "example": false }
       }
     },

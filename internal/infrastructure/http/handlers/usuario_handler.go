@@ -48,8 +48,6 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 		FotoPerfil: req.FotoPerfil,
 		Bio:        req.Bio,
 
-
-		Rol:        req.Rol,
 		IDRol:      req.IDRol,
 	}
 
@@ -104,7 +102,7 @@ func (h *UsuarioHandler) GetByID(c *gin.Context) {
 // @Param        periodo    query     string  false  "Filtrar por tiempo (7d, 30d, 90d, all)"
 // @Param        start_date query     string  false  "Fecha inicio (YYYY-MM-DD)"
 // @Param        end_date   query     string  false  "Fecha fin (YYYY-MM-DD)"
-// @Success      200        {object}  map[string]interface{}
+// @Success      200        {object}  dto.UsuarioListResponse
 // @Router       /api/v1/usuarios [get]
 func (h *UsuarioHandler) GetAll(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -134,9 +132,12 @@ func (h *UsuarioHandler) GetAll(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"total": total,
-		"data":  dto.ToUsuarioPublicoDTOList(usuarios),
+	c.JSON(http.StatusOK, dto.UsuarioListResponse{
+		Data:    dto.ToUsuarioPublicoDTOList(usuarios),
+		Total:   total,
+		Page:    page,
+		Limit:   limit,
+		HasMore: int64(page*limit) < total,
 	})
 }
 
@@ -259,9 +260,6 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 	if req.FotoPerfil != nil {
 		usuario.FotoPerfil = *req.FotoPerfil
-	}
-	if req.Rol != nil {
-		usuario.Rol = *req.Rol
 	}
 	if req.DNIVerificado != nil {
 		usuario.DNIVerificado = *req.DNIVerificado

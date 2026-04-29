@@ -42,23 +42,90 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		roleDTO = &dto
 	}
 
+	// Filtrar permisos dinámicamente según restricciones activas
+	permisosFiltrados := make([]PermisoDTO, 0)
+	for _, p := range permisos {
+		accionesFinales := make([]string, 0)
+		for _, accion := range p.Acciones {
+			if accion == "crear" {
+				if p.Vista == "reportes" && u.Restricciones.IsRestricted("publicacion") {
+					continue
+				}
+				if p.Vista == "comentarios" && u.Restricciones.IsRestricted("comentario") {
+					continue
+				}
+				if p.Vista == "chat" && u.Restricciones.IsRestricted("chat") {
+					continue
+				}
+			}
+			accionesFinales = append(accionesFinales, accion)
+		}
+		if len(accionesFinales) > 0 {
+			permisosFiltrados = append(permisosFiltrados, PermisoDTO{
+				Vista:    p.Vista,
+				Acciones: accionesFinales,
+			})
+		}
+	}
+
+	// Limpiar también los permisos dentro del objeto Role para que sean consistentes
+	if roleDTO != nil {
+		rolePermisosFiltrados := make(entity.PermisoList, 0)
+		for _, p := range roleDTO.Permisos {
+			accionesFinales := make([]string, 0)
+			for _, accion := range p.Acciones {
+				if accion == "crear" {
+					if p.Vista == "reportes" && u.Restricciones.IsRestricted("publicacion") {
+						continue
+					}
+					if p.Vista == "comentarios" && u.Restricciones.IsRestricted("comentario") {
+						continue
+					}
+					if p.Vista == "chat" && u.Restricciones.IsRestricted("chat") {
+						continue
+					}
+				}
+				accionesFinales = append(accionesFinales, accion)
+			}
+			if len(accionesFinales) > 0 {
+				rolePermisosFiltrados = append(rolePermisosFiltrados, entity.Permiso{
+					Vista:    p.Vista,
+					Acciones: accionesFinales,
+				})
+			}
+		}
+		roleDTO.Permisos = rolePermisosFiltrados
+	}
+
+	var baneadoHasta *string
+	if u.BaneadoHasta != nil {
+		s := u.BaneadoHasta.Format(time.RFC3339)
+		baneadoHasta = &s
+	}
+
+	restricciones := make([]any, len(u.Restricciones))
+	for i, r := range u.Restricciones {
+		restricciones[i] = r
+	}
+
 	return UsuarioPublicoDTO{
-		IDUsuario:    u.IDUsuario,
-		Nombre:       u.Nombre,
-		Email:        u.Email,
-		Telefono:     u.Telefono,
-		Departamento: u.Departamento,
-		Provincia:    u.Provincia,
-		Distrito:     u.Distrito,
-		Rol:          u.Rol,
-		IDRol:        u.IDRol,
-		Role:         roleDTO,
-		Permisos:     permisos,
-		EstaBaneado:  u.EstaBaneado,
-		FotoPerfil:   u.FotoPerfil,
-		Bio:          u.Bio,
-		Activo:       u.UltimoPing != nil && time.Since(*u.UltimoPing) < 5*time.Minute,
-		CreadoEn:     u.CreadoEn.Format("Jan 02, 2006"),
+		IDUsuario:     u.IDUsuario,
+		Nombre:        u.Nombre,
+		Email:         u.Email,
+		Telefono:      u.Telefono,
+		Departamento:  u.Departamento,
+		Provincia:     u.Provincia,
+		Distrito:      u.Distrito,
+		IDRol:         u.IDRol,
+		Role:          roleDTO,
+		Permisos:      permisosFiltrados,
+		EstaBaneado:   u.EstaBaneado,
+		BaneadoHasta:  baneadoHasta,
+		Restricciones: restricciones,
+		FotoPerfil:    u.FotoPerfil,
+		Bio:           u.Bio,
+		Activo:        u.UltimoPing != nil && time.Since(*u.UltimoPing) < 5*time.Minute,
+		CreadoEn:      u.CreadoEn.Format("Jan 02, 2006"),
 	}
 }
 
@@ -254,6 +321,8 @@ func ToRegistroModeracionDTO(r entity.RegistroModeracion) RegistroModeracionDTO 
 		TipoObjetivo:        r.TipoObjetivo,
 		IDObjetivo:          r.IDObjetivo,
 		Razon:               r.Razon,
+		TipoRestriccion:     r.TipoRestriccion,
+		DiasBaneado:         r.DiasBaneado,
 		Revertido:           r.Revertido,
 		IDUsuarioRevertidor: r.IDUsuarioRevertidor,
 		RevertidoEn:         r.RevertidoEn,

@@ -39,3 +39,17 @@ func (p *PermisoList) Scan(value interface{}) error {
 	}
 	return json.Unmarshal(bytes, p)
 }
+
+func (p PermisoList) HasPermission(vista, accion string) bool {
+	for _, perm := range p {
+		if perm.Vista == vista {
+			for _, a := range perm.Acciones {
+				if a == accion {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+

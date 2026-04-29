@@ -45,7 +45,7 @@ func (r *postgresRoleRepository) GetAll(ctx context.Context) ([]entity.Role, err
 }
 
 func (r *postgresRoleRepository) Update(ctx context.Context, role *entity.Role) error {
-	return r.db.WithContext(ctx).Save(role).Error
+	return r.db.WithContext(ctx).Model(role).Updates(role).Error
 }
 
 func (r *postgresRoleRepository) Delete(ctx context.Context, id string) error {

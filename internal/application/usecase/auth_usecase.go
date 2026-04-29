@@ -44,7 +44,7 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 	}
 
 	// Determinar rol y permisos finales
-	rolSlug := usuario.Rol
+	rolSlug := "user"
 	permisos := usuario.Permisos
 
 	if usuario.Role != nil {

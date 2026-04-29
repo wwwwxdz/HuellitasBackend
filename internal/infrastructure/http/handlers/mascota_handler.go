@@ -37,9 +37,12 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		return
 	}
 
+	// Obtener ID del usuario autenticado (JWT)
+	idUsuarioAuth, _ := c.Get("id_usuario")
+
 	// Mapear DTO a Entidad
 	reporte := entity.ReporteMascota{
-		IDUsuario:                 req.IDUsuario,
+		IDUsuario:                 idUsuarioAuth.(string),
 		Tipo:                      req.Tipo,
 		Estado:                    req.Estado,
 		Raza:                      req.Raza,

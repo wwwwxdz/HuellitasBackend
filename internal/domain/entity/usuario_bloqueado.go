@@ -8,6 +8,7 @@ type UsuarioBloqueado struct {
 	IDUsuarioQueBloquea   string    `gorm:"type:text;not null" json:"id_usuario_que_bloquea"`
 	IDUsuarioQueEsBloqueado string  `gorm:"type:text;not null" json:"id_usuario_que_es_bloqueado"`
 	Razon                 string    `json:"razon,omitempty"`
+	DiasBaneado           *int      `gorm:"column:dias_baneado" json:"dias_baneado,omitempty"`
 	CreadoEn              time.Time `json:"creado_en"`
 
 	// Relaciones (dos FK al mismo modelo Usuario, diferenciadas por nombre)

@@ -58,12 +58,13 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 		query = query.Where("nombre ILIKE ? OR email ILIKE ? OR bio ILIKE ?", searchText, searchText, searchText)
 	}
 
-	// Filtro por Rol
+	// Filtro por Rol (buscando por slug en la tabla relacionada)
 	if filters.Rol != "" {
+		query = query.Joins("JOIN roles ON roles.id_role = usuarios.id_rol")
 		if filters.Rol == "staff" {
-			query = query.Where("rol IN (?, ?)", "admin", "moderator")
+			query = query.Where("roles.slug IN (?, ?)", "admin", "moderator")
 		} else {
-			query = query.Where("rol = ?", filters.Rol)
+			query = query.Where("roles.slug = ?", filters.Rol)
 		}
 	}
 
@@ -130,10 +131,11 @@ func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.Us
 			COUNT(*) AS total,
 			COUNT(*) FILTER (WHERE esta_baneado = true) AS baneados,
 			COUNT(*) FILTER (WHERE esta_baneado = false) AS desbaneados,
-			COUNT(*) FILTER (WHERE rol = 'admin') AS admins,
-			COUNT(*) FILTER (WHERE rol = 'moderator') AS moderators,
+			COUNT(roles.id_role) FILTER (WHERE roles.slug = 'admin') AS admins,
+			COUNT(roles.id_role) FILTER (WHERE roles.slug = 'moderator') AS moderators,
 			COUNT(*) FILTER (WHERE ultimo_ping >= ?) AS activos
 		FROM usuarios
+		LEFT JOIN roles ON roles.id_role = usuarios.id_role
 	`, threshold).Scan(&stats).Error
 	return stats, err
 }
@@ -149,8 +151,7 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"distrito":        usuario.Distrito,
 		"bio":             usuario.Bio,
 		"foto_perfil":     usuario.FotoPerfil,
-		"id_rol":          usuario.IDRol,
-		"rol":             usuario.Rol,
+		"id_role":          usuario.IDRol,
 		"esta_baneado":    usuario.EstaBaneado,
 		"dni_verificado":  usuario.DNIVerificado,
 		"recovery_code":   usuario.RecoveryCode,
@@ -173,6 +174,44 @@ func (r *postgresUsuarioRepository) UpdateBaneadoStatus(ctx context.Context, id 
 			"esta_baneado":  estaBaneado,
 			"baneado_hasta": hasta,
 		}).Error
+}
+
+func (r *postgresUsuarioRepository) AddRestriccion(ctx context.Context, id string, restriccion entity.Restriccion) error {
+	var usuario entity.Usuario
+	if err := r.db.WithContext(ctx).First(&usuario, "id_usuario = ?", id).Error; err != nil {
+		return err
+	}
+
+	// Evitar duplicados del mismo tipo, actualizar si ya existe
+	found := false
+	for i, res := range usuario.Restricciones {
+		if res.Tipo == restriccion.Tipo {
+			usuario.Restricciones[i] = restriccion
+			found = true
+			break
+		}
+	}
+	if !found {
+		usuario.Restricciones = append(usuario.Restricciones, restriccion)
+	}
+
+	return r.db.WithContext(ctx).Model(&usuario).Update("restricciones", usuario.Restricciones).Error
+}
+
+func (r *postgresUsuarioRepository) RemoveRestriccion(ctx context.Context, id string, tipo string) error {
+	var usuario entity.Usuario
+	if err := r.db.WithContext(ctx).First(&usuario, "id_usuario = ?", id).Error; err != nil {
+		return err
+	}
+
+	newRestricciones := entity.RestriccionList{}
+	for _, res := range usuario.Restricciones {
+		if res.Tipo != tipo {
+			newRestricciones = append(newRestricciones, res)
+		}
+	}
+
+	return r.db.WithContext(ctx).Model(&usuario).Update("restricciones", newRestricciones).Error
 }
 
 

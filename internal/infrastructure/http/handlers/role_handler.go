@@ -37,6 +37,7 @@ func (h *RoleHandler) Create(c *gin.Context) {
 	rol := entity.Role{
 		Nombre:      req.Nombre,
 		Slug:        req.Slug,
+		Color:       req.Color,
 		Descripcion: req.Descripcion,
 		Permisos:    req.Permisos,
 	}
@@ -95,6 +96,7 @@ func (h *RoleHandler) Update(c *gin.Context) {
 
 	if req.Nombre != nil { rol.Nombre = *req.Nombre }
 	if req.Slug != nil { rol.Slug = *req.Slug }
+	if req.Color != nil { rol.Color = *req.Color }
 	if req.Descripcion != nil { rol.Descripcion = *req.Descripcion }
 	if req.Permisos != nil { rol.Permisos = *req.Permisos }
 

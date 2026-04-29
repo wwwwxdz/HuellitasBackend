@@ -20,7 +20,7 @@ func NewModeracionHandler(uc usecase.ModeracionUseCase) *ModeracionHandler {
 
 // EjecutarAccion godoc
 // @Summary      Ejecutar acción de moderación
-// @Description  Permite a un moderador o admin banear un usuario, eliminar una publicación o eliminar un comentario
+// @Description  Permite a un moderador o admin banear un usuario, restringir acciones específicas (comentario, publicacion, perfil), eliminar una publicación o eliminar un comentario
 // @Tags         moderacion
 // @Accept       json
 // @Produce      json
@@ -42,11 +42,13 @@ func (h *ModeracionHandler) EjecutarAccion(c *gin.Context) {
 	idModerador, _ := c.Get("id_usuario")
 
 	resultado, err := h.useCase.EjecutarAccion(c.Request.Context(), idModerador.(string), usecase.EjecutarAccionInput{
-		Accion:       req.Accion,
-		TipoObjetivo: req.TipoObjetivo,
-		IDObjetivo:   req.IDObjetivo,
-		Razon:        req.Razon,
-		BaneadoHasta: req.BaneadoHasta,
+		Accion:          req.Accion,
+		TipoObjetivo:    req.TipoObjetivo,
+		IDObjetivo:      req.IDObjetivo,
+		Razon:           req.Razon,
+		BaneadoHasta:    req.BaneadoHasta,
+		DiasBaneado:     req.DiasBaneado,
+		TipoRestriccion: req.TipoRestriccion,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

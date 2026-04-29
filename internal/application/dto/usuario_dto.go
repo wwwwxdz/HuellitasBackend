@@ -7,23 +7,24 @@ type PermisoDTO struct {
 
 
 type UsuarioPublicoDTO struct {
-	IDUsuario   string       `json:"id_usuario,omitempty"`
-	Nombre      string       `json:"nombre"`
-	Email       string       `json:"email"`
-	Telefono    string       `json:"telefono"`
-	Departamento string       `json:"departamento"`
-	Ciudad       string       `json:"ciudad"`
-	Provincia    string      `json:"provincia"`
-	Distrito    string       `json:"distrito"`
-	Rol         string       `json:"rol"`
-	Permisos    []PermisoDTO `json:"permisos"`
-	EstaBaneado bool         `json:"esta_baneado"`
-	FotoPerfil  string       `json:"foto_perfil"`
-	Bio         string       `json:"bio"`
-	Activo      bool         `json:"activo"`
-	IDRol       string       `json:"id_rol"`
-	Role        *RoleDTO     `json:"role,omitempty"`
-	CreadoEn    string       `json:"creado_en,omitempty"`
+	IDUsuario     string       `json:"id_usuario,omitempty"`
+	Nombre        string       `json:"nombre"`
+	Email         string       `json:"email"`
+	Telefono      string       `json:"telefono"`
+	Departamento  string       `json:"departamento"`
+	Ciudad        string       `json:"ciudad"`
+	Provincia     string       `json:"provincia"`
+	Distrito      string       `json:"distrito"`
+	Permisos      []PermisoDTO `json:"permisos"`
+	EstaBaneado   bool         `json:"esta_baneado"`
+	BaneadoHasta  *string      `json:"baneado_hasta,omitempty"`
+	Restricciones []any        `json:"restricciones,omitempty"`
+	FotoPerfil    string       `json:"foto_perfil"`
+	Bio           string       `json:"bio"`
+	Activo        bool         `json:"activo"`
+	IDRol         string       `json:"id_role"`
+	Role          *RoleDTO     `json:"role,omitempty"`
+	CreadoEn      string       `json:"creado_en,omitempty"`
 }
 
 type CreateUsuarioRequest struct {
@@ -37,10 +38,9 @@ type CreateUsuarioRequest struct {
 	Distrito      string   `json:"distrito"`
 	FotoPerfil    string   `json:"foto_perfil"`
 	Bio           string   `json:"bio"`
-	Rol           string   `json:"rol"`
 	DNIVerificado *bool    `json:"dni_verificado"`
 	EstaBaneado   *bool    `json:"esta_baneado"`
-	IDRol         string   `json:"id_rol"`
+	IDRol         string   `json:"id_role"`
 }
 
 type UpdateUsuarioRequest struct {
@@ -54,10 +54,9 @@ type UpdateUsuarioRequest struct {
 	Distrito      *string `json:"distrito"`
 	FotoPerfil    *string `json:"foto_perfil"`
 	Bio           *string `json:"bio"`
-	Rol           *string `json:"rol"`
 	DNIVerificado *bool  `json:"dni_verificado"`
 	EstaBaneado   *bool  `json:"esta_baneado"`
-	IDRol         *string `json:"id_rol"`
+	IDRol         *string `json:"id_role"`
 }
 
 type UsuarioStatsDTO struct {
@@ -97,4 +96,13 @@ type RegisterWithCodeRequest struct {
 	Code     string `json:"code" binding:"required,len=6"`
 	Nombre   string `json:"nombre" binding:"required"`
 	Password string `json:"password" binding:"required,min=6"`
+}
+
+// UsuarioListResponse es la respuesta paginada de usuarios.
+type UsuarioListResponse struct {
+	Data    []UsuarioPublicoDTO `json:"data"`
+	Total   int64               `json:"total"`
+	Page    int                 `json:"page"`
+	Limit   int                 `json:"limit"`
+	HasMore bool                `json:"has_more"`
 }

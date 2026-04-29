@@ -35,13 +35,9 @@ func (h *ComentarioHandler) Comentar(c *gin.Context) {
 		return
 	}
 
-	idUsuario := c.Query("id_usuario")
-	if idUsuario == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario requerido"})
-		return
-	}
+	idUsuario, _ := c.Get("id_usuario")
 
-	comentario, err := h.useCase.Comentar(c.Request.Context(), idReporte, idUsuario, req.Contenido)
+	comentario, err := h.useCase.Comentar(c.Request.Context(), idReporte, idUsuario.(string), req.Contenido)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -71,13 +67,9 @@ func (h *ComentarioHandler) Responder(c *gin.Context) {
 		return
 	}
 
-	idUsuario := c.Query("id_usuario")
-	if idUsuario == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario requerido"})
-		return
-	}
+	idUsuario, _ := c.Get("id_usuario")
 
-	comentario, err := h.useCase.Responder(c.Request.Context(), idComentarioPadre, idReporte, idUsuario, req.Contenido)
+	comentario, err := h.useCase.Responder(c.Request.Context(), idComentarioPadre, idReporte, idUsuario.(string), req.Contenido)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -117,13 +109,9 @@ func (h *ComentarioHandler) Listar(c *gin.Context) {
 // @Router       /api/v1/reportes/{id}/comentarios/{comentario_id} [delete]
 func (h *ComentarioHandler) Eliminar(c *gin.Context) {
 	idComentario := c.Param("comentario_id")
-	idUsuario := c.Query("id_usuario")
-	if idUsuario == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario requerido"})
-		return
-	}
+	idUsuario, _ := c.Get("id_usuario")
 
-	if err := h.useCase.Eliminar(c.Request.Context(), idComentario, idUsuario); err != nil {
+	if err := h.useCase.Eliminar(c.Request.Context(), idComentario, idUsuario.(string)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

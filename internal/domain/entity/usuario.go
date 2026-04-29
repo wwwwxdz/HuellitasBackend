@@ -17,16 +17,48 @@ type Usuario struct {
 	FotoPerfil    string      `json:"foto_perfil"`
 	Bio           string      `json:"bio"`
 	DNIVerificado bool        `gorm:"default:false" json:"dni_verificado"`
-	IDRol         string      `gorm:"column:id_rol;type:text" json:"id_rol"`
+	IDRol         string      `gorm:"column:id_role;type:text" json:"id_role"`
 	Role          *Role       `gorm:"foreignKey:IDRol" json:"role,omitempty"`
-	Rol           string      `gorm:"default:'user'" json:"rol"` // Mantener para compatibilidad por ahora (slug)
 	Permisos      PermisoList `gorm:"type:jsonb;default:'[]'" json:"permisos"` // Permisos adicionales/específicos del usuario
-	EstaBaneado   bool        `gorm:"default:false" json:"esta_baneado"`
-	BaneadoHasta  *time.Time  `json:"baneado_hasta,omitempty"`
-	UltimoLogin   *time.Time  `json:"ultimo_login"`
+	EstaBaneado   bool           `gorm:"default:false" json:"esta_baneado"`
+	BaneadoHasta  *time.Time     `json:"baneado_hasta,omitempty"`
+	Restricciones RestriccionList `gorm:"type:jsonb;default:'[]'" json:"restricciones"`
+	UltimoLogin   *time.Time     `json:"ultimo_login"`
 	UltimoPing    *time.Time  `json:"ultimo_ping"`
 	RecoveryCode  string      `gorm:"column:recovery_code;type:varchar(6)" json:"-"`
 	RecoveryExpires *time.Time `gorm:"column:recovery_expires" json:"-"`
 	CreadoEn      time.Time   `json:"creado_en"`
 	ActualizadoEn time.Time   `json:"actualizado_en"`
 }
+
+func (u *Usuario) HasPermission(vista, accion string) bool {
+	// 1. Admin bypass (Los admins pueden hacer todo excepto si tienen una restricción específica)
+	if u.Role != nil && u.Role.Slug == "admin" {
+		return true
+	}
+
+	// 2. Verificar Restricciones (Baneos temporales)
+	// Estas restricciones mandan sobre cualquier permiso
+	if vista == "reportes" && u.Restricciones.IsRestricted("publicacion") {
+		return false
+	}
+	if vista == "comentarios" && u.Restricciones.IsRestricted("comentario") {
+		return false
+	}
+	if vista == "chat" && u.Restricciones.IsRestricted("chat") {
+		return false
+	}
+
+	// 3. Verificar permisos manuales (específicos del usuario)
+	if u.Permisos.HasPermission(vista, accion) {
+		return true
+	}
+
+	// 4. Verificar permisos del Rol
+	if u.Role != nil && u.Role.Permisos.HasPermission(vista, accion) {
+		return true
+	}
+
+	return false
+}
+

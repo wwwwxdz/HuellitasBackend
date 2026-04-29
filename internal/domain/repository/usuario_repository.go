@@ -24,6 +24,8 @@ type UsuarioRepository interface {
 	GetStats(ctx context.Context) (UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 	UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool, hasta *time.Time) error
+	AddRestriccion(ctx context.Context, id string, restriccion entity.Restriccion) error
+	RemoveRestriccion(ctx context.Context, id string, tipo string) error
 	UpdateUltimoPing(ctx context.Context, id string) error
 	ClearUltimoPing(ctx context.Context, id string) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error

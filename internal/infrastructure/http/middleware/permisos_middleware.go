@@ -1,59 +1,37 @@
 package middleware
 
 import (
-	"encoding/json"
+	"mascotas/internal/domain/repository"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
 
-type permisoEntry struct {
-	Vista    string   `json:"vista"`
-	Acciones []string `json:"acciones"`
-}
-
-// RequierePermiso verifica que el usuario tenga la vista+accion requerida.
-// El admin siempre tiene acceso completo sin importar sus permisos.
-func RequierePermiso(vista, accion string) gin.HandlerFunc {
+// RequierePermiso verifica en TIEMPO REAL que el usuario tenga la vista+accion requerida consultando la DB.
+func RequierePermiso(userRepo repository.UsuarioRepository, vista, accion string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		rol, _ := c.Get("rol")
-		if rol == "admin" {
-			c.Next()
-			return
-		}
-
-		permisosRaw, exists := c.Get("permisos")
+		idUsuario, exists := c.Get("id_usuario")
 		if !exists {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "sin permisos"})
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
 			return
 		}
 
-		// Los permisos vienen del JWT como interface{}, los re-serializamos
-		raw, err := json.Marshal(permisosRaw)
+		// Consultar usuario en la base de datos para tener permisos actualizados
+		usuario, err := userRepo.GetByID(c.Request.Context(), idUsuario.(string))
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "permisos inválidos"})
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "usuario no encontrado"})
 			return
 		}
 
-		var permisos []permisoEntry
-		if err := json.Unmarshal(raw, &permisos); err != nil {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "permisos inválidos"})
+		// El método HasPermission centraliza la lógica de Admin, Restricciones y Roles
+		if !usuario.HasPermission(vista, accion) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error": "no tienes permiso para realizar esta acción",
+			})
 			return
 		}
 
-		for _, p := range permisos {
-			if p.Vista == vista {
-				for _, a := range p.Acciones {
-					if a == accion {
-						c.Next()
-						return
-					}
-				}
-			}
-		}
-
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-			"error": "no tienes permiso para realizar esta acción",
-		})
+		c.Next()
 	}
 }
+
