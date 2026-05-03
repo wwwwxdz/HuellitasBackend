@@ -162,7 +162,7 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 	if usuario.Password != "" {
 		updates["password"] = usuario.Password
 	}
-	return r.db.WithContext(ctx).Model(usuario).
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", usuario.IDUsuario).
 		Updates(updates).Error
 }

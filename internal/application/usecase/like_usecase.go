@@ -34,7 +34,7 @@ func (uc *likeUseCase) Toggle(ctx context.Context, idUsuario, idReporte string) 
 	if liked {
 		reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
 		if err == nil && reporte.IDUsuario != idUsuario {
-			uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 				IDUsuario:   reporte.IDUsuario,
 				IDActor:     idUsuario,
 				Tipo:        "LIKE",

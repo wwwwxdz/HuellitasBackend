@@ -18,9 +18,576 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/comentarios/{comentario_id}/likes": {
+            "get": {
+                "tags": [
+                    "comentarios"
+                ],
+                "summary": "Likes de un comentario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del comentario",
+                        "name": "comentario_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id_usuario",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "comentarios"
+                ],
+                "summary": "Dar/quitar like a comentario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del comentario",
+                        "name": "comentario_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id_usuario",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/denuncias": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Devuelve todas las denuncias con filtros opcionales (solo moderadores y admins)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "denuncias"
+                ],
+                "summary": "Listar denuncias",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Resultados por página (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por tipo: reporte | comentario | perfil",
+                        "name": "tipo_objetivo",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por ID del objetivo",
+                        "name": "id_objetivo",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por estado: pendiente | revisada | descartada",
+                        "name": "estado",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.DenunciaListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Permite a cualquier usuario autenticado denunciar un reporte, comentario o perfil",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "denuncias"
+                ],
+                "summary": "Crear una denuncia",
+                "parameters": [
+                    {
+                        "description": "Datos de la denuncia",
+                        "name": "denuncia",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CrearDenunciaRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.DenunciaDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/denuncias/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Devuelve el detalle de una denuncia (solo moderadores y admins)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "denuncias"
+                ],
+                "summary": "Obtener denuncia por ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la denuncia",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.DenunciaDTO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/denuncias/{id}/estado": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Permite a un moderador o admin marcar una denuncia como revisada o descartada",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "denuncias"
+                ],
+                "summary": "Actualizar estado de una denuncia",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la denuncia",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Nuevo estado",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateEstadoDenunciaRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/moderacion/acciones": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Devuelve el historial de acciones de moderación con filtros opcionales",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "moderacion"
+                ],
+                "summary": "Listar registros de moderación",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Resultados por página (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por moderador",
+                        "name": "id_moderador",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por acción",
+                        "name": "accion",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por tipo de objetivo",
+                        "name": "tipo_objetivo",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Filtrar por estado de reversión",
+                        "name": "revertido",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ModeracionListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Permite a un moderador o admin banear un usuario, restringir acciones específicas (comentario, publicacion, perfil), eliminar una publicación o eliminar un comentario",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "moderacion"
+                ],
+                "summary": "Ejecutar acción de moderación",
+                "parameters": [
+                    {
+                        "description": "Datos de la acción",
+                        "name": "accion",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.AccionModeracionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistroModeracionDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/moderacion/acciones/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Devuelve el detalle de un registro de moderación",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "moderacion"
+                ],
+                "summary": "Obtener registro de moderación por ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del registro",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegistroModeracionDTO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/moderacion/acciones/{id}/revertir": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Revierte una acción de moderación previa (solo aplica a baneos)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "moderacion"
+                ],
+                "summary": "Revertir acción de moderación",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del registro de moderación",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Razón de la reversión",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RevertirModeracionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/reportes/": {
             "get": {
-                "description": "Obtiene una lista de todos los reportes registrados",
+                "description": "Obtiene una lista de reportes con filtros opcionales",
                 "produces": [
                     "application/json"
                 ],
@@ -28,6 +595,59 @@ const docTemplate = `{
                     "reportes"
                 ],
                 "summary": "Listar reportes de mascotas",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Buscar por nombre",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Filtrar por estado (1=encontrado 2=perdido 3=avistado)",
+                        "name": "estado",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por ubicación",
+                        "name": "ubicacion",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fecha inicio (YYYY-MM-DD)",
+                        "name": "start_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fecha fin (YYYY-MM-DD)",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "format": "float64",
+                        "description": "Latitud del centro para búsqueda por radio",
+                        "name": "lat",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "format": "float64",
+                        "description": "Longitud del centro para búsqueda por radio",
+                        "name": "lng",
+                        "in": "query"
+                    },
+                    {
+                        "type": "number",
+                        "format": "float64",
+                        "description": "Radio en kilómetros para búsqueda",
+                        "name": "radio",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -94,6 +714,30 @@ const docTemplate = `{
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reportes/stats": {
+            "get": {
+                "description": "Obtiene el conteo total, perdidos, encontrados y avistados",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Obtener estadísticas de reportes",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer",
+                                "format": "int64"
                             }
                         }
                     }
@@ -234,9 +878,487 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/reportes/{id}/comentarios": {
+            "get": {
+                "description": "Lista los comentarios de un reporte con sus respuestas",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comentarios"
+                ],
+                "summary": "Listar comentarios",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.ComentarioDTO"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Agrega un comentario a un reporte de mascota",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comentarios"
+                ],
+                "summary": "Comentar reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Contenido",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateComentarioRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ComentarioDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reportes/{id}/comentarios/{comentario_id}": {
+            "delete": {
+                "description": "Elimina lógicamente un comentario (solo el autor)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comentarios"
+                ],
+                "summary": "Eliminar comentario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID del comentario",
+                        "name": "comentario_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reportes/{id}/comentarios/{comentario_id}/responder": {
+            "post": {
+                "description": "Responde a un comentario existente",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comentarios"
+                ],
+                "summary": "Responder comentario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID del comentario padre",
+                        "name": "comentario_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Contenido",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateComentarioRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ComentarioDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reportes/{id}/historial": {
+            "get": {
+                "description": "Lista todos los cambios realizados en un reporte",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Obtener historial de cambios de un reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Límite por página (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/reportes/{id}/likes": {
+            "get": {
+                "description": "Devuelve el total de likes y si el usuario actual dio like",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "likes"
+                ],
+                "summary": "Obtener likes de un reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID del usuario (para saber si dio like)",
+                        "name": "id_usuario",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Alterna el like de un usuario en un reporte",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "likes"
+                ],
+                "summary": "Dar/quitar like",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id_usuario",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/roles": {
+            "get": {
+                "description": "Obtiene todos los roles configurados",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "roles"
+                ],
+                "summary": "Listar roles",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.RoleDTO"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Crea un nuevo rol con permisos personalizados",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "roles"
+                ],
+                "summary": "Crear rol",
+                "parameters": [
+                    {
+                        "description": "Datos del rol",
+                        "name": "rol",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RoleDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/roles/{id}": {
+            "put": {
+                "description": "Actualiza nombre, slug o permisos de un rol",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "roles"
+                ],
+                "summary": "Actualizar rol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del rol",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Datos actualizados",
+                        "name": "rol",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.RoleDTO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Elimina un rol por su ID",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "roles"
+                ],
+                "summary": "Eliminar rol",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del rol",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/solicitudes-desbaneo": {
+            "get": {
+                "description": "Admin/moderador lista todas las solicitudes, filtrables por estado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "solicitudes-desbaneo"
+                ],
+                "summary": "Listar solicitudes de desbaneo",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Estado: pendiente | aceptado | rechazado",
+                        "name": "estado",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.SolicitudDesbaneoDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/solicitudes-desbaneo/{id}/resolver": {
+            "put": {
+                "description": "Moderador/admin acepta o rechaza una solicitud de desbaneo. Si se acepta, el usuario es desbaneado automáticamente.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "solicitudes-desbaneo"
+                ],
+                "summary": "Resolver apelación",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la solicitud",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Resolución",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ResolverSolicitudDesbaneoRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SolicitudDesbaneoDTO"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/usuarios": {
             "get": {
-                "description": "Obtiene una lista de todos los usuarios registrados",
+                "description": "Obtiene una lista paginada de todos los usuarios con filtros avanzados",
                 "produces": [
                     "application/json"
                 ],
@@ -244,14 +1366,61 @@ const docTemplate = `{
                     "usuarios"
                 ],
                 "summary": "Listar todos los usuarios",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Número de página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Cantidad por página (default 10)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por nombre o email",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por rol (admin, moderator, user)",
+                        "name": "rol",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por estado (ACTIVO, BANEADO, INACTIVO)",
+                        "name": "estado",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtrar por tiempo (7d, 30d, 90d, all)",
+                        "name": "periodo",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fecha inicio (YYYY-MM-DD)",
+                        "name": "start_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Fecha fin (YYYY-MM-DD)",
+                        "name": "end_date",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/dto.UsuarioPublicoDTO"
-                            }
+                            "$ref": "#/definitions/dto.UsuarioListResponse"
                         }
                     }
                 }
@@ -284,6 +1453,26 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/stats": {
+            "get": {
+                "description": "Obtiene el conteo total, activos, inactivos y baneados",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Obtener estadísticas de usuarios",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UsuarioStatsDTO"
                         }
                     }
                 }
@@ -355,6 +1544,222 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "description": "Elimina un usuario por su ID",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Eliminar usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/{id}/likes": {
+            "get": {
+                "description": "Lista todos los reportes a los que un usuario dio like",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "likes"
+                ],
+                "summary": "Historial de likes del usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entity.LikeReporte"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/{id}/password": {
+            "put": {
+                "description": "Cambia la contraseña de un usuario por su ID",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Actualizar contraseña",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Nueva contraseña",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdatePasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/{id}/permisos": {
+            "put": {
+                "description": "Asigna o reemplaza los permisos (vistas + acciones) de un usuario",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Actualizar permisos de un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Lista de permisos",
+                        "name": "permisos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdatePermisosRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/{id}/reportes": {
+            "get": {
+                "description": "Lista todos los reportes creados por un usuario",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Reportes de un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/heartbeat": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mantiene al usuario marcado como activo (online). Llamar cada 30 segundos.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Heartbeat de sesión",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
             }
         },
         "/auth/login": {
@@ -403,6 +1808,185 @@ const docTemplate = `{
                     "auth"
                 ],
                 "summary": "Cerrar sesión",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Devuelve el perfil y permisos actuales del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Obtener usuario autenticado",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/register-with-code": {
+            "post": {
+                "description": "Completa el registro validando el código",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Registrar con código (Público)",
+                "parameters": [
+                    {
+                        "description": "Datos de registro",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RegisterWithCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/request-code": {
+            "post": {
+                "description": "Genera un código de 6 dígitos y lo envía al correo vinculado",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Solicitar código de recuperación (Público)",
+                "parameters": [
+                    {
+                        "description": "Identificador (Email o Teléfono)",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RequestCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/request-register-code": {
+            "post": {
+                "description": "Genera un código de 6 dígitos para un nuevo correo",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Solicitar código de registro (Público)",
+                "parameters": [
+                    {
+                        "description": "Correo electrónico",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.RequestRegisterCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/reset-password": {
+            "post": {
+                "description": "Valida el código de 6 dígitos y actualiza la contraseña",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Restablecer contraseña con código (Público)",
+                "parameters": [
+                    {
+                        "description": "Datos de restablecimiento",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ResetPasswordWithCodeRequest"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -584,76 +2168,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/moderacion/banear/{id}": {
-            "post": {
-                "description": "Banea a un usuario de la plataforma por una razón específica (Admin/Moderador)",
-                "consumes": [
-                    "application/json"
-                ],
-                "tags": [
-                    "moderacion"
-                ],
-                "summary": "Banear usuario",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del usuario a banear",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Razón del baneo",
-                        "name": "datos",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.BanearUsuarioRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/moderacion/desbanear/{id}": {
-            "post": {
-                "description": "Levanta el baneo de un usuario (Admin/Moderador)",
-                "tags": [
-                    "moderacion"
-                ],
-                "summary": "Desbanear usuario",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del usuario a desbanear",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/notificaciones": {
             "post": {
                 "description": "Envía una notificación a un usuario (Uso interno/Sistema)",
@@ -777,18 +2291,21 @@ const docTemplate = `{
         },
         "/solicitudes-desbaneo": {
             "post": {
-                "description": "Permite a un usuario baneado enviar una apelación",
+                "description": "El usuario baneado envía su apelación con mensaje e imágenes (mínimo 4). Solo se permite una solicitud por usuario.",
                 "consumes": [
                     "application/json"
                 ],
-                "tags": [
-                    "moderacion"
+                "produces": [
+                    "application/json"
                 ],
-                "summary": "Solicitar desbaneo",
+                "tags": [
+                    "solicitudes-desbaneo"
+                ],
+                "summary": "Enviar solicitud de desbaneo",
                 "parameters": [
                     {
-                        "description": "Mensaje de apelación",
-                        "name": "solicitud",
+                        "description": "Solicitud",
+                        "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
@@ -799,6 +2316,50 @@ const docTemplate = `{
                 "responses": {
                     "201": {
                         "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SolicitudDesbaneoDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/solicitudes-desbaneo/mia": {
+            "get": {
+                "description": "Devuelve la solicitud del usuario autenticado si existe",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "solicitudes-desbaneo"
+                ],
+                "summary": "Ver mi solicitud de desbaneo",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.SolicitudDesbaneoDTO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -851,15 +2412,54 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "dto.BanearUsuarioRequest": {
+        "dto.AccionModeracionRequest": {
             "type": "object",
             "required": [
-                "razon"
+                "accion",
+                "id_objetivo",
+                "razon",
+                "tipo_objetivo"
             ],
             "properties": {
+                "accion": {
+                    "type": "string",
+                    "enum": [
+                        "eliminar_publicacion",
+                        "banear_usuario",
+                        "eliminar_comentario",
+                        "desbanear_usuario",
+                        "restringir_usuario"
+                    ],
+                    "example": "banear_usuario"
+                },
+                "baneado_hasta": {
+                    "type": "string",
+                    "example": "2023-12-31T23:59:59Z"
+                },
+                "dias_baneado": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "id_objetivo": {
+                    "type": "string",
+                    "example": "USR0000010"
+                },
                 "razon": {
                     "type": "string",
-                    "example": "Incumplimiento de las normas de la comunidad."
+                    "example": "Publicó contenido inapropiado repetidamente"
+                },
+                "tipo_objetivo": {
+                    "type": "string",
+                    "enum": [
+                        "reporte",
+                        "comentario",
+                        "usuario"
+                    ],
+                    "example": "usuario"
+                },
+                "tipo_restriccion": {
+                    "type": "string",
+                    "example": "comentario"
                 }
             }
         },
@@ -926,6 +2526,73 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ComentarioDTO": {
+            "type": "object",
+            "properties": {
+                "contenido": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_comentario": {
+                    "type": "string"
+                },
+                "id_comentario_padre": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "respuestas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ComentarioDTO"
+                    }
+                },
+                "usuario": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
+        "dto.CrearDenunciaRequest": {
+            "type": "object",
+            "required": [
+                "id_objetivo",
+                "motivo",
+                "tipo_objetivo"
+            ],
+            "properties": {
+                "descripcion": {
+                    "type": "string",
+                    "example": "Este usuario está publicando contenido falso repetidamente"
+                },
+                "id_objetivo": {
+                    "type": "string",
+                    "example": "RPT0000001"
+                },
+                "motivo": {
+                    "type": "string",
+                    "enum": [
+                        "spam",
+                        "contenido_inapropiado",
+                        "informacion_falsa",
+                        "acoso",
+                        "otro"
+                    ],
+                    "example": "spam"
+                },
+                "tipo_objetivo": {
+                    "type": "string",
+                    "enum": [
+                        "reporte",
+                        "comentario",
+                        "perfil"
+                    ],
+                    "example": "reporte"
+                }
+            }
+        },
         "dto.CreateChatRequest": {
             "type": "object",
             "required": [
@@ -952,13 +2619,23 @@ const docTemplate = `{
         },
         "dto.CreateMensajeRequest": {
             "type": "object",
-            "required": [
-                "contenido"
-            ],
             "properties": {
                 "contenido": {
                     "type": "string",
                     "example": "Hola, tengo información sobre tu mascota."
+                },
+                "id_reporte_mascota": {
+                    "type": "string",
+                    "example": "RPT0000001"
+                },
+                "tipo": {
+                    "description": "texto | reporte",
+                    "type": "string",
+                    "enum": [
+                        "texto",
+                        "reporte"
+                    ],
+                    "example": "texto"
                 }
             }
         },
@@ -1011,13 +2688,25 @@ const docTemplate = `{
                     "type": "string",
                     "example": "blanco"
                 },
+                "departamento": {
+                    "type": "string"
+                },
                 "descripcion": {
                     "type": "string",
                     "example": "Se perdió cerca del parque"
                 },
+                "distrito": {
+                    "type": "string"
+                },
                 "estado": {
-                    "type": "string",
-                    "example": "perdido"
+                    "description": "1=encontrado 2=perdido 3=avistado",
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2,
+                        3
+                    ],
+                    "example": 2
                 },
                 "fecha_avistamiento": {
                     "type": "string",
@@ -1029,6 +2718,12 @@ const docTemplate = `{
                 },
                 "id_usuario": {
                     "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "latitud": {
                     "type": "number",
@@ -1046,6 +2741,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "corto"
                 },
+                "provincia": {
+                    "type": "string"
+                },
+                "radio": {
+                    "type": "number",
+                    "example": 500
+                },
                 "raza": {
                     "type": "string",
                     "example": "Labrador"
@@ -1061,6 +2763,37 @@ const docTemplate = `{
                 "tipo": {
                     "type": "string",
                     "example": "perro"
+                },
+                "ubicacion": {
+                    "type": "string",
+                    "example": "Miraflores, Lima"
+                }
+            }
+        },
+        "dto.CreateRoleRequest": {
+            "type": "object",
+            "required": [
+                "nombre",
+                "slug"
+            ],
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "permisos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.Permiso"
+                    }
+                },
+                "slug": {
+                    "type": "string"
                 }
             }
         },
@@ -1070,59 +2803,125 @@ const docTemplate = `{
                 "mensaje"
             ],
             "properties": {
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "mensaje": {
-                    "type": "string",
-                    "example": "Prometo seguir las reglas de ahora en adelante."
+                    "type": "string"
                 }
             }
         },
         "dto.CreateUsuarioRequest": {
             "type": "object",
             "required": [
-                "ciudad",
-                "distrito",
                 "email",
                 "nombre",
-                "password",
-                "telefono"
+                "password"
             ],
             "properties": {
                 "bio": {
-                    "type": "string",
-                    "example": "Amante de los animales y voluntario en refugios."
+                    "type": "string"
                 },
                 "ciudad": {
-                    "type": "string",
-                    "example": "Lima"
+                    "type": "string"
+                },
+                "departamento": {
+                    "type": "string"
                 },
                 "distrito": {
-                    "type": "string",
-                    "example": "Miraflores"
+                    "type": "string"
+                },
+                "dni_verificado": {
+                    "type": "boolean"
                 },
                 "email": {
-                    "type": "string",
-                    "example": "juan.perez4@example.com"
+                    "type": "string"
+                },
+                "esta_baneado": {
+                    "type": "boolean"
                 },
                 "foto_perfil": {
-                    "type": "string",
-                    "example": "https://ejemplo.com/fotos/perfil_juan.jpg"
+                    "type": "string"
+                },
+                "id_role": {
+                    "type": "string"
                 },
                 "nombre": {
-                    "type": "string",
-                    "example": "Juan Pérez"
+                    "type": "string"
                 },
                 "password": {
                     "type": "string",
-                    "example": "passwordSeguro123"
+                    "minLength": 6
                 },
-                "rol": {
-                    "type": "string",
-                    "example": "user",
-                    "description": "user | moderator | admin"
+                "provincia": {
+                    "type": "string"
                 },
                 "telefono": {
-                    "type": "string",
-                    "example": "+51999888777"
+                    "type": "string"
+                }
+            }
+        },
+        "dto.DenunciaDTO": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "denunciante": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "string"
+                },
+                "id_denuncia": {
+                    "type": "string"
+                },
+                "id_denunciante": {
+                    "type": "string"
+                },
+                "id_objetivo": {
+                    "type": "string"
+                },
+                "motivo": {
+                    "type": "string"
+                },
+                "objetivo_imagen": {
+                    "type": "string"
+                },
+                "objetivo_nombre": {
+                    "type": "string"
+                },
+                "revisado_en": {
+                    "type": "string"
+                },
+                "tipo_objetivo": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.DenunciaListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.DenunciaDTO"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -1132,10 +2931,16 @@ const docTemplate = `{
                 "creado_en": {
                     "type": "string"
                 },
+                "embedding_modelo": {
+                    "type": "string"
+                },
                 "es_principal": {
                     "type": "boolean"
                 },
-                "id_image_mascota": {
+                "id_imagen_mascota": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
                     "type": "string"
                 },
                 "url": {
@@ -1212,11 +3017,126 @@ const docTemplate = `{
                 "id_mensaje": {
                     "type": "string"
                 },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
                 "leido": {
                     "type": "boolean"
                 },
                 "remitente": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                },
+                "reporte_mascota": {
+                    "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
+                },
+                "tipo": {
+                    "description": "texto | reporte",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ModeracionListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.RegistroModeracionDTO"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.PermisoDTO": {
+            "type": "object",
+            "properties": {
+                "acciones": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "vista": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RegisterWithCodeRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "email",
+                "nombre",
+                "password"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string",
+                    "minLength": 6
+                }
+            }
+        },
+        "dto.RegistroModeracionDTO": {
+            "type": "object",
+            "properties": {
+                "accion": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "dias_baneado": {
+                    "type": "integer"
+                },
+                "id_moderacion": {
+                    "type": "string"
+                },
+                "id_objetivo": {
+                    "type": "string"
+                },
+                "id_usuario_moderador": {
+                    "type": "string"
+                },
+                "id_usuario_revertidor": {
+                    "type": "string"
+                },
+                "moderador": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                },
+                "razon": {
+                    "type": "string"
+                },
+                "revertido": {
+                    "type": "boolean"
+                },
+                "revertido_en": {
+                    "type": "string"
+                },
+                "revertidor": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                },
+                "tipo_objetivo": {
+                    "type": "string"
+                },
+                "tipo_restriccion": {
+                    "type": "string"
                 }
             }
         },
@@ -1241,14 +3161,21 @@ const docTemplate = `{
                 "creado_en": {
                     "type": "string"
                 },
+                "departamento": {
+                    "type": "string"
+                },
                 "descripcion": {
+                    "type": "string"
+                },
+                "distrito": {
                     "type": "string"
                 },
                 "esta_archivado": {
                     "type": "boolean"
                 },
                 "estado": {
-                    "type": "string"
+                    "description": "1=encontrado 2=perdido 3=avistado",
+                    "type": "integer"
                 },
                 "fecha_avistamiento": {
                     "type": "string"
@@ -1264,6 +3191,9 @@ const docTemplate = `{
                 },
                 "id_usuario": {
                     "type": "string"
+                },
+                "imagen_principal": {
+                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
                 },
                 "imagenes": {
                     "type": "array",
@@ -1283,6 +3213,9 @@ const docTemplate = `{
                 "pelo": {
                     "type": "string"
                 },
+                "provincia": {
+                    "type": "string"
+                },
                 "raza": {
                     "type": "string"
                 },
@@ -1298,9 +3231,6 @@ const docTemplate = `{
                 "ubicacion": {
                     "type": "string"
                 },
-                "imagen_principal": {
-                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
-                },
                 "usuario": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
                 }
@@ -1312,8 +3242,17 @@ const docTemplate = `{
                 "creado_en": {
                     "type": "string"
                 },
-                "estado": {
+                "departamento": {
                     "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "distrito": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "integer"
                 },
                 "id_reporte_mascota": {
                     "type": "string"
@@ -1321,11 +3260,209 @@ const docTemplate = `{
                 "imagen_principal": {
                     "$ref": "#/definitions/dto.ImagenMascotaDTO"
                 },
+                "latitud": {
+                    "type": "number"
+                },
+                "liked_por_usuario": {
+                    "type": "boolean"
+                },
+                "longitud": {
+                    "type": "number"
+                },
                 "nombre": {
                     "type": "string"
                 },
+                "provincia": {
+                    "type": "string"
+                },
+                "total_comentarios": {
+                    "type": "integer"
+                },
+                "total_likes": {
+                    "type": "integer"
+                },
                 "ubicacion": {
                     "type": "string"
+                },
+                "usuario": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
+        "dto.RequestCodeRequest": {
+            "type": "object",
+            "required": [
+                "identifier"
+            ],
+            "properties": {
+                "identifier": {
+                    "description": "Email o Teléfono",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RequestRegisterCodeRequest": {
+            "type": "object",
+            "required": [
+                "email"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ResetPasswordWithCodeRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "identifier",
+                "new_password"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "identifier": {
+                    "type": "string"
+                },
+                "new_password": {
+                    "type": "string",
+                    "minLength": 6
+                }
+            }
+        },
+        "dto.ResolverSolicitudDesbaneoRequest": {
+            "type": "object",
+            "required": [
+                "estado"
+            ],
+            "properties": {
+                "estado": {},
+                "respuesta": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.RevertirModeracionRequest": {
+            "type": "object",
+            "required": [
+                "razon"
+            ],
+            "properties": {
+                "razon": {
+                    "type": "string",
+                    "example": "La acción fue tomada por error"
+                }
+            }
+        },
+        "dto.RoleDTO": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "id_role": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "permisos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.Permiso"
+                    }
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.SolicitudDesbaneoDTO": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "string"
+                },
+                "id_solicitud_desbaneo": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mensaje": {
+                    "type": "string"
+                },
+                "moderador": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                },
+                "respuesta": {
+                    "type": "string"
+                },
+                "revisado_en": {
+                    "type": "string"
+                },
+                "usuario": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
+        "dto.UpdateEstadoDenunciaRequest": {
+            "type": "object",
+            "required": [
+                "estado"
+            ],
+            "properties": {
+                "estado": {
+                    "type": "string",
+                    "enum": [
+                        "revisada",
+                        "descartada"
+                    ],
+                    "example": "revisada"
+                }
+            }
+        },
+        "dto.UpdatePasswordRequest": {
+            "type": "object",
+            "required": [
+                "password"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "minLength": 6
+                },
+                "telefono": {
+                    "description": "Opcional para admin, obligatorio para otros",
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UpdatePermisosRequest": {
+            "type": "object",
+            "required": [
+                "permisos"
+            ],
+            "properties": {
+                "permisos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PermisoDTO"
+                    }
                 }
             }
         },
@@ -1344,17 +3481,24 @@ const docTemplate = `{
                     "type": "string",
                     "example": "blanco"
                 },
+                "departamento": {
+                    "type": "string"
+                },
                 "descripcion": {
                     "type": "string",
                     "example": "Se alcanzó a ver por el mercado"
+                },
+                "distrito": {
+                    "type": "string"
                 },
                 "esta_archivado": {
                     "type": "boolean",
                     "example": false
                 },
                 "estado": {
-                    "type": "string",
-                    "example": "avistado"
+                    "description": "1=encontrado 2=perdido 3=avistado",
+                    "type": "integer",
+                    "example": 2
                 },
                 "fecha_avistamiento": {
                     "type": "string",
@@ -1383,6 +3527,13 @@ const docTemplate = `{
                     "type": "string",
                     "example": "corto"
                 },
+                "provincia": {
+                    "type": "string"
+                },
+                "radio": {
+                    "type": "number",
+                    "example": 500
+                },
                 "raza": {
                     "type": "string",
                     "example": "Labrador"
@@ -1397,7 +3548,34 @@ const docTemplate = `{
                 },
                 "tipo": {
                     "type": "string",
-                    "example": "perdido"
+                    "example": "perro"
+                },
+                "ubicacion": {
+                    "type": "string",
+                    "example": "Miraflores, Lima"
+                }
+            }
+        },
+        "dto.UpdateRoleRequest": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "permisos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.Permiso"
+                    }
+                },
+                "slug": {
+                    "type": "string"
                 }
             }
         },
@@ -1405,70 +3583,103 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "bio": {
-                    "type": "string",
-                    "example": "Amante de los perros."
+                    "type": "string"
                 },
                 "ciudad": {
-                    "type": "string",
-                    "example": "Lima"
+                    "type": "string"
+                },
+                "departamento": {
+                    "type": "string"
                 },
                 "distrito": {
-                    "type": "string",
-                    "example": "Miraflores"
+                    "type": "string"
+                },
+                "dni_verificado": {
+                    "type": "boolean"
                 },
                 "email": {
-                    "type": "string",
-                    "example": "juan@example.com"
+                    "type": "string"
+                },
+                "esta_baneado": {
+                    "type": "boolean"
                 },
                 "foto_perfil": {
-                    "type": "string",
-                    "example": "https://ejemplo.com/foto.jpg"
+                    "type": "string"
+                },
+                "id_role": {
+                    "type": "string"
                 },
                 "nombre": {
-                    "type": "string",
-                    "example": "Juan Perez"
+                    "type": "string"
                 },
                 "password": {
-                    "type": "string",
-                    "example": "segura123"
+                    "type": "string"
                 },
-                "rol": {
+                "provincia": {
                     "type": "string"
                 },
                 "telefono": {
-                    "type": "string",
-                    "example": "+51999888777"
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UsuarioListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                    }
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
         "dto.UsuarioPublicoDTO": {
             "type": "object",
             "properties": {
+                "activo": {
+                    "type": "boolean"
+                },
+                "baneado_hasta": {
+                    "type": "string"
+                },
                 "bio": {
-                    "type": "string",
-                    "example": "Amante de los animales y voluntario en refugios."
+                    "type": "string"
                 },
                 "ciudad": {
-                    "type": "string",
-                    "example": "Lima"
+                    "type": "string"
                 },
                 "creado_en": {
                     "type": "string"
                 },
+                "departamento": {
+                    "type": "string"
+                },
                 "distrito": {
-                    "type": "string",
-                    "example": "Miraflores"
+                    "type": "string"
                 },
                 "email": {
                     "type": "string"
-                },
-                "activo": {
-                    "type": "boolean"
                 },
                 "esta_baneado": {
                     "type": "boolean"
                 },
                 "foto_perfil": {
+                    "type": "string"
+                },
+                "id_role": {
                     "type": "string"
                 },
                 "id_usuario": {
@@ -1477,16 +3688,47 @@ const docTemplate = `{
                 "nombre": {
                     "type": "string"
                 },
-                "password": {
-                    "type": "string",
-                    "example": "passwordSeguro123"
+                "permisos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PermisoDTO"
+                    }
                 },
-                "rol": {
+                "provincia": {
                     "type": "string"
                 },
+                "restricciones": {
+                    "type": "array",
+                    "items": {}
+                },
+                "role": {
+                    "$ref": "#/definitions/dto.RoleDTO"
+                },
                 "telefono": {
-                    "type": "string",
-                    "example": "+51999888777"
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UsuarioStatsDTO": {
+            "type": "object",
+            "properties": {
+                "activos": {
+                    "type": "integer"
+                },
+                "admins": {
+                    "type": "integer"
+                },
+                "baneados": {
+                    "type": "integer"
+                },
+                "desbaneados": {
+                    "type": "integer"
+                },
+                "moderators": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -1504,6 +3746,12 @@ const docTemplate = `{
                 },
                 "id_usuario_uno": {
                     "type": "string"
+                },
+                "oculto_por_dos": {
+                    "type": "boolean"
+                },
+                "oculto_por_uno": {
+                    "type": "boolean"
                 },
                 "usuario_dos": {
                     "$ref": "#/definitions/entity.Usuario"
@@ -1618,23 +3866,49 @@ const docTemplate = `{
                 }
             }
         },
-        "entity.Notificacion": {
+        "entity.LikeReporte": {
             "type": "object",
             "properties": {
                 "creado_en": {
                     "type": "string"
                 },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "reporte_mascota": {
+                    "$ref": "#/definitions/entity.ReporteMascota"
+                }
+            }
+        },
+        "entity.Notificacion": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "$ref": "#/definitions/entity.Usuario"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
                 "entidad_tipo": {
-                    "description": "reporte | comentario | reclamo",
+                    "description": "REPORTE | COMENTARIO | DENUNCIA | USUARIO",
+                    "type": "string"
+                },
+                "id_actor": {
+                    "description": "Quien dispara la acción (opcional para sist.)",
                     "type": "string"
                 },
                 "id_entidad": {
+                    "description": "ID del objeto relacionado",
                     "type": "string"
                 },
                 "id_notificacion": {
                     "type": "string"
                 },
                 "id_usuario": {
+                    "description": "Destinatario",
                     "type": "string"
                 },
                 "leido": {
@@ -1647,16 +3921,31 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tipo": {
-                    "description": "match | comentario | reclamo | moderacion",
+                    "description": "LIKE | COMENTARIO | RESPUESTA | MATCH_IA | MODERACION",
                     "type": "string"
                 },
                 "usuario": {
-                    "description": "Relacion",
+                    "description": "Relaciones",
                     "allOf": [
                         {
                             "$ref": "#/definitions/entity.Usuario"
                         }
                     ]
+                }
+            }
+        },
+        "entity.Permiso": {
+            "type": "object",
+            "properties": {
+                "acciones": {
+                    "description": "leer | editar | eliminar | crear",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "vista": {
+                    "type": "string"
                 }
             }
         },
@@ -1681,15 +3970,21 @@ const docTemplate = `{
                 "creado_en": {
                     "type": "string"
                 },
+                "departamento": {
+                    "type": "string"
+                },
                 "descripcion": {
+                    "type": "string"
+                },
+                "distrito": {
                     "type": "string"
                 },
                 "esta_archivado": {
                     "type": "boolean"
                 },
                 "estado": {
-                    "description": "perdido | encontrado | avistado",
-                    "type": "string"
+                    "description": "1=encontrado 2=perdido 3=avistado",
+                    "type": "integer"
                 },
                 "fecha_avistamiento": {
                     "type": "string"
@@ -1715,6 +4010,9 @@ const docTemplate = `{
                 "latitud": {
                     "type": "number"
                 },
+                "liked_por_usuario": {
+                    "type": "boolean"
+                },
                 "longitud": {
                     "type": "number"
                 },
@@ -1723,6 +4021,12 @@ const docTemplate = `{
                 },
                 "pelo": {
                     "type": "string"
+                },
+                "provincia": {
+                    "type": "string"
+                },
+                "radio": {
+                    "type": "number"
                 },
                 "raza": {
                     "type": "string"
@@ -1735,7 +4039,16 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tipo": {
-                    "description": "perdido | encontrado | avistado",
+                    "type": "string"
+                },
+                "total_comentarios": {
+                    "description": "Campos calculados (no columnas de DB)",
+                    "type": "integer"
+                },
+                "total_likes": {
+                    "type": "integer"
+                },
+                "ubicacion": {
                     "type": "string"
                 },
                 "usuario": {
@@ -1748,13 +4061,64 @@ const docTemplate = `{
                 }
             }
         },
+        "entity.Restriccion": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "hasta": {
+                    "type": "string"
+                },
+                "razon": {
+                    "type": "string"
+                },
+                "tipo": {
+                    "description": "comentario | publicacion | perfil | chat",
+                    "type": "string"
+                }
+            }
+        },
+        "entity.Role": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "color": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "id_role": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "permisos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.Permiso"
+                    }
+                },
+                "slug": {
+                    "description": "admin, moderator, user, etc.",
+                    "type": "string"
+                }
+            }
+        },
         "entity.Usuario": {
             "type": "object",
             "properties": {
-                "activo": {
-                    "type": "boolean"
-                },
                 "actualizado_en": {
+                    "type": "string"
+                },
+                "baneado_hasta": {
                     "type": "string"
                 },
                 "bio": {
@@ -1766,13 +4130,25 @@ const docTemplate = `{
                 "creado_en": {
                     "type": "string"
                 },
+                "departamento": {
+                    "type": "string"
+                },
                 "distrito": {
                     "type": "string"
+                },
+                "dni_verificado": {
+                    "type": "boolean"
                 },
                 "email": {
                     "type": "string"
                 },
+                "esta_baneado": {
+                    "type": "boolean"
+                },
                 "foto_perfil": {
+                    "type": "string"
+                },
+                "id_role": {
                     "type": "string"
                 },
                 "id_usuario": {
@@ -1781,14 +4157,32 @@ const docTemplate = `{
                 "nombre": {
                     "type": "string"
                 },
-                "rol": {
-                    "description": "user | moderator | admin",
+                "permisos": {
+                    "description": "Permisos adicionales/específicos del usuario",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.Permiso"
+                    }
+                },
+                "provincia": {
                     "type": "string"
+                },
+                "restricciones": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.Restriccion"
+                    }
+                },
+                "role": {
+                    "$ref": "#/definitions/entity.Role"
                 },
                 "telefono": {
                     "type": "string"
                 },
                 "ultimo_login": {
+                    "type": "string"
+                },
+                "ultimo_ping": {
                     "type": "string"
                 }
             }

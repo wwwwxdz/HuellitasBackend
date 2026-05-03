@@ -205,8 +205,8 @@ func (h *UsuarioHandler) UpdatePermisos(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
 }
-// @Summary      Actualizar perfil
-// @Description  Actualiza los datos del perfil de un usuario
+// @Summary      Actualizar perfil y rol
+// @Description  Actualiza los datos del perfil de un usuario, incluyendo su rol (id_role)
 // @Tags         usuarios
 // @Accept       json
 // @Produce      json
@@ -276,7 +276,14 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*usuario))
+	// Re-fetch para que el objeto Role refleje el nuevo id_role
+	updated, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al obtener usuario actualizado"})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
 }
 
 // UpdatePassword godoc

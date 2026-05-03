@@ -164,7 +164,21 @@ func _CrearNotificacion() {}
 // @Router       /ia/comparar [post]
 func _IntentarComparacion() {}
 
-func _UsageTricks() {
+func UsageTricks() {
 	var _ entity.Usuario
 	var _ dto.ChatDTO
+	_ = _Login
+	_ = _Logout
+	_ = _ArchivarReporte
+	_ = _CrearComentario
+	_ = _ResponderComentario
+	_ = _ListarChats
+	_ = _CrearChat
+	_ = _EnviarMensaje
+	_ = _BanearUsuario
+	_ = _ResolverSolicitudDesbaneo
+	_ = _BloquearUsuario
+	_ = _ListarNotificaciones
+	_ = _CrearNotificacion
+	_ = _IntentarComparacion
 }

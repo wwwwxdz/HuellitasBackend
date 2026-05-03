@@ -33,7 +33,7 @@ func (uc *likeComentarioUseCase) Toggle(ctx context.Context, idUsuario, idComent
 	if liked {
 		comentario, err := uc.comentarioRepo.FindByID(ctx, idComentario)
 		if err == nil && comentario.IDUsuario != idUsuario {
-			uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 				IDUsuario:   comentario.IDUsuario,
 				IDActor:     idUsuario,
 				Tipo:        "LIKE",

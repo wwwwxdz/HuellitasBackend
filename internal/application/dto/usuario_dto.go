@@ -56,7 +56,7 @@ type UpdateUsuarioRequest struct {
 	Bio           *string `json:"bio"`
 	DNIVerificado *bool  `json:"dni_verificado"`
 	EstaBaneado   *bool  `json:"esta_baneado"`
-	IDRol         *string `json:"id_role"`
+	IDRol         *string `json:"id_role"` // ID del nuevo rol a asignar
 }
 
 type UsuarioStatsDTO struct {

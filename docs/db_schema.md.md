@@ -1,669 +1,385 @@
-# Huellitas al Rescate - Documentación de Base de Datos
+# 🗄️ Diccionario de Datos: Huellitas Backend
 
-## Índice
-1. [Diagrama de Relaciones](#diagrama-de-relaciones)
-2. [Tablas Principales](#tablas-principales)
-   - [usuarios](#usuarios)
-   - [reporte_mascotas](#reporte_mascotas)
-   - [imagen_mascotas](#imagen_mascotas)
-3. [Sistema de Comentarios y Likes](#sistema-de-comentarios-y-likes)
-   - [comentario_reportes](#comentario_reportes)
-   - [imagen_comentarios](#imagen_comentarios)
-   - [like_reportes](#like_reportes)
-4. [Sistema de Chat](#sistema-de-chat)
-   - [chats](#chats)
-   - [mensajes](#mensajes)
-5. [Sistema de Comparación IA](#sistema-de-comparación-ia)
-   - [intento_comparacions](#intento_comparacions)
-   - [coincidencia_comparacions](#coincidencia_comparacions)
-   - [limite_comparacion_usuarios](#limite_comparacion_usuarios)
-6. [Sistema de Moderación](#sistema-de-moderación)
-   - [registro_moderacions](#registro_moderacions)
-   - [solicitud_desbaneos](#solicitud_desbaneos)
-   - [usuario_bloqueados](#usuario_bloqueados)
-   - [denuncias](#denuncias)
-7. [Auditoría y Logs](#auditoría-y-logs)
-   - [historial_reporte_mascotas](#historial_reporte_mascotas)
-   - [registro_usos](#registro_usos)
-   - [notificacions](#notificacions)
+Este documento describe la estructura completa de la base de datos de **Huellitas al Rescate**, organizada por módulos funcionales para facilitar su comprensión.
 
 ---
 
-## Diagrama de Relaciones
+## 🏗️ Arquitectura General (Diagrama Entidad-Relación)
 
+```mermaid
+erDiagram
+    %% Usuarios
+    ROLES ||--o{ USUARIOS : "1 Rol agrupa Muchos Usuarios"
+    USUARIOS ||--o{ AMISTAD : "1 Usuario tiene Muchas Amistades"
+    USUARIOS ||--o{ USUARIO_BLOQUEADOS : "1 Usuario tiene Muchos Bloqueos"
+    
+    %% Reportes
+    USUARIOS ||--o{ REPORTE_MASCOTAS : "1 Usuario publica Muchos Reportes"
+    REPORTE_MASCOTAS ||--o{ IMAGEN_MASCOTA : "1 Reporte tiene Muchas Imágenes"
+    REPORTE_MASCOTAS ||--o{ HISTORIAL_REPORTE_MASCOTA : "1 Reporte tiene Mucho Historial"
+    
+    %% Interacciones
+    USUARIOS ||--o{ COMENTARIO_REPORTES : "1 Usuario escribe Muchos Comentarios"
+    REPORTE_MASCOTAS ||--o{ COMENTARIO_REPORTES : "1 Reporte tiene Muchos Comentarios"
+    COMENTARIO_REPORTES ||--o{ IMAGEN_COMENTARIOS : "1 Comentario tiene Muchas Imágenes"
+    USUARIOS ||--o{ LIKE_REPORTES : "1 Usuario da Muchos Likes a Reportes"
+    USUARIOS ||--o{ LIKE_COMENTARIOS : "1 Usuario da Muchos Likes a Comentarios"
+    
+    %% Chat
+    USUARIOS ||--o{ CHATS : "1 Usuario participa en Muchos Chats"
+    CHATS ||--o{ MENSAJES : "1 Chat contiene Muchos Mensajes"
+    
+    %% IA
+    USUARIOS ||--|| LIMITE_COMPARACION_USUARIOS : "1 Usuario tiene 1 Límite de IA"
+    USUARIOS ||--o{ INTENTO_COMPARACIONS : "1 Usuario realiza Muchos Intentos IA"
+    INTENTO_COMPARACIONS ||--o{ COINCIDENCIA_COMPARACIONS : "1 Intento devuelve Muchas Coincidencias"
+    
+    %% Moderación
+    USUARIOS ||--o{ DENUNCIA : "1 Usuario hace Muchas Denuncias"
+    USUARIOS ||--o{ REGISTRO_MODERACIONS : "1 Moderador ejecuta Muchas Moderaciones"
+    USUARIOS ||--o{ SOLICITUD_DESBANEOS : "1 Usuario envía Muchas Solicitudes de Desbaneo"
 ```
-usuarios (1) ──┬─── (N) reporte_mascotas
-               │         │
-               │         ├─── (N) imagen_mascotas
-               │         ├─── (N) comentario_reportes
-               │         ├─── (N) like_reportes
-               │         ├─── (N) historial_reporte_mascotas
-               │         └─── (1) chats [opcional]
-               │
-               ├─── (N) comentario_reportes
-               ├─── (N) like_reportes
-               ├─── (N) intento_comparacions
-               ├─── (1) limite_comparacion_usuarios
-               ├─── (N) notificacions
-               ├─── (N) registro_usos
-               ├─── (N) registro_moderacions
-               ├─── (N) solicitud_desbaneos
-               ├─── (N) usuario_bloqueados [como bloqueador]
-               ├─── (N) usuario_bloqueados [como bloqueado]
-               ├─── (N) chats [como usuario_uno]
-               ├─── (N) chats [como usuario_dos]
-               ├─── (N) mensajes
-               └─── (N) denuncias [como denunciante]
-
-chats (1) ──── (N) mensajes
-
-comentario_reportes (1) ──┬─── (N) comentario_reportes [respuestas]
-                          └─── (N) imagen_comentarios
-
-
-62: intento_comparacions (1) ──── (N) coincidencia_comparacions
-63: 
-64: denuncias (N) ──── (1) usuarios [denunciante]
-65: denuncias (N) ──── (1) reporte_mascotas [opcional]
-66: denuncias (N) ──── (1) comentario_reportes [opcional]
-67: ```
 
 ---
 
-## Tablas Principales
+## 🛡️ 1. Módulo de Usuarios y Seguridad
 
-### usuarios
+Gestiona la autenticación, roles, perfil público y relaciones entre los usuarios.
+
+### `roles`
+Define los roles del sistema y sus permisos base.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_role | text | PK | ID del rol |
+| nombre | text | NOT NULL, UNIQUE | Nombre del rol |
+| slug | text | NOT NULL, UNIQUE | admin, moderator, user etc. |
+| descripcion | text | NULL | Descripción del rol |
+| permisos | jsonb | DEFAULT '[]' | Lista de permisos |
+| color | varchar(20) | DEFAULT '#6366f1' | Color del rol |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de actualización |
+
+### `usuarios`
 Tabla principal de autenticación y perfil de usuario.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_usuario | varchar(10) | PK | ID generado con NanoID |
-| nombre | varchar | NOT NULL | Nombre completo del usuario |
-| email | varchar | NOT NULL, UNIQUE | Email único para login |
-| telefono | varchar | NOT NULL | Teléfono de contacto |
-| password | varchar | NOT NULL | Hash bcrypt, nunca se expone en JSON |
-| departamento | varchar | NOT NULL, DEFAULT '' | Departamento del usuario |
-| provincia | varchar | NOT NULL, DEFAULT '' | Provincia del usuario |
-| distrito | varchar | NOT NULL, DEFAULT '' | Distrito del usuario |
-| foto_perfil | varchar | | URL de foto de perfil |
-| bio | text | | Descripción del usuario |
+| id_usuario | text | PK | ID generado con NanoID |
+| nombre | text | NOT NULL | Nombre completo del usuario |
+| email | text | NOT NULL, UNIQUE | Email único para login |
+| telefono | text | NOT NULL | Teléfono de contacto |
+| password | text | NULL | Hash bcrypt |
+| distrito | text | NOT NULL | Distrito del usuario |
+| ciudad | text | NOT NULL | Ciudad |
+| provincia | text | DEFAULT '' | Provincia |
+| departamento | text | DEFAULT '' | Departamento |
+| foto_perfil | text | NULL | URL de foto de perfil |
+| bio | text | NULL | Descripción del usuario |
 | dni_verificado | boolean | DEFAULT false | Si verificó su identidad |
-| rol | varchar | DEFAULT 'user' | `user` \| `moderator` \| `admin` |
+| rol | text | DEFAULT 'user' | (Legacy) Rol del usuario |
+| id_role | text | NULL, FK → roles | ID del rol asignado |
+| permisos | jsonb | DEFAULT '[]' | Permisos específicos del usuario |
 | esta_baneado | boolean | DEFAULT false | Si está baneado del sistema |
-| activo | boolean | DEFAULT true | Si la cuenta está activa (online/offline) |
-| ultimo_login | timestamp | | Último inicio de sesión |
+| baneado_hasta | timestamp | NULL | Fecha límite del baneo |
+| restricciones | jsonb | DEFAULT '[]' | Restricciones temporales |
+| activo | boolean | DEFAULT true | Si la cuenta está activa |
+| ultimo_login | timestamp | NULL | Último inicio de sesión |
+| ultimo_ping | timestamp | NULL | Último ping online |
+| recovery_code | varchar(6) | NULL | Código de recuperación |
+| recovery_expires | timestamp | NULL | Expiración del código |
+| id_rol | text | NULL | (Legacy) ID de rol alternativo |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
 | actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
 
-**Relaciones:**
-- 1:N con `reporte_mascotas` (un usuario puede crear muchos reportes)
-- 1:N con `comentario_reportes` (un usuario puede comentar en muchos reportes)
-- 1:N con `like_reportes` (un usuario puede dar like a muchos reportes)
-- 1:1 con `limite_comparacion_usuarios` (cada usuario tiene un límite de comparaciones)
-- 1:N con `intento_comparacions` (un usuario puede hacer muchas búsquedas por IA)
-- 1:N con `notificacions` (un usuario recibe muchas notificaciones)
-- 1:N con `chats` como `usuario_uno` o `usuario_dos`
-- 1:N con `mensajes` como remitente
-- 1:N con `registro_moderacions` como moderador
-- 1:N con `solicitud_desbaneos` como solicitante
-- 1:N con `usuario_bloqueados` como bloqueador o bloqueado
-
----
-
-### reporte_mascotas
-Reportes de mascotas perdidas, encontradas o avistadas publicados por los usuarios.
+### `amistad`
+Gestión de amistades entre usuarios.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_reporte_mascota | varchar(10) | PK | ID generado con NanoID |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Autor del reporte |
-| id_chat | varchar(10) | FK → chats, NULL | Chat asociado si hay interesados |
-| tipo | varchar | NOT NULL | `perro`, `gato`, etc. |
-| raza | varchar | | Raza de la mascota |
-| nombre | varchar | | Nombre de la mascota |
-| sexo | varchar | | `H` \| `M` |
-| tamanio | varchar | | Tamaño: pequeño, mediano, grande |
-| color | varchar | | Color principal |
-| color_secundario | varchar | | Color secundario |
-| pelo | varchar | | Tipo de pelo: corto, largo, rizado |
-| caracteristicas_especiales | varchar | | Marcas o señas particulares |
-| descripcion | text | | Descripción detallada del avistamiento |
-| estado | int | DEFAULT 2 | `1`=encontrado, `2`=perdido, `3`=avistado |
-| latitud | double | | Coordenada de latitud del avistamiento |
-| longitud | double | | Coordenada de longitud del avistamiento |
-| fecha_avistamiento | date | | Fecha del avistamiento |
-| hora_avistamiento | time | | Hora del avistamiento |
-| esta_archivado | boolean | DEFAULT false | Si el reporte fue archivado por el usuario |
-| ubicacion | varchar | | Texto legible geocodificado (ej: "Miraflores, Lima") |
-| departamento | varchar | NOT NULL, DEFAULT '' | Departamento del avistamiento |
-| provincia | varchar | NOT NULL, DEFAULT '' | Provincia del avistamiento |
-| distrito | varchar | NOT NULL, DEFAULT '' | Distrito del avistamiento |
+| id_amistad | text | PK | ID de amistad |
+| id_solicitante | text | FK → usuarios, NOT NULL | Usuario solicitante |
+| id_receptor | text | FK → usuarios, NOT NULL | Usuario receptor |
+| estado | text | DEFAULT 'pendiente' | pendiente, aceptada, rechazada |
+| creado_en | timestamp | AUTO | Fecha y hora |
+| actualizado_en | timestamp | AUTO | Fecha y hora |
+
+### `usuario_bloqueados`
+Gestión de usuarios bloqueados de forma personal por otros usuarios.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_usuario_bloqueado | uuid | PK | ID generado por PostgreSQL |
+| id_usuario_que_bloquea | text | FK → usuarios, NOT NULL | Usuario que realiza el bloqueo |
+| id_usuario_que_es_bloqueado | text | FK → usuarios, NOT NULL | Usuario que es bloqueado |
+| razon | text | NULL | Motivo del bloqueo |
+| dias_baneado | bigint | NULL | Días que aplica el bloqueo |
+| creado_en | timestamp | AUTO | Fecha y hora del bloqueo |
+
+---
+
+## 🐾 2. Módulo de Mascotas y Reportes
+
+Eje central de la aplicación. Contiene la información de las mascotas reportadas.
+
+### `reporte_mascotas`
+Reportes de mascotas perdidas, encontradas o avistadas.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_reporte_mascota | text | PK | ID generado con NanoID |
+| id_usuario | text | FK → usuarios, NOT NULL | Autor del reporte |
+| tipo | text | NOT NULL | perro, gato, etc. |
+| raza | text | NULL | Raza de la mascota |
+| nombre | text | NULL | Nombre de la mascota |
+| sexo | text | NULL | H \| M |
+| tamanio | text | NULL | Tamaño: pequeño, mediano, grande |
+| color | text | NULL | Color principal |
+| color_secundario | text | NULL | Color secundario |
+| pelo | text | NULL | Tipo de pelo |
+| caracteristicas_especiales | text | NULL | Marcas o señas particulares |
+| descripcion | text | NULL | Descripción detallada |
+| estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado |
+| latitud | numeric | NULL | Coordenada de latitud |
+| longitud | numeric | NULL | Coordenada de longitud |
+| ubicacion | text | NULL | Texto legible geocodificado |
+| departamento | text | DEFAULT '' | Departamento |
+| provincia | text | DEFAULT '' | Provincia |
+| distrito | text | DEFAULT '' | Distrito |
+| radio | numeric | NULL | Radio de búsqueda/avistamiento |
+| fecha_avistamiento | text | NULL | Fecha del avistamiento |
+| hora_avistamiento | text | NULL | Hora del avistamiento |
+| esta_archivado | boolean | DEFAULT false | Si fue archivado |
+| total_comentarios | bigint | NULL | Total de comentarios calculados |
+| total_likes | bigint | NULL | Total de likes calculados |
+| id_chat | text | NULL, FK → chats | Chat asociado |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
-| actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
+| actualizado_en | timestamp | AUTO | Fecha y hora de actualización |
 
-**Campos calculados (no columnas):**
-- `total_comentarios`: COUNT de comentarios no eliminados
-- `total_likes`: COUNT de likes
-
-**Relaciones:**
-- N:1 con `usuarios` (muchos reportes pertenecen a un usuario)
-- 1:N con `imagen_mascotas` (un reporte tiene muchas imágenes)
-- 1:N con `comentario_reportes` (un reporte tiene muchos comentarios)
-- 1:N con `like_reportes` (un reporte tiene muchos likes)
-- 1:N con `historial_reporte_mascotas` (un reporte tiene historial de cambios)
-- 1:1 con `chats` (un reporte puede tener un chat asociado)
-- 1:N con `coincidencia_comparacions` (un reporte puede aparecer en muchas coincidencias)
-
-**Tabla física:** `reporte_mascotas`
-
----
-
-### imagen_mascotas
-Fotos asociadas a un reporte. Un reporte puede tener varias fotos. Incluye soporte para embeddings de IA para comparación visual.
+### `imagen_mascota`
+Fotos asociadas a un reporte.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_imagen_mascota | varchar(10) | PK | ID generado con NanoID |
-| id_reporte_mascota | varchar(10) | FK → reporte_mascotas, NOT NULL | Reporte al que pertenece |
-| url | varchar | NOT NULL | URL de la imagen almacenada |
+| id_imagen_mascota | text | PK | ID generado con NanoID |
+| id_reporte_mascota | text | FK → reporte_mascotas, NOT NULL | Reporte al que pertenece |
+| url | text | NOT NULL | URL de la imagen almacenada |
 | es_principal | boolean | DEFAULT false | Si es la foto principal del reporte |
-| embedding | vector | | Vector generado por IA para comparación (pgvector) |
-| embedding_modelo | varchar | | Versión del modelo usado, ej: `clip-vit-base-patch32` |
+| embedding | vector | | Vector generado por IA para comparación |
+| embedding_modelo | text | | Versión del modelo usado |
 | creado_en | timestamp | AUTO | Fecha y hora de subida |
 
-**Relaciones:**
-- N:1 con `reporte_mascotas` (muchas imágenes pertenecen a un reporte)
-
-**Notas técnicas:**
-- El campo `embedding` requiere la extensión **pgvector** en PostgreSQL
-- Si en el futuro se cambia de modelo, los embeddings anteriores deben regenerarse
-- Por eso se guarda `embedding_modelo` para saber qué versión se usó
-
----
-
-## Sistema de Comentarios y Likes
-
-### comentario_reportes
-Comentarios públicos en los reportes de mascotas. Soporta respuestas anidadas mediante `id_comentario_padre`.
+### `historial_reporte_mascota`
+Auditoría de cambios en los reportes (Snapshots).
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_comentario | varchar(10) | PK | ID generado con NanoID |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Autor del comentario |
-| id_reporte_mascota | varchar(10) | FK → reporte_mascotas, NOT NULL | Reporte comentado |
-| id_comentario_padre | varchar(10) | FK → comentario_reportes, NULL | Comentario al que responde (NULL si es raíz) |
+| id_historial_reporte | uuid | PK | ID generado por PostgreSQL |
+| id_reporte_mascota | text | FK → reporte_mascotas, NOT NULL | Reporte modificado |
+| id_usuario | text | FK → usuarios, NOT NULL | Quién hizo el cambio |
+| snapshot | jsonb | | Snapshot completo de la entidad antes del cambio |
+| cambios | jsonb | | Diferencia exacta en JSON |
+| modificado_en | timestamp | AUTO | Fecha y hora del cambio |
+
+---
+
+## 💬 3. Módulo de Interacciones
+
+Manejo de la comunicación pública y validación social (likes, comentarios).
+
+### `comentario_reportes`
+Comentarios en los reportes de mascotas.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_comentario | text | PK | ID generado con NanoID |
+| id_usuario | text | FK → usuarios, NOT NULL | Autor del comentario |
+| id_reporte_mascota | text | FK → reporte_mascotas, NOT NULL | Reporte comentado |
+| id_comentario_padre | text | FK → comentario_reportes, NULL | Comentario al que responde |
 | contenido | text | NOT NULL | Texto del comentario |
-| esta_eliminado | boolean | DEFAULT false | Soft delete (eliminación lógica) |
+| esta_eliminado | boolean | DEFAULT false | Soft delete |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
 | actualizado_en | timestamp | AUTO | Fecha y hora de última edición |
 
-**Relaciones:**
-- N:1 con `usuarios` (muchos comentarios pertenecen a un usuario)
-- N:1 con `reporte_mascotas` (muchos comentarios pertenecen a un reporte)
-- 1:N con `comentario_reportes` (un comentario puede tener muchas respuestas)
-- N:1 con `comentario_reportes` (muchas respuestas pertenecen a un comentario padre)
-- 1:N con `imagen_comentarios` (un comentario puede tener imágenes adjuntas)
-
-**Estructura de respuestas:**
-```
-Comentario raíz (id_comentario_padre = NULL)
-  ├── Respuesta 1 (id_comentario_padre = id del raíz)
-  │     └── Respuesta 1.1 (id_comentario_padre = id de Respuesta 1)
-  └── Respuesta 2 (id_comentario_padre = id del raíz)
-```
-
-**Implementación actual:**
-- El endpoint `GET /api/v1/reportes/{id}/comentarios` carga hasta 2 niveles de anidación
-- Solo el autor puede eliminar su comentario (soft delete)
-
----
-
-### imagen_comentarios
-Imágenes adjuntas a comentarios de reportes.
+### `imagen_comentarios`
+Imágenes que se adjuntan a comentarios.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_imagen_comentario | varchar(10) | PK | ID generado con NanoID |
-| id_comentario | varchar(10) | FK → comentario_reportes, NOT NULL | Comentario al que pertenece |
-| url | varchar | NOT NULL | URL de la imagen |
-| creado_en | timestamp | AUTO | Fecha y hora de subida |
+| id_imagen_comentario | text | PK | ID generado con NanoID |
+| id_comentario | text | FK → comentario_reportes, NOT NULL | Comentario al que pertenece |
+| url | text | NOT NULL | URL de la imagen |
+| creado_en | timestamp | AUTO | Fecha de subida |
 
-**Relaciones:**
-- N:1 con `comentario_reportes` (muchas imágenes pertenecen a un comentario)
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### like_reportes
-Registra cuando un usuario da like a un reporte de mascota. Un usuario solo puede dar like una vez por reporte.
+### `like_reportes`
+Likes otorgados a reportes.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_usuario | varchar(10) | PK, FK → usuarios | Usuario que dio like |
-| id_reporte_mascota | varchar(10) | PK, FK → reporte_mascotas | Reporte que recibió like |
-| creado_en | timestamp | AUTO | Fecha y hora del like |
+| id_usuario | text | PK, FK → usuarios | Usuario que dio like |
+| id_reporte_mascota | text | PK, FK → reporte_mascotas | Reporte que recibió like |
+| creado_en | timestamp | AUTO | Fecha del like |
 
-**Relaciones:**
-- N:1 con `usuarios` (muchos likes pertenecen a un usuario)
-- N:1 con `reporte_mascotas` (muchos likes pertenecen a un reporte)
-
-**Clave primaria compuesta:** (id_usuario, id_reporte_mascota) garantiza que un usuario solo pueda dar like una vez.
-
-**Endpoints:**
-- `POST /api/v1/reportes/{id}/likes?id_usuario=xxx` → Toggle like (dar/quitar)
-- `GET /api/v1/reportes/{id}/likes?id_usuario=xxx` → Ver estado y total
-- `GET /api/v1/usuarios/{id}/likes` → Historial de likes del usuario
-
----
-
-## Sistema de Chat
-
-### chats
-Conversación privada entre dos usuarios interesados en un reporte.
+### `like_comentarios`
+Likes otorgados a comentarios.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_chat | varchar(10) | PK | ID generado con NanoID |
-| id_usuario_uno | varchar(10) | FK → usuarios, NOT NULL | Primer participante |
-| id_usuario_dos | varchar(10) | FK → usuarios, NOT NULL | Segundo participante |
-| creado_en | timestamp | AUTO | Fecha y hora de creación del chat |
-
-**Relaciones:**
-- N:1 con `usuarios` como `usuario_uno` (muchos chats pertenecen a un usuario)
-- N:1 con `usuarios` como `usuario_dos` (muchos chats pertenecen a un usuario)
-- 1:N con `mensajes` (un chat tiene muchos mensajes)
-- 1:1 con `reporte_mascotas` (un chat puede estar asociado a un reporte)
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
+| id_usuario | text | PK, FK → usuarios | Usuario que dio like |
+| id_comentario | text | PK, FK → comentario_reportes | Comentario que recibió like |
+| creado_en | timestamp | AUTO | Fecha del like |
 
 ---
 
-### mensajes
-Mensajes dentro de un chat entre usuarios.
+## ✉️ 4. Módulo de Chat Privado
+
+Conversaciones privadas (1-1) y mensajes directos.
+
+### `chats`
+Salas de chat.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_mensaje | varchar(10) | PK | ID generado con NanoID |
-| id_chat | varchar(10) | FK → chats, NOT NULL | Chat al que pertenece |
-| id_remitente | varchar(10) | FK → usuarios, NOT NULL | Usuario que envió el mensaje |
+| id_chat | text | PK | ID generado con NanoID |
+| id_usuario_uno | text | FK → usuarios, NOT NULL | Primer participante |
+| id_usuario_dos | text | FK → usuarios, NOT NULL | Segundo participante |
+| oculto_por_uno | boolean | DEFAULT false | Ocultar chat para el usuario 1 |
+| oculto_por_dos | boolean | DEFAULT false | Ocultar chat para el usuario 2 |
+| creado_en | timestamp | AUTO | Fecha de creación del chat |
+
+### `mensajes`
+Mensajes individuales dentro de un chat.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_mensaje | text | PK | ID generado con NanoID |
+| id_chat | text | FK → chats, NOT NULL | Chat al que pertenece |
+| id_remitente | text | FK → usuarios, NOT NULL | Usuario que envió el mensaje |
 | contenido | text | NOT NULL | Texto del mensaje |
-| leido | boolean | DEFAULT false | Si el destinatario leyó el mensaje |
-| creado_en | timestamp | AUTO | Fecha y hora de envío |
-
-**Relaciones:**
-- N:1 con `chats` (muchos mensajes pertenecen a un chat)
-- N:1 con `usuarios` como remitente (muchos mensajes pertenecen a un usuario)
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
+| tipo | text | DEFAULT 'texto' | 'texto', 'imagen', etc. |
+| id_reporte_mascota | text | NULL | Reporte anclado opcional |
+| leido | boolean | DEFAULT false | Si fue leído |
+| creado_en | timestamp | AUTO | Fecha de envío |
 
 ---
 
-## Sistema de Comparación IA
+## 🤖 5. Módulo de Inteligencia Artificial
 
-### intento_comparacions
-Registro de cada vez que un usuario sube una foto para buscar a su mascota mediante IA.
+Uso de modelos vectoriales (pgvector) para buscar mascotas perdidas a partir de fotografías.
+
+### `intento_comparacions`
+Registro de la imagen subida para iniciar la búsqueda.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_intento_comparacion | varchar(10) | PK | ID generado con NanoID |
 | id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario que realizó la búsqueda |
 | imagen_subida | varchar | NOT NULL | URL de la imagen subida para comparar |
-| estado | varchar | DEFAULT 'pendiente' | `pendiente` \| `procesando` \| `completado` \| `fallido` |
-| creado_en | timestamp | AUTO | Fecha y hora del intento |
+| estado | varchar | DEFAULT 'pendiente' | pendiente, procesando, completado, fallido |
+| creado_en | timestamp | AUTO | Fecha del intento |
 
-**Relaciones:**
-- N:1 con `usuarios` (muchos intentos pertenecen a un usuario)
-- 1:N con `coincidencia_comparacions` (un intento genera muchas coincidencias)
-
-**Flujo:**
-1. Usuario sube imagen → se crea registro con estado `pendiente`
-2. Worker de IA procesa → estado cambia a `procesando`
-3. Se generan embeddings y se comparan → estado `completado`
-4. Se crean registros en `coincidencia_comparacions` con los matches
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### coincidencia_comparacions
-Resultados de la IA para un intento de comparación. Por cada mascota que coincide se genera una fila con su puntaje.
+### `coincidencia_comparacions`
+Mascotas devueltas como "Match" a partir de un intento de comparación.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_coincidencia | varchar(10) | PK | ID generado con NanoID |
-| id_intento | varchar(10) | FK → intento_comparacions, NOT NULL | Intento que generó esta coincidencia |
+| id_intento | varchar(10) | FK → intento_comparacions, NOT NULL | Intento origen |
 | id_reporte_mascota_coincidente | varchar(10) | FK → reporte_mascotas, NOT NULL | Reporte que coincide |
-| puntaje_similitud | float | | Valor entre 0 y 1 dado por la IA (cosine similarity) |
-| revisado_por_usuario | boolean | DEFAULT false | Si el usuario ya vio este resultado |
-| creado_en | timestamp | AUTO | Fecha y hora del match |
+| puntaje_similitud | float | | Nivel de confianza de la IA |
+| revisado_por_usuario | boolean | DEFAULT false | Si el usuario ya lo revisó |
+| creado_en | timestamp | AUTO | Fecha del match |
 
-**Relaciones:**
-- N:1 con `intento_comparacions` (muchas coincidencias pertenecen a un intento)
-- N:1 con `reporte_mascotas` (muchas coincidencias apuntan a un reporte)
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### limite_comparacion_usuarios
-Controla cuántos intentos de comparación por IA le quedan a cada usuario. En el futuro puede aumentarse si el usuario paga.
+### `limite_comparacion_usuarios`
+Control de cuota para realizar búsquedas.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_limite_comparacion | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | varchar(10) | FK → usuarios, UNIQUE, NOT NULL | Usuario al que pertenece el límite |
-| intentos_usados | int | DEFAULT 0 | Cuántos intentos ya usó |
-| intentos_maximos | int | DEFAULT 3 | Límite permitido (aumenta con plan premium) |
-| actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
-
-**Relaciones:**
-- 1:1 con `usuarios` (cada usuario tiene un único límite)
-
-**Lógica de negocio:**
-- Usuarios gratuitos: 3 intentos
-- Usuarios premium: límite mayor (configurable)
-- Se incrementa `intentos_usados` cada vez que se crea un `intento_comparacions`
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
+| id_usuario | varchar(10) | FK → usuarios, UNIQUE, NOT NULL | Usuario de la cuota |
+| intentos_usados | int | DEFAULT 0 | Cuántos intentos usó |
+| intentos_maximos | int | DEFAULT 3 | Límite permitido |
+| actualizado_en | timestamp | AUTO | Fecha de actualización |
 
 ---
 
-## Sistema de Moderación
+## ⚖️ 6. Módulo de Moderación y Sistema
 
-### registro_moderacions
-Registra todas las acciones tomadas por los moderadores del sistema.
+Control, penalizaciones y notificaciones de todo el sistema.
+
+### `denuncia`
+Reportes sobre comportamiento o contenido inapropiado.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_denuncia | text | PK | ID generado con NanoID |
+| id_denunciante | text | FK → usuarios, NOT NULL | Denunciante |
+| tipo_objetivo | text | NOT NULL | reporte, comentario, perfil |
+| id_objetivo | text | NOT NULL | ID del objeto denunciado |
+| motivo | text | NOT NULL | spam, acoso, etc. |
+| descripcion | text | NULL | Detalles |
+| estado | text | DEFAULT 'pendiente' | pendiente, revisada, descartada |
+| revisado_en | timestamp | NULL | Fecha de revisión |
+| creado_en | timestamp | AUTO | Fecha de creación |
+
+### `registro_moderacions`
+Auditoría de acciones realizadas por el Staff (bans, deletes).
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_moderacion | uuid | PK | ID generado por PostgreSQL |
-| id_usuario_moderador | uuid | FK → usuarios, NOT NULL | Moderador que realizó la acción |
-| accion | varchar | NOT NULL | `eliminar_publicacion` \| `banear_usuario` \| `eliminar_comentario` |
-| tipo_objetivo | varchar | NOT NULL | `reporte` \| `comentario` \| `usuario` |
-| id_objetivo | uuid | NOT NULL | ID del objeto moderado |
-| razon | varchar | NOT NULL | Justificación de la acción |
-| revertido | boolean | DEFAULT false | Si la acción fue revertida |
-| id_usuario_revertidor | uuid | FK → usuarios, NULL | Quién revirtió la acción |
-| revertido_en | timestamp | NULL | Fecha y hora de reversión |
-| creado_en | timestamp | AUTO | Fecha y hora de la acción |
+| id_usuario_moderador | text | FK → usuarios, NOT NULL | Staff |
+| accion | text | NOT NULL | eliminar_publicacion, banear_usuario |
+| tipo_objetivo | text | NOT NULL | reporte, comentario, usuario |
+| id_objetivo | text | NOT NULL | ID del objeto moderado |
+| razon | text | NOT NULL | Justificación |
+| dias_baneado | bigint | NULL | Días aplicados |
+| tipo_restriccion | text | NULL | Tipo de restricción (chat, publicacion, etc) |
+| revertido | boolean | DEFAULT false | Si fue anulado |
+| id_usuario_revertidor | text | FK → usuarios, NULL | Admin que anuló |
+| revertido_en | timestamp | NULL | Fecha de anulación |
+| creado_en | timestamp | AUTO | Fecha de acción |
 
-**Relaciones:**
-- N:1 con `usuarios` como moderador (muchas acciones pertenecen a un moderador)
-- N:1 con `usuarios` como revertidor (muchas reversiones pertenecen a un admin)
-
-**Flujo:**
-1. Moderador elimina contenido o banea usuario → se crea registro
-2. Admin puede revertir → se actualiza `revertido = true` y se registra quién y cuándo
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### solicitud_desbaneos
-Gestiona las apelaciones de usuarios baneados del sistema.
+### `solicitud_desbaneos`
+Apelaciones de los usuarios para levantar sanciones.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_solicitud_desbaneo | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario baneado que solicita desbaneo |
-| mensaje | text | NOT NULL | Justificación del usuario |
-| estado | varchar | DEFAULT 'pendiente' | `pendiente` \| `aceptado` \| `rechazado` |
-| respuesta | text | NULL | Respuesta del moderador |
-| id_usuario_moderador | varchar(10) | FK → usuarios, NULL | Moderador que revisó la solicitud |
-| revisado_en | timestamp | NULL | Fecha y hora de revisión |
-| creado_en | timestamp | AUTO | Fecha y hora de la solicitud |
+| id_solicitud_desbaneo | uuid | PK | ID de PostgreSQL |
+| id_usuario | text | FK → usuarios, NOT NULL | Usuario baneado |
+| mensaje | text | NOT NULL | Apelación |
+| imagenes | text[] | NULL | Evidencias en imágenes |
+| estado | text | DEFAULT 'pendiente' | pendiente, aceptado, rechazado |
+| respuesta | text | NULL | Respuesta del staff |
+| id_usuario_moderador | text | FK → usuarios, NULL | Moderador a cargo |
+| revisado_en | timestamp | NULL | Fecha de revisión |
+| creado_en | timestamp | AUTO | Fecha de apelación |
 
-**Relaciones:**
-- N:1 con `usuarios` como solicitante (muchas solicitudes pertenecen a un usuario)
-- N:1 con `usuarios` como moderador (muchas revisiones pertenecen a un moderador)
-
-**Flujo:**
-1. Usuario baneado envía solicitud → estado `pendiente`
-2. Moderador revisa → cambia a `aceptado` o `rechazado`
-3. Si se acepta, se actualiza `usuarios.esta_baneado = false`
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### usuario_bloqueados
-Gestiona la lista de usuarios bloqueados por otros usuarios (bloqueo personal, no baneo del sistema).
+### `notificacions`
+Registro de notificaciones enviadas.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_usuario_bloqueado | uuid | PK | ID generado por PostgreSQL |
-| id_usuario_que_bloquea | uuid | FK → usuarios, NOT NULL | Usuario que realiza el bloqueo |
-| id_usuario_que_es_bloqueado | uuid | FK → usuarios, NOT NULL | Usuario que es bloqueado |
-| razon | text | | Motivo del bloqueo (opcional) |
-| creado_en | timestamp | AUTO | Fecha y hora del bloqueo |
-
-**Relaciones:**
-- N:1 con `usuarios` como bloqueador (un usuario puede bloquear a muchos)
-- N:1 con `usuarios` como bloqueado (un usuario puede ser bloqueado por muchos)
-
-**Lógica de negocio:**
-- Si A bloquea a B, B no puede:
-  - Ver reportes de A
-  - Comentar en reportes de A
-  - Enviar mensajes a A
-- Es unidireccional: B puede seguir viendo a A a menos que B también bloquee a A
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### denuncias
-Reportes realizados por usuarios sobre contenido inapropiado.
-
-| Campo | Tipo | Restricciones | Descripción |
-|---|---|---|---|
-| id_denuncia | varchar(10) | PK | ID generado con NanoID |
-| id_denunciante | varchar(10) | FK → usuarios, NOT NULL | Usuario que realiza la denuncia |
-| tipo_objetivo | varchar | NOT NULL | `reporte` \| `comentario` \| `perfil` |
-| id_objetivo | varchar(10) | NOT NULL | ID del objeto denunciado |
-| motivo | varchar | NOT NULL | `spam` \| `contenido_inapropiado` \| `informacion_falsa` \| `acoso` \| `otro` |
-| descripcion | text | | Detalles adicionales |
-| estado | varchar | DEFAULT 'pendiente' | `pendiente` \| `revisada` \| `descartada` |
+| id_notificacion | text | PK | ID generado con NanoID |
+| id_usuario | text | FK → usuarios, NOT NULL | Receptor |
+| id_actor | text | FK → usuarios, NULL | Emisor (opcional) |
+| tipo | text | NOT NULL | LIKE, COMENTARIO, MATCH_IA |
+| mensaje | text | NOT NULL | Texto de la alerta |
+| entidad_tipo | text | NULL | REPORTE, USUARIO, etc |
+| id_entidad | text | NULL | ID de entidad para enlace rápido |
+| leido | boolean | DEFAULT false | Estado de lectura |
+| leido_en | timestamp | NULL | Fecha de lectura |
 | creado_en | timestamp | AUTO | Fecha de creación |
-| revisado_en | timestamp | | Fecha de revisión por staff |
 
-**Relaciones:**
-- N:1 con `usuarios` (muchas denuncias realizadas por un usuario)
-- Relación polimórfica manual con `reporte_mascotas`, `comentario_reportes` o `usuarios` según `tipo_objetivo`.
-
----
-
-## Auditoría y Logs
-
-### historial_reporte_mascotas
-Auditoría de cambios en los reportes. Cada vez que se edita un campo se registra una fila.
-
-| Campo | Tipo | Restricciones | Descripción |
-|---|---|---|---|
-| id_historial_reporte | uuid | PK | ID generado por PostgreSQL |
-| id_reporte_mascota | varchar(10) | FK → reporte_mascotas, NOT NULL | Reporte modificado |
-| campo_modificado | varchar | NOT NULL | Nombre del campo que cambió |
-| valor_anterior | text | | Valor antes del cambio |
-| valor_nuevo | text | | Valor después del cambio |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Quién hizo el cambio |
-| modificado_en | timestamp | AUTO | Fecha y hora del cambio |
-
-**Relaciones:**
-- N:1 con `reporte_mascotas` (muchos cambios pertenecen a un reporte)
-- N:1 con `usuarios` (muchos cambios pertenecen a un usuario)
-
-**Ejemplo de uso:**
-```
-campo_modificado: "estado"
-valor_anterior: "2" (perdido)
-valor_nuevo: "1" (encontrado)
-```
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### registro_usos
-Log de auditoría y analytics de acciones realizadas por los usuarios.
+### `registro_usos`
+Analíticas internas de sistema.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_registro_uso | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario que realizó la acción |
-| accion | varchar | NOT NULL | `comparar` \| `publicar` \| `editar` \| `eliminar` |
-| entidad_tipo | varchar | | `reporte` \| `comparacion` \| `comentario` |
-| id_entidad | varchar(10) | | ID del objeto sobre el que actuó |
-| ip | varchar | | IP desde donde se realizó la acción |
-| creado_en | timestamp | AUTO | Fecha y hora de la acción |
-
-**Relaciones:**
-- N:1 con `usuarios` (muchos registros pertenecen a un usuario)
-
-**Uso:**
-- Analytics: reportes de actividad, usuarios más activos
-- Auditoría: rastrear acciones sospechosas
-- Compliance: cumplir con regulaciones de privacidad
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-### notificacions
-Centraliza las alertas del sistema enviadas a los usuarios para mostrar en tiempo real o diferido.
-
-| Campo | Tipo | Restricciones | Descripción |
-|---|---|---|---|
-| id_notificacion | varchar(10) | PK | ID generado con NanoID |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario que recibe la notificación |
-| id_actor | varchar(10) | FK → usuarios, NULL | Usuario que disparó la acción (ej: quien dio like) |
-| tipo | varchar | NOT NULL | `LIKE`, `COMENTARIO`, `RESPUESTA`, `MATCH_IA`, `MODERACION` |
-| mensaje | text | NOT NULL | Texto descriptivo de la notificación |
-| entidad_tipo | varchar | | `REPORTE`, `COMENTARIO`, `DENUNCIA`, `USUARIO` |
-| id_entidad | varchar(10) | | ID del objeto relacionado para redirección |
-| leido | boolean | DEFAULT false | Si el usuario leyó la notificación |
-| leido_en | timestamp | NULL | Fecha y hora de lectura |
-| creado_en | timestamp | AUTO | Fecha y hora de creación |
-
-**Relaciones:**
-- N:1 con `usuarios` (destinatario)
-- N:1 con `usuarios` (actor)
-
-**Tipos de notificaciones:**
-- `LIKE`: "A [Actor] le gustó tu reporte"
-- `COMENTARIO`: "[Actor] comentó en tu reporte"
-- `RESPUESTA`: "[Actor] respondió a tu comentario"
-- `MATCH_IA`: "¡Encontramos una mascota similar a la tuya!"
-- `MODERACION`: "Tu contenido fue moderado por [Razon]"
-
-**Nota:** Esta funcionalidad está definida en el modelo pero no implementada en los handlers actuales.
-
----
-
-## Notas Técnicas
-
-### Tipos de ID
-El proyecto usa dos estrategias de generación de IDs:
-
-1. **NanoID (varchar 10)**: Para entidades de uso frecuente
-   - `usuarios`, `reporte_mascotas`, `imagen_mascotas`, `comentario_reportes`, `like_reportes`, `chats`, `mensajes`, `notificacions`
-   - Ventajas: más cortos, legibles en URLs, colisión prácticamente imposible
-
-2. **UUID**: Para entidades de auditoría y moderación
-   - `historial_reporte_mascotas`, `intento_comparacions`, `coincidencia_comparacions`, `limite_comparacion_usuarios`, `registro_usos`, `registro_moderacions`, `solicitud_desbaneos`, `usuario_bloqueados`
-   - Ventajas: estándar PostgreSQL, generación nativa
-
-**Inconsistencia detectada:** Algunas entidades mezclan tipos (ej: `historial_reporte_mascotas` usa uuid pero referencia varchar). Esto debe corregirse en una migración futura.
-
-### Extensiones PostgreSQL Requeridas
-
-```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-```
-
-La extensión `pgvector` es necesaria para el campo `embedding` en `imagen_mascotas`.
-
-### Soft Delete vs Hard Delete
-
-- **Soft delete**: `comentario_reportes` (campo `esta_eliminado`)
-- **Hard delete**: `reporte_mascotas`, `usuarios`, `like_reportes`
-
-**Recomendación:** Estandarizar en soft delete para todas las entidades principales para permitir auditoría.
-
-### Índices Recomendados
-
-```sql
--- Búsquedas frecuentes
-CREATE INDEX idx_reportes_estado ON reporte_mascotas(estado);
-CREATE INDEX idx_reportes_ubicacion ON reporte_mascotas USING gin(to_tsvector('spanish', ubicacion));
-CREATE INDEX idx_reportes_creado_en ON reporte_mascotas(creado_en DESC);
-
--- Relaciones
-CREATE INDEX idx_comentarios_reporte ON comentario_reportes(id_reporte_mascota);
-CREATE INDEX idx_comentarios_padre ON comentario_reportes(id_comentario_padre);
-CREATE INDEX idx_likes_reporte ON like_reportes(id_reporte_mascota);
-CREATE INDEX idx_imagenes_reporte ON imagen_mascotas(id_reporte_mascota);
-
--- Búsqueda por vector (pgvector)
-CREATE INDEX idx_imagenes_embedding ON imagen_mascotas USING ivfflat (embedding vector_cosine_ops);
-```
-
-### Migraciones Pendientes
-
-1. Estandarizar tipos de ID (varchar vs uuid)
-2. Agregar constraints de foreign key (actualmente deshabilitadas en GORM)
-3. Agregar índices de performance
-4. Implementar soft delete en todas las entidades principales
-5. Agregar campos `creado_por` y `actualizado_por` para auditoría completa
-
----
-
-## Endpoints Implementados vs Definidos
-
-### ✅ Implementados
-- Autenticación: `POST /auth/login`
-- Reportes: CRUD completo
-- Usuarios: CRUD completo + stats
-- Comentarios: Crear, listar, responder, eliminar
-- Likes: Toggle, obtener estado, historial por usuario
-
-### ❌ No Implementados (solo modelo)
-- Chat y mensajes
-- Sistema de comparación IA (intentos, coincidencias, límites)
-- Sistema de moderación (registros, solicitudes desbaneo)
-- Bloqueo de usuarios
-- Notificaciones
-- Historial de cambios en reportes
-- Registro de uso (analytics)
-- Imágenes en comentarios
-
----
-
-## Diagrama ER Simplificado
-
-```
-┌─────────────┐
-│  usuarios   │
-└──────┬──────┘
-       │
-       ├──────────────────────────────────┐
-       │                                  │
-       ▼                                  ▼
-┌──────────────────┐            ┌─────────────────┐
-│ reporte_mascotas │◄───────────┤ comentario_     │
-└────────┬─────────┘            │   reportes      │
-         │                      └─────────────────┘
-         │                               │
-         ├───────────┐                   │
-         │           │                   │
-         ▼           ▼                   ▼
-┌──────────────┐ ┌──────────┐  ┌──────────────────┐
-│imagen_       │ │  like_   │  │imagen_           │
-│  mascotas    │ │ reportes │  │  comentarios     │
-└──────────────┘ └──────────┘  └──────────────────┘
-```
-
----
-
-**Última actualización:** 2024-04-15  
-**Versión del esquema:** 1.0  
-**Estado:** Documentación completa con todas las relaciones y campos actuales
+| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario activo |
+| accion | varchar | NOT NULL | comparar, publicar, etc |
+| entidad_tipo | varchar | | Tipo de entidad tocada |
+| id_entidad | varchar(10) | | ID de la entidad |
+| ip | varchar | | IP de origen |
+| creado_en | timestamp | AUTO | Fecha de la acción |

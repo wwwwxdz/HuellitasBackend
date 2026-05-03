@@ -69,41 +69,6 @@ func main() {
 		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
 	}
 
-	// Migración manual forzada para cambiar varchar(10) a text (GORM a veces falla en esto con Postgres)
-	log.Println("Ejecutando migraciones manuales de tipos de datos...")
-	manualMigrations := []string{
-		"ALTER TABLE usuarios ALTER COLUMN id_usuario TYPE text",
-		"ALTER TABLE roles ALTER COLUMN id_role TYPE text",
-		"ALTER TABLE reporte_mascotas ALTER COLUMN id_reporte_mascota TYPE text",
-		"ALTER TABLE reporte_mascotas ALTER COLUMN id_usuario TYPE text",
-		"ALTER TABLE reporte_mascotas ALTER COLUMN id_chat TYPE text",
-		"ALTER TABLE imagen_mascotas ALTER COLUMN id_imagen_mascota TYPE text",
-		"ALTER TABLE imagen_mascotas ALTER COLUMN id_reporte_mascota TYPE text",
-		"ALTER TABLE mensajes ALTER COLUMN id_mensaje TYPE text",
-		"ALTER TABLE mensajes ALTER COLUMN id_chat TYPE text",
-		"ALTER TABLE mensajes ALTER COLUMN id_remitente TYPE text",
-		"ALTER TABLE chats ALTER COLUMN id_chat TYPE text",
-		"ALTER TABLE chats ALTER COLUMN id_usuario_uno TYPE text",
-		"ALTER TABLE chats ALTER COLUMN id_usuario_dos TYPE text",
-		"ALTER TABLE historial_reporte_mascotas ALTER COLUMN id_historial_reporte TYPE text",
-		"ALTER TABLE historial_reporte_mascotas ALTER COLUMN id_reporte_mascota TYPE text",
-		"ALTER TABLE historial_reporte_mascotas ALTER COLUMN id_usuario TYPE text",
-		"ALTER TABLE notificaciones ALTER COLUMN id_notificacion TYPE text",
-		"ALTER TABLE notificaciones ALTER COLUMN id_usuario TYPE text",
-		"ALTER TABLE notificaciones ALTER COLUMN id_actor TYPE text",
-		"ALTER TABLE notificaciones ALTER COLUMN id_entidad TYPE text",
-		"ALTER TABLE like_reportes ALTER COLUMN id_usuario TYPE text",
-		"ALTER TABLE like_reportes ALTER COLUMN id_reporte_mascota TYPE text",
-		"ALTER TABLE like_comentarios ALTER COLUMN id_usuario TYPE text",
-		"ALTER TABLE like_comentarios ALTER COLUMN id_comentario TYPE text",
-	}
-
-	for _, sql := range manualMigrations {
-		if err := db.Exec(sql).Error; err != nil {
-			log.Printf("Aviso en migración manual (%s): %v", sql, err)
-		}
-	}
-
 	// Migrar el esquema en orden de dependencias (primero tablas sin FK.)
 	if err := db.AutoMigrate(
 		// Nivel 0 - Sin dependencias
@@ -137,24 +102,22 @@ func main() {
 	}
 
 	// Inicializar dependencias (Inyección de dependencias)
-	reporteRepo    := persistence.NewPostgresReporteMascotaRepository(db)
-	historialRepo  := persistence.NewPostgresHistorialRepository(db)
-	reporteUC      := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo)
+	reporteRepo := persistence.NewPostgresReporteMascotaRepository(db)
+	historialRepo := persistence.NewPostgresHistorialRepository(db)
+	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
-	roleRepo       := persistence.NewPostgresRoleRepository(db)
-	roleUC         := usecase.NewRoleUseCase(roleRepo)
-	roleHandler    := handlers.NewRoleHandler(roleUC)
+	roleRepo := persistence.NewPostgresRoleRepository(db)
+	roleUC := usecase.NewRoleUseCase(roleRepo)
+	roleHandler := handlers.NewRoleHandler(roleUC)
 
-	usuarioRepo    := persistence.NewPostgresUsuarioRepository(db)
-	emailService   := service.NewEmailService()
-	usuarioUC      := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, emailService)
+	usuarioRepo := persistence.NewPostgresUsuarioRepository(db)
+	emailService := service.NewEmailService()
+	usuarioUC := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, emailService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
 
-	authUC      := usecase.NewAuthUseCase(usuarioRepo)
+	authUC := usecase.NewAuthUseCase(usuarioRepo)
 	authHandler := handlers.NewAuthHandler(authUC)
-
-
 
 	// Notificaciones (singleton hub)
 	notifHub := ws.GetNotificationHub()
@@ -174,24 +137,24 @@ func main() {
 	likeComentarioUC := usecase.NewLikeComentarioUseCase(likeComentarioRepo, notifUC, comentarioRepo)
 	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioUC, likeComentarioRepo)
 
-	solicitudDesbaneoRepo    := persistence.NewPostgresSolicitudDesbaneoRepository(db)
-	solicitudDesbaneoUC      := usecase.NewSolicitudDesbaneoUseCase(solicitudDesbaneoRepo, usuarioRepo)
+	solicitudDesbaneoRepo := persistence.NewPostgresSolicitudDesbaneoRepository(db)
+	solicitudDesbaneoUC := usecase.NewSolicitudDesbaneoUseCase(solicitudDesbaneoRepo, usuarioRepo)
 	solicitudDesbaneoHandler := handlers.NewSolicitudDesbaneoHandler(solicitudDesbaneoUC)
 
-	amistadRepo    := persistence.NewPostgresAmistadRepository(db)
-	amistadUC      := usecase.NewAmistadUseCase(amistadRepo, usuarioRepo)
+	amistadRepo := persistence.NewPostgresAmistadRepository(db)
+	amistadUC := usecase.NewAmistadUseCase(amistadRepo, usuarioRepo)
 	amistadHandler := handlers.NewAmistadHandler(amistadUC)
 
-	chatRepo    := persistence.NewPostgresChatRepository(db)
-	chatUC      := usecase.NewChatUseCase(chatRepo, usuarioRepo)
+	chatRepo := persistence.NewPostgresChatRepository(db)
+	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo)
 	chatHandler := handlers.NewChatHandler(chatUC)
 
-	moderacionRepo    := persistence.NewPostgresModeracionRepository(db)
-	moderacionUC      := usecase.NewModeracionUseCase(moderacionRepo, usuarioRepo, comentarioRepo, reporteRepo)
+	moderacionRepo := persistence.NewPostgresModeracionRepository(db)
+	moderacionUC := usecase.NewModeracionUseCase(moderacionRepo, usuarioRepo, comentarioRepo, reporteRepo)
 	moderacionHandler := handlers.NewModeracionHandler(moderacionUC)
 
-	denunciaRepo    := persistence.NewPostgresDenunciaRepository(db)
-	denunciaUC      := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo)
+	denunciaRepo := persistence.NewPostgresDenunciaRepository(db)
+	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo)
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	// Iniciar servidor HTTP
@@ -214,10 +177,10 @@ func main() {
 func seedRoles(db *gorm.DB) {
 	roles := []entity.Role{
 		{
-			IDRole: "admin", 
-			Nombre: "Administrador", 
-			Slug: "admin", 
-			Color: "#ef4444", 
+			IDRole:      "admin",
+			Nombre:      "Administrador",
+			Slug:        "admin",
+			Color:       "#ef4444",
 			Descripcion: "Acceso total al sistema",
 			Permisos: entity.PermisoList{
 				{Vista: "dashboard", Acciones: []string{"leer"}},
@@ -226,10 +189,10 @@ func seedRoles(db *gorm.DB) {
 			},
 		},
 		{
-			IDRole: "mod", 
-			Nombre: "Moderador", 
-			Slug: "moderator", 
-			Color: "#a855f7", 
+			IDRole:      "mod",
+			Nombre:      "Moderador",
+			Slug:        "moderator",
+			Color:       "#a855f7",
 			Descripcion: "Gestión de reportes y usuarios",
 			Permisos: entity.PermisoList{
 				{Vista: "reportes", Acciones: []string{"leer", "crear", "editar", "eliminar"}},
@@ -238,10 +201,10 @@ func seedRoles(db *gorm.DB) {
 			},
 		},
 		{
-			IDRole: "user", 
-			Nombre: "Usuario", 
-			Slug: "user", 
-			Color: "#6366f1", 
+			IDRole:      "user",
+			Nombre:      "Usuario",
+			Slug:        "user",
+			Color:       "#6366f1",
 			Descripcion: "Usuario estándar",
 			Permisos: entity.PermisoList{
 				{Vista: "reportes", Acciones: []string{"leer", "crear"}},

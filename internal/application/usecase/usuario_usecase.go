@@ -127,7 +127,7 @@ func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier st
 
 	// Generar código de 6 dígitos
 	b := make([]byte, 3)
-	rand.Read(b)
+	_, _ = rand.Read(b)
 	code := fmt.Sprintf("%06d", (uint32(b[0])<<16|uint32(b[1])<<8|uint32(b[2]))%1000000)
 
 	// Guardar en DB
@@ -152,7 +152,7 @@ func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email str
 
 	// 2. Generar código de 6 dígitos
 	b := make([]byte, 3)
-	rand.Read(b)
+	_, _ = rand.Read(b)
 	code := fmt.Sprintf("%06d", (uint32(b[0])<<16|uint32(b[1])<<8|uint32(b[2]))%1000000)
 
 	expires := time.Now().Add(10 * time.Minute)

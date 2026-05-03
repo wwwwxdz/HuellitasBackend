@@ -50,7 +50,7 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 	// --- Notificación ---
 	reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
 	if err == nil && reporte.IDUsuario != idUsuario {
-		uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   reporte.IDUsuario,
 			IDActor:     idUsuario,
 			Tipo:        "COMENTARIO",
@@ -84,7 +84,7 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 	// --- Notificación al dueño del comentario padre ---
 	padre, err := uc.repo.FindByID(ctx, idComentarioPadre)
 	if err == nil && padre.IDUsuario != idUsuario {
-		uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   padre.IDUsuario,
 			IDActor:     idUsuario,
 			Tipo:        "RESPUESTA",
