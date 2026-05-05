@@ -4,7 +4,7 @@ package dto
 type CreateReporteMascotaRequest struct {
 	IDUsuario                 string  `json:"id_usuario" binding:"required"`
 	Tipo                      string  `json:"tipo" binding:"required" example:"perro"`
-	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3" example:"2"` // 1=encontrado 2=perdido 3=avistado
+	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3 4" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido
 	Raza                      string  `json:"raza" example:"Labrador"`
 	Nombre                    string  `json:"nombre" example:"Fido"`
 	Sexo                      string  `json:"sexo" example:"M"`
@@ -39,7 +39,7 @@ type UpdateReporteMascotaRequest struct {
 	Pelo                      string  `json:"pelo" example:"corto"`
 	CaracteristicasEspeciales string  `json:"caracteristicas_especiales" example:"mancha en la oreja"`
 	Descripcion               string  `json:"descripcion" example:"Se alcanzó a ver por el mercado"`
-	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado
+	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido
 	Latitud                   float64 `json:"latitud" example:"-12.046374"`
 	Longitud                  float64 `json:"longitud" example:"-77.042793"`
 	Radio                     float64 `json:"radio" example:"500.0"`
@@ -50,4 +50,5 @@ type UpdateReporteMascotaRequest struct {
 	Departamento              string  `json:"departamento"`
 	Provincia                 string  `json:"provincia"`
 	Distrito                  string  `json:"distrito"`
+	Imagenes                  []string `json:"imagenes"`
 }

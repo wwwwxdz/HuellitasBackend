@@ -19,7 +19,32 @@ func NewPostgresUsuarioRepository(db *gorm.DB) repository.UsuarioRepository {
 }
 
 func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.Usuario) error {
-	return r.db.WithContext(ctx).Create(usuario).Error
+	// Manejar id_role como NULL si viene vacío para evitar fallos de FK
+	data := map[string]interface{}{
+		"id_usuario":    usuario.IDUsuario,
+		"nombre":        usuario.Nombre,
+		"email":         usuario.Email,
+		"telefono":      usuario.Telefono,
+		"password":      usuario.Password,
+		"departamento":  usuario.Departamento,
+		"ciudad":        usuario.Ciudad,
+		"provincia":     usuario.Provincia,
+		"distrito":      usuario.Distrito,
+		"foto_perfil":   usuario.FotoPerfil,
+		"bio":           usuario.Bio,
+		"dni_verificado": usuario.DNIVerificado,
+		"esta_baneado":   usuario.EstaBaneado,
+		"creado_en":      usuario.CreadoEn,
+		"actualizado_en": usuario.ActualizadoEn,
+	}
+
+	if usuario.IDRol == "" {
+		data["id_role"] = nil
+	} else {
+		data["id_role"] = usuario.IDRol
+	}
+
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).Create(data).Error
 }
 
 func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*entity.Usuario, error) {
@@ -58,21 +83,30 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 		query = query.Where("nombre ILIKE ? OR email ILIKE ? OR bio ILIKE ?", searchText, searchText, searchText)
 	}
 
-	// Filtro por Rol (buscando por slug en la tabla relacionada)
+	// Filtro por Rol
 	if filters.Rol != "" {
-		query = query.Joins("JOIN roles ON roles.id_role = usuarios.id_rol")
 		if filters.Rol == "staff" {
-			query = query.Where("roles.slug IN (?, ?)", "admin", "moderator")
+			query = query.Joins("JOIN roles ON roles.id_role = usuarios.id_role").
+				Where("roles.slug IN (?, ?)", "admin", "moderator")
+		} else if filters.Rol == "none" {
+			query = query.Where("usuarios.id_role IS NULL")
 		} else {
-			query = query.Where("roles.slug = ?", filters.Rol)
+			query = query.Where("usuarios.id_role = ?", filters.Rol)
 		}
 	}
 
 	// Filtro por Estado
 	if filters.Estado != "" {
+		threshold := time.Now().Add(-5 * time.Minute)
 		switch filters.Estado {
 		case "BANEADO":
 			query = query.Where("esta_baneado = ?", true)
+		case "ONLINE":
+			query = query.Where("ultimo_ping >= ?", threshold)
+		case "OFFLINE":
+			query = query.Where("ultimo_ping < ? OR ultimo_ping IS NULL", threshold)
+		case "LIMPIO":
+			query = query.Where("esta_baneado = ?", false)
 		}
 	}
 
@@ -151,17 +185,24 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"distrito":        usuario.Distrito,
 		"bio":             usuario.Bio,
 		"foto_perfil":     usuario.FotoPerfil,
-		"id_role":          usuario.IDRol,
 		"esta_baneado":    usuario.EstaBaneado,
 		"dni_verificado":  usuario.DNIVerificado,
 		"recovery_code":   usuario.RecoveryCode,
 		"recovery_expires": usuario.RecoveryExpires,
 		"actualizado_en":  usuario.ActualizadoEn,
 	}
+
+	if usuario.IDRol == "" {
+		updates["id_role"] = nil
+	} else {
+		updates["id_role"] = usuario.IDRol
+	}
+
 	// Solo actualizar password si viene con valor
 	if usuario.Password != "" {
 		updates["password"] = usuario.Password
 	}
+
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", usuario.IDUsuario).
 		Updates(updates).Error

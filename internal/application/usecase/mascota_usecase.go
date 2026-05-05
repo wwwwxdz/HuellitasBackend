@@ -140,6 +140,12 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 		reporte.Ubicacion = geocodificarUbicacion(reporte.Latitud, reporte.Longitud)
 	}
 
+	for i := range reporte.Imagenes {
+		imgID := uuid.New().String()
+		reporte.Imagenes[i].IDImagenMascota = imgID
+		reporte.Imagenes[i].IDReporteMascota = reporte.IDReporteMascota
+	}
+
 	// 5. Guardar el reporte actualizado
 	if err := uc.repo.Update(ctx, reporte); err != nil {
 		return err

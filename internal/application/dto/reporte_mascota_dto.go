@@ -16,7 +16,7 @@ type ReporteMascotaDTO struct {
 	Pelo                      string             `json:"pelo"`
 	CaracteristicasEspeciales string             `json:"caracteristicas_especiales"`
 	Descripcion               string             `json:"descripcion"`
-	Estado                    int                `json:"estado"` // 1=encontrado 2=perdido 3=avistado
+	Estado                    int                `json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido
 	Latitud                   float64            `json:"latitud"`
 	Longitud                  float64            `json:"longitud"`
 	FechaAvistamiento         string             `json:"fecha_avistamiento"`

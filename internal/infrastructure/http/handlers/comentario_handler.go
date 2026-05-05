@@ -110,8 +110,9 @@ func (h *ComentarioHandler) Listar(c *gin.Context) {
 func (h *ComentarioHandler) Eliminar(c *gin.Context) {
 	idComentario := c.Param("comentario_id")
 	idUsuario, _ := c.Get("id_usuario")
+	rol, _ := c.Get("rol")
 
-	if err := h.useCase.Eliminar(c.Request.Context(), idComentario, idUsuario.(string)); err != nil {
+	if err := h.useCase.Eliminar(c.Request.Context(), idComentario, idUsuario.(string), rol.(string)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

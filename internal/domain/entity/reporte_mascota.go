@@ -7,6 +7,7 @@ const (
 	EstadoEncontrado = 1
 	EstadoPerdido    = 2
 	EstadoAvistado   = 3
+	EstadoReunido    = 4
 )
 
 // ReporteMascota representa el reporte de una mascota perdida, encontrada o avistada.
@@ -24,7 +25,7 @@ type ReporteMascota struct {
 	Pelo                      string    `json:"pelo"`
 	CaracteristicasEspeciales string    `json:"caracteristicas_especiales"`
 	Descripcion               string    `json:"descripcion"`
-	Estado                    int       `gorm:"default:2" json:"estado"` // 1=encontrado 2=perdido 3=avistado
+	Estado                    int       `gorm:"default:2" json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido
 	Latitud                   float64   `json:"latitud"`
 	Longitud                  float64   `json:"longitud"`
 	Radio                     float64   `json:"radio"`

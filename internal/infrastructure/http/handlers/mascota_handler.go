@@ -96,7 +96,7 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 // @Tags         reportes
 // @Produce      json
 // @Param        search     query     string  false  "Buscar por nombre"
-// @Param        estado     query     int     false  "Filtrar por estado (1=encontrado 2=perdido 3=avistado)"
+// @Param        estado     query     int     false  "Filtrar por estado (1=encontrado 2=perdido 3=avistado 4=reunido)"
 // @Param        ubicacion  query     string  false  "Filtrar por ubicación"
 // @Param        start_date query     string  false  "Fecha inicio (YYYY-MM-DD)"
 // @Param        end_date   query     string  false  "Fecha fin (YYYY-MM-DD)"
@@ -228,6 +228,14 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		reporte.EstaArchivado = *req.EstaArchivado
 	}
 
+	reporte.Imagenes = make([]entity.ImagenMascota, len(req.Imagenes))
+	for i, url := range req.Imagenes {
+		reporte.Imagenes[i] = entity.ImagenMascota{
+			URL:         url,
+			EsPrincipal: i == 0,
+		}
+	}
+
 	if err := h.useCase.Update(c.Request.Context(), &reporte, idUsuario.(string), rol.(string)); err != nil {
 		if err.Error() == "no tienes permiso para editar este reporte" {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
@@ -291,7 +299,7 @@ func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 }
 // GetStats godoc
 // @Summary      Obtener estadísticas de reportes
-// @Description  Obtiene el conteo total, perdidos, encontrados y avistados
+// @Description  Obtiene el conteo total, perdidos, encontrados, avistados y reunidos
 // @Tags         reportes
 // @Produce      json
 // @Success      200  {object}  map[string]int64
@@ -308,6 +316,7 @@ func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
 		"perdidos":    stats.Perdidos,
 		"encontrados": stats.Encontrados,
 		"avistados":   stats.Avistados,
+		"reunidos":    stats.Reunidos,
 	})
 }
 

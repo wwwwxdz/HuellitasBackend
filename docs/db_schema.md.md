@@ -139,7 +139,7 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | pelo | text | NULL | Tipo de pelo |
 | caracteristicas_especiales | text | NULL | Marcas o señas particulares |
 | descripcion | text | NULL | Descripción detallada |
-| estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado |
+| estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido |
 | latitud | numeric | NULL | Coordenada de latitud |
 | longitud | numeric | NULL | Coordenada de longitud |
 | ubicacion | text | NULL | Texto legible geocodificado |

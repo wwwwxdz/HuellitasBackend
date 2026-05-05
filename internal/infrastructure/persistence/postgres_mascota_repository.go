@@ -160,7 +160,8 @@ func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repos
 		Select(`COUNT(*) as total, 
 			COUNT(*) FILTER (WHERE estado = 1) as encontrados,
 			COUNT(*) FILTER (WHERE estado = 2) as perdidos,
-			COUNT(*) FILTER (WHERE estado = 3) as avistados`).
+			COUNT(*) FILTER (WHERE estado = 3) as avistados,
+			COUNT(*) FILTER (WHERE estado = 4) as reunidos`).
 		Scan(&stats).Error
 	return &stats, err
 }
@@ -181,31 +182,52 @@ func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id stri
 }
 
 func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *entity.ReporteMascota) error {
-	return r.db.WithContext(ctx).Model(reporte).
-		Where("id_reporte_mascota = ?", reporte.IDReporteMascota).
-		Updates(map[string]interface{}{
-			"id_usuario":                  reporte.IDUsuario,
-			"tipo":                        reporte.Tipo,
-			"raza":                        reporte.Raza,
-			"nombre":                      reporte.Nombre,
-			"sexo":                        reporte.Sexo,
-			"tamanio":                     reporte.Tamanio,
-			"color":                       reporte.Color,
-			"color_secundario":            reporte.ColorSecundario,
-			"pelo":                        reporte.Pelo,
-			"caracteristicas_especiales":  reporte.CaracteristicasEspeciales,
-			"descripcion":                 reporte.Descripcion,
-			"estado":                      reporte.Estado,
-			"latitud":                     reporte.Latitud,
-			"longitud":                    reporte.Longitud,
-			"fecha_avistamiento":          reporte.FechaAvistamiento,
-			"hora_avistamiento":           reporte.HoraAvistamiento,
-			"esta_archivado":              reporte.EstaArchivado,
-			"ubicacion":                   reporte.Ubicacion,
-			"departamento":                reporte.Departamento,
-			"provincia":                   reporte.Provincia,
-			"distrito":                    reporte.Distrito,
-		}).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Actualizar campos básicos del reporte
+		if err := tx.Model(reporte).
+			Where("id_reporte_mascota = ?", reporte.IDReporteMascota).
+			Updates(map[string]interface{}{
+				"id_usuario":                 reporte.IDUsuario,
+				"tipo":                        reporte.Tipo,
+				"raza":                        reporte.Raza,
+				"nombre":                      reporte.Nombre,
+				"sexo":                        reporte.Sexo,
+				"tamanio":                     reporte.Tamanio,
+				"color":                       reporte.Color,
+				"color_secundario":            reporte.ColorSecundario,
+				"pelo":                        reporte.Pelo,
+				"caracteristicas_especiales":  reporte.CaracteristicasEspeciales,
+				"descripcion":                 reporte.Descripcion,
+				"estado":                      reporte.Estado,
+				"latitud":                     reporte.Latitud,
+				"longitud":                    reporte.Longitud,
+				"fecha_avistamiento":          reporte.FechaAvistamiento,
+				"hora_avistamiento":           reporte.HoraAvistamiento,
+				"esta_archivado":              reporte.EstaArchivado,
+				"ubicacion":                   reporte.Ubicacion,
+				"departamento":                reporte.Departamento,
+				"provincia":                   reporte.Provincia,
+				"distrito":                    reporte.Distrito,
+				"radio":                       reporte.Radio,
+			}).Error; err != nil {
+			return err
+		}
+
+		// 2. Si se enviaron imágenes nuevas, sincronizarlas
+		if len(reporte.Imagenes) > 0 {
+			// Borrar imágenes anteriores
+			if err := tx.Where("id_reporte_mascota = ?", reporte.IDReporteMascota).Delete(&entity.ImagenMascota{}).Error; err != nil {
+				return err
+			}
+
+			// Insertar nuevas imágenes
+			if err := tx.Create(&reporte.Imagenes).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string) error {

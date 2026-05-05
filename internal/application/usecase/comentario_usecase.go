@@ -13,7 +13,7 @@ type ComentarioUseCase interface {
 	Comentar(ctx context.Context, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error)
 	Responder(ctx context.Context, idComentarioPadre, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error)
 	ListarPorReporte(ctx context.Context, idReporte string) ([]entity.ComentarioReporte, error)
-	Eliminar(ctx context.Context, idComentario, idUsuario string) error
+	Eliminar(ctx context.Context, idComentario, idUsuario, rol string) error
 }
 
 type comentarioUseCase struct {
@@ -101,6 +101,12 @@ func (uc *comentarioUseCase) ListarPorReporte(ctx context.Context, idReporte str
 	return uc.repo.FindByReporte(ctx, idReporte)
 }
 
-func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuario string) error {
+func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuario, rol string) error {
+	// Si es admin o moderador, puede eliminar cualquier comentario
+	if rol == "admin" || rol == "moderador" {
+		return uc.repo.DeleteByModerador(ctx, idComentario)
+	}
+
+	// Si no, solo puede eliminar si es el autor
 	return uc.repo.Delete(ctx, idComentario, idUsuario)
 }
