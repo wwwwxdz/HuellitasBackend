@@ -5,7 +5,7 @@ import (
 )
 
 type Usuario struct {
-	IDUsuario     string      `gorm:"column:id_usuario;type:text;primaryKey" json:"id_usuario"`
+	IDUsuario     string      `gorm:"column:id_usuario;type:uuid;primaryKey" json:"id_usuario"`
 	Nombre        string      `gorm:"not null" json:"nombre"`
 	Email         string      `gorm:"not null;uniqueIndex" json:"email"`
 	Telefono      string      `gorm:"not null" json:"telefono"`
@@ -17,7 +17,7 @@ type Usuario struct {
 	FotoPerfil    string      `json:"foto_perfil"`
 	Bio           string      `json:"bio"`
 	DNIVerificado bool        `gorm:"default:false" json:"dni_verificado"`
-	IDRol         string      `gorm:"column:id_role;type:text" json:"id_role"`
+	IDRol         string      `gorm:"column:id_role;type:uuid" json:"id_role"`
 	Role          *Role       `gorm:"foreignKey:IDRol" json:"role,omitempty"`
 	Permisos      PermisoList `gorm:"type:jsonb;default:'[]'" json:"permisos"` // Permisos adicionales/específicos del usuario
 	EstaBaneado   bool           `gorm:"default:false" json:"esta_baneado"`
@@ -25,6 +25,8 @@ type Usuario struct {
 	Restricciones RestriccionList `gorm:"type:jsonb;default:'[]'" json:"restricciones"`
 	UltimoLogin   *time.Time     `json:"ultimo_login"`
 	UltimoPing    *time.Time  `json:"ultimo_ping"`
+	Ubicacion     *Point      `gorm:"type:geography(Point, 4326)" json:"ubicacion,omitempty"`
+	Radio         *float64    `gorm:"type:numeric" json:"radio"`
 	RecoveryCode  string      `gorm:"column:recovery_code;type:varchar(6)" json:"-"`
 	RecoveryExpires *time.Time `gorm:"column:recovery_expires" json:"-"`
 	CreadoEn      time.Time   `json:"creado_en"`

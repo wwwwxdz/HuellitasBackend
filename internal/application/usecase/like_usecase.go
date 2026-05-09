@@ -38,7 +38,7 @@ func (uc *likeUseCase) Toggle(ctx context.Context, idUsuario, idReporte string) 
 				IDUsuario:   reporte.IDUsuario,
 				IDActor:     idUsuario,
 				Tipo:        "LIKE",
-				Mensaje:     fmt.Sprintf("le dio like a tu reporte de %s", reporte.Tipo),
+				Mensaje:     fmt.Sprintf("le dio like a tu reporte de %s", reporte.Especie.Nombre),
 				EntidadTipo: "REPORTE",
 				IDEntidad:   idReporte,
 			})

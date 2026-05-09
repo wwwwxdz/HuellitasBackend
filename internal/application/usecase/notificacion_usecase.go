@@ -27,14 +27,16 @@ type CrearNotificacionInput struct {
 }
 
 type notificacionUseCase struct {
-	repo repository.NotificacionRepository
-	hub  *ws.NotificationHub
+	repo        repository.NotificacionRepository
+	usuarioRepo repository.UsuarioRepository
+	hub         *ws.NotificationHub
 }
 
-func NewNotificacionUseCase(repo repository.NotificacionRepository, hub *ws.NotificationHub) NotificacionUseCase {
+func NewNotificacionUseCase(repo repository.NotificacionRepository, usuarioRepo repository.UsuarioRepository, hub *ws.NotificationHub) NotificacionUseCase {
 	return &notificacionUseCase{
-		repo: repo,
-		hub:  hub,
+		repo:        repo,
+		usuarioRepo: usuarioRepo,
+		hub:         hub,
 	}
 }
 
@@ -52,6 +54,14 @@ func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNo
 
 	if err := uc.repo.Create(ctx, notif); err != nil {
 		return err
+	}
+
+	// Poblamos el actor para que el WebSocket lleve la info completa (foto, nombre)
+	if notif.IDActor != "" {
+		actor, err := uc.usuarioRepo.GetByID(ctx, notif.IDActor)
+		if err == nil && actor != nil {
+			notif.Actor = *actor
+		}
 	}
 
 	// Enviar por WebSocket si el usuario está conectado

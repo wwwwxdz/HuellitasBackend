@@ -12,7 +12,8 @@ type ReporteFiltros struct {
 	Departamento    string  // busca en departamento
 	Provincia       string  // busca en provincia
 	Distrito        string  // busca en distrito
-	Tipo            string  // perro, gato, etc.
+	IDEspecie       string  // id de la especie
+	IDRaza          string  // id de la raza
 	IDUsuario       string  // filtrar por usuario creador
 	IDUsuarioActual string  // para saber si el usuario actual dio like
 	StartDate       string  // YYYY-MM-DD

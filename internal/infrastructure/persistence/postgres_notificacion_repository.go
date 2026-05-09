@@ -22,13 +22,13 @@ func (r *postgresNotificacionRepository) Create(ctx context.Context, n *entity.N
 }
 
 func (r *postgresNotificacionRepository) FindAllByUser(ctx context.Context, idUsuario string, limit, offset int) ([]entity.Notificacion, int64, error) {
-	var notificaciones []entity.Notificacion
+	notificaciones := make([]entity.Notificacion, 0)
 	var total int64
 
 	query := r.db.WithContext(ctx).Model(&entity.Notificacion{}).Where("id_usuario = ?", idUsuario)
 
 	if err := query.Count(&total).Error; err != nil {
-		return nil, 0, err
+		return notificaciones, 0, err
 	}
 
 	err := query.Preload("Actor").Order("creado_en DESC").Limit(limit).Offset(offset).Find(&notificaciones).Error

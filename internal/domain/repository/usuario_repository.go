@@ -30,6 +30,9 @@ type UsuarioRepository interface {
 	ClearUltimoPing(ctx context.Context, id string) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	UpdatePassword(ctx context.Context, id string, hashedPass string) error
+	FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64) ([]entity.Usuario, error)
+	SearchMentions(ctx context.Context, query string, limit int) ([]entity.Usuario, error)
+	GetByNames(ctx context.Context, names []string) ([]entity.Usuario, error)
 	Delete(ctx context.Context, id string) error
 }
 

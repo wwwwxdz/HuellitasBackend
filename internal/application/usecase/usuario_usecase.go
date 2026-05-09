@@ -10,7 +10,7 @@ import (
 	"mascotas/internal/infrastructure/service"
 	"time"
 
-	gonanoid "github.com/matoous/go-nanoid/v2"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -26,6 +26,8 @@ type UsuarioUseCase interface {
 	RequestRegistrationCode(ctx context.Context, email string) error
 	ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error
 	RegisterWithCode(ctx context.Context, email, code, nombre, password string) (*entity.Usuario, error)
+	SearchMentions(ctx context.Context, query string) ([]entity.Usuario, error)
+	GetByNames(ctx context.Context, names []string) ([]entity.Usuario, error)
 	Delete(ctx context.Context, id string) error
 }
 
@@ -40,12 +42,8 @@ func NewUsuarioUseCase(repo repository.UsuarioRepository, roleRepo repository.Ro
 }
 
 func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario) error {
-	// Generar NanoID de 10 caracteres
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return err
-	}
-	usuario.IDUsuario = id
+	// Generar UUID
+	usuario.IDUsuario = uuid.New().String()
 
 	// Setear valores por defecto si no vienen especificados
 	if usuario.IDRol == "" {
@@ -54,7 +52,7 @@ func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario)
 			usuario.IDRol = role.IDRole
 		} else {
 			// Fallback si no existe el seed (aunque debería existir)
-			usuario.IDRol = "user"
+			usuario.IDRol = "00000000-0000-0000-0000-000000000003"
 		}
 	}
 	// Activo por defecto es true en la entidad GORM, pero aquí aseguramos si es necesario.
@@ -159,9 +157,8 @@ func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email str
 
 	if err != nil {
 		// Crear usuario "fantasma"
-		id, _ := gonanoid.New(10)
 		user = &entity.Usuario{
-			IDUsuario:       id,
+			IDUsuario:       uuid.New().String(),
 			Email:           email,
 			Nombre:          "Pendiente de Registro",
 			Telefono:        "",
@@ -172,7 +169,7 @@ func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email str
 			Password:        "", // Sin password no pueden loguear
 			RecoveryCode:    code,
 			RecoveryExpires: &expires,
-			IDRol:           "user",
+			IDRol:           "00000000-0000-0000-0000-000000000003",
 			CreadoEn:        time.Now(),
 			ActualizadoEn:   time.Now(),
 		}
@@ -256,6 +253,14 @@ func (uc *usuarioUseCase) ResetPasswordWithCode(ctx context.Context, identifier,
 	return uc.repo.Update(ctx, user)
 }
 
+
+func (uc *usuarioUseCase) SearchMentions(ctx context.Context, query string) ([]entity.Usuario, error) {
+	return uc.repo.SearchMentions(ctx, query, 10)
+}
+
+func (uc *usuarioUseCase) GetByNames(ctx context.Context, names []string) ([]entity.Usuario, error) {
+	return uc.repo.GetByNames(ctx, names)
+}
 
 func (uc *usuarioUseCase) Delete(ctx context.Context, id string) error {
 	return uc.repo.Delete(ctx, id)

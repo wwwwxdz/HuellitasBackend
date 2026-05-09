@@ -20,13 +20,15 @@ type comentarioUseCase struct {
 	repo        repository.ComentarioRepository
 	notifUC     NotificacionUseCase
 	reporteRepo repository.ReporteMascotaRepository
+	usuarioRepo repository.UsuarioRepository
 }
 
-func NewComentarioUseCase(repo repository.ComentarioRepository, notifUC NotificacionUseCase, reporteRepo repository.ReporteMascotaRepository) ComentarioUseCase {
+func NewComentarioUseCase(repo repository.ComentarioRepository, notifUC NotificacionUseCase, reporteRepo repository.ReporteMascotaRepository, usuarioRepo repository.UsuarioRepository) ComentarioUseCase {
 	return &comentarioUseCase{
 		repo:        repo,
 		notifUC:     notifUC,
 		reporteRepo: reporteRepo,
+		usuarioRepo: usuarioRepo,
 	}
 }
 
@@ -54,11 +56,14 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 			IDUsuario:   reporte.IDUsuario,
 			IDActor:     idUsuario,
 			Tipo:        "COMENTARIO",
-			Mensaje:     fmt.Sprintf("comentó en tu reporte de %s", reporte.Tipo),
+			Mensaje:     fmt.Sprintf("comentó en tu reporte de %s", reporte.Especie.Nombre),
 			EntidadTipo: "REPORTE",
 			IDEntidad:   idReporte,
 		})
 	}
+
+	// --- Menciones ---
+	go uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
 
 	return recargado, nil
 }
@@ -94,6 +99,9 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 		})
 	}
 
+	// --- Menciones ---
+	go uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
+
 	return recargado, nil
 }
 
@@ -109,4 +117,29 @@ func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuar
 
 	// Si no, solo puede eliminar si es el autor
 	return uc.repo.Delete(ctx, idComentario, idUsuario)
+}
+func (uc *comentarioUseCase) notificarMenciones(ctx context.Context, idActor, contenido, entidadTipo, idEntidad string) {
+	nombres := ExtraerMenciones(contenido)
+	if len(nombres) == 0 {
+		return
+	}
+
+	usuarios, err := uc.usuarioRepo.GetByNames(ctx, nombres)
+	if err != nil {
+		return
+	}
+
+	for _, u := range usuarios {
+		if u.IDUsuario == idActor {
+			continue
+		}
+		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			IDUsuario:   u.IDUsuario,
+			IDActor:     idActor,
+			Tipo:        "MENCION",
+			Mensaje:     "te mencionó en un comentario",
+			EntidadTipo: entidadTipo,
+			IDEntidad:   idEntidad,
+		})
+	}
 }

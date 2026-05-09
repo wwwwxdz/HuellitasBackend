@@ -10,12 +10,12 @@ const (
 
 // Mensaje representa un mensaje dentro de un chat entre usuarios.
 type Mensaje struct {
-	IDMensaje          string    `gorm:"type:text;primaryKey" json:"id_mensaje"`
-	IDChat             string    `gorm:"type:text;not null" json:"id_chat"`
-	IDRemitente        string    `gorm:"type:text;not null" json:"id_remitente"`
+	IDMensaje          string    `gorm:"type:uuid;primaryKey" json:"id_mensaje"`
+	IDChat             string    `gorm:"type:uuid;not null" json:"id_chat"`
+	IDRemitente        string    `gorm:"type:uuid;not null" json:"id_remitente"`
 	Contenido          string    `gorm:"not null" json:"contenido"`
 	Tipo               string    `gorm:"type:text;default:'texto'" json:"tipo"` // texto | reporte
-	IDReporteMascota   *string   `gorm:"type:text" json:"id_reporte_mascota,omitempty"`
+	IDReporteMascota   *string   `gorm:"type:uuid" json:"id_reporte_mascota,omitempty"`
 	Leido              bool      `gorm:"default:false" json:"leido"`
 	CreadoEn           time.Time `json:"creado_en"`
 

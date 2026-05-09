@@ -64,7 +64,10 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
-	// Habilitar extensión pgvector
+	// Habilitar extensiones espaciales y vectoriales
+	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS postgis").Error; err != nil {
+		log.Printf("Warning: no se pudo habilitar la extensión postgis: %v", err)
+	}
 	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
 		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
 	}
@@ -74,7 +77,9 @@ func main() {
 		// Nivel 0 - Sin dependencias
 		&entity.Role{},
 		&entity.Usuario{},
-		// Nivel 1 - Dependen solo de Usuario
+		&entity.Especie{}, // Nueva
+		// Nivel 1 - Dependen solo de Usuario o Especie
+		&entity.Raza{},    // Nueva
 		&entity.Chat{},
 		&entity.LimiteComparacionUsuario{},
 		&entity.Notificacion{},
@@ -102,10 +107,16 @@ func main() {
 	}
 
 	// Inicializar dependencias (Inyección de dependencias)
+	especieRepo := persistence.NewPostgresEspecieRepository(db)
+	especieUC := usecase.NewEspecieUseCase(especieRepo)
+	especieHandler := handlers.NewEspecieHandler(especieUC)
+
+	razaRepo := persistence.NewPostgresRazaRepository(db)
+	razaUC := usecase.NewRazaUseCase(razaRepo)
+	razaHandler := handlers.NewRazaHandler(razaUC)
+
 	reporteRepo := persistence.NewPostgresReporteMascotaRepository(db)
 	historialRepo := persistence.NewPostgresHistorialRepository(db)
-	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo)
-	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	roleRepo := persistence.NewPostgresRoleRepository(db)
 	roleUC := usecase.NewRoleUseCase(roleRepo)
@@ -122,12 +133,15 @@ func main() {
 	// Notificaciones (singleton hub)
 	notifHub := ws.GetNotificationHub()
 	notifRepo := persistence.NewPostgresNotificacionRepository(db)
-	notifUC := usecase.NewNotificacionUseCase(notifRepo, notifHub)
+	notifUC := usecase.NewNotificacionUseCase(notifRepo, usuarioRepo, notifHub)
 	notifHandler := handlers.NewNotificacionHandler(notifUC, notifHub)
 
 	comentarioRepo := persistence.NewPostgresComentarioRepository(db)
-	comentarioUC := usecase.NewComentarioUseCase(comentarioRepo, notifUC, reporteRepo)
+	comentarioUC := usecase.NewComentarioUseCase(comentarioRepo, notifUC, reporteRepo, usuarioRepo)
 	comentarioHandler := handlers.NewComentarioHandler(comentarioUC)
+
+	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC)
+	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	likeRepo := persistence.NewPostgresLikeRepository(db)
 	likeUC := usecase.NewLikeUseCase(likeRepo, notifUC, reporteRepo)
@@ -158,10 +172,7 @@ func main() {
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, usuarioRepo)
-
-	// Seed roles si no existen
-	seedRoles(db)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -171,62 +182,5 @@ func main() {
 	log.Printf("Server running on port %s", port)
 	if err := r.Run(":" + port); err != nil {
 		log.Fatal("Failed to run server:", err)
-	}
-}
-
-func seedRoles(db *gorm.DB) {
-	roles := []entity.Role{
-		{
-			IDRole:      "admin",
-			Nombre:      "Administrador",
-			Slug:        "admin",
-			Color:       "#ef4444",
-			Descripcion: "Acceso total al sistema",
-			Permisos: entity.PermisoList{
-				{Vista: "dashboard", Acciones: []string{"leer"}},
-				{Vista: "usuarios", Acciones: []string{"leer", "crear", "editar", "eliminar"}},
-				{Vista: "permisos", Acciones: []string{"leer", "crear", "editar", "eliminar"}},
-			},
-		},
-		{
-			IDRole:      "mod",
-			Nombre:      "Moderador",
-			Slug:        "moderator",
-			Color:       "#a855f7",
-			Descripcion: "Gestión de reportes y usuarios",
-			Permisos: entity.PermisoList{
-				{Vista: "reportes", Acciones: []string{"leer", "crear", "editar", "eliminar"}},
-				{Vista: "comentarios", Acciones: []string{"leer", "crear", "eliminar"}},
-				{Vista: "mod_contenido", Acciones: []string{"leer", "editar", "eliminar"}},
-			},
-		},
-		{
-			IDRole:      "user",
-			Nombre:      "Usuario",
-			Slug:        "user",
-			Color:       "#6366f1",
-			Descripcion: "Usuario estándar",
-			Permisos: entity.PermisoList{
-				{Vista: "reportes", Acciones: []string{"leer", "crear"}},
-				{Vista: "comentarios", Acciones: []string{"leer", "crear"}},
-				{Vista: "chats", Acciones: []string{"leer"}},
-			},
-		},
-	}
-
-	for _, r := range roles {
-		var existing entity.Role
-		result := db.Where("slug = ?", r.Slug).First(&existing)
-		if result.Error != nil {
-			// No existe, crear
-			db.Create(&r)
-		} else {
-			// Existe, actualizar nombre y color por si cambiaron en el seed
-			db.Model(&existing).Updates(map[string]interface{}{
-				"nombre":   r.Nombre,
-				"color":    r.Color,
-				"permisos": r.Permisos,
-			})
-		}
 	}
 }

@@ -1,6 +1,10 @@
 package entity
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/datatypes"
+)
 
 // Estados del reporte
 const (
@@ -12,35 +16,31 @@ const (
 
 // ReporteMascota representa el reporte de una mascota perdida, encontrada o avistada.
 type ReporteMascota struct {
-	IDReporteMascota          string    `gorm:"type:text;primaryKey" json:"id_reporte_mascota"`
-	IDUsuario                 string    `gorm:"type:text;not null" json:"id_usuario"`
-	IDChat                    *string   `gorm:"type:text" json:"id_chat,omitempty"`
-	Tipo                      string    `gorm:"not null" json:"tipo"`
-	Raza                      string    `json:"raza"`
-	Nombre                    string    `json:"nombre"`
-	Sexo                      string    `json:"sexo"` // H | M
-	Tamanio                   string    `json:"tamanio"`
-	Color                     string    `json:"color"`
-	ColorSecundario           string    `json:"color_secundario"`
-	Pelo                      string    `json:"pelo"`
-	CaracteristicasEspeciales string    `json:"caracteristicas_especiales"`
-	Descripcion               string    `json:"descripcion"`
+	IDReporteMascota          string    `gorm:"type:uuid;primaryKey" json:"id_reporte_mascota"`
+	IDUsuario                 string    `gorm:"type:uuid;not null" json:"id_usuario"`
+	IDChat                    *string   `gorm:"type:uuid" json:"id_chat,omitempty"`
+	IDEspecie                 string         `gorm:"type:uuid;not null" json:"id_especie"`
+	IDRaza                    string         `gorm:"type:uuid;not null" json:"id_raza"`
+	Nombre                    string         `json:"nombre"`
+	Caracteristicas           datatypes.JSON `gorm:"type:jsonb;not null" json:"caracteristicas"`
+	Descripcion               string         `json:"descripcion"`
 	Estado                    int       `gorm:"default:2" json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido
-	Latitud                   float64   `json:"latitud"`
-	Longitud                  float64   `json:"longitud"`
+	Ubicacion                 *Point    `gorm:"type:geography(Point, 4326)" json:"ubicacion,omitempty"`
+	Direccion                 string    `json:"direccion"`
 	Radio                     float64   `json:"radio"`
 	FechaAvistamiento         string    `json:"fecha_avistamiento"`
 	HoraAvistamiento          string    `json:"hora_avistamiento"`
 	EstaArchivado             bool      `gorm:"default:false" json:"esta_archivado"`
 	CreadoEn                  time.Time `gorm:"autoCreateTime" json:"creado_en"`
 	ActualizadoEn             time.Time `gorm:"autoUpdateTime" json:"actualizado_en"`
-	Ubicacion                 string    `json:"ubicacion"`
 	Departamento              string    `gorm:"not null;default:''" json:"departamento"`
 	Provincia                 string    `gorm:"not null;default:''" json:"provincia"`
 	Distrito                  string    `gorm:"not null;default:''" json:"distrito"`
 
 	// Relaciones
 	Usuario  Usuario         `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"usuario,omitempty"`
+	Especie  Especie         `gorm:"foreignKey:IDEspecie;references:IDEspecie" json:"especie,omitempty"`
+	Raza     Raza            `gorm:"foreignKey:IDRaza;references:IDRaza" json:"raza,omitempty"`
 	Chat     *Chat           `gorm:"foreignKey:IDChat;references:IDChat" json:"chat,omitempty"`
 	Imagenes []ImagenMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"imagenes,omitempty"`
 

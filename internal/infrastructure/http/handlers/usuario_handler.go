@@ -47,8 +47,12 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 		Distrito:   req.Distrito,
 		FotoPerfil: req.FotoPerfil,
 		Bio:        req.Bio,
-
+		Radio:      req.Radio,
 		IDRol:      req.IDRol,
+	}
+
+	if req.Latitud != nil && req.Longitud != nil {
+		usuario.Ubicacion = &entity.Point{Lat: *req.Latitud, Lng: *req.Longitud}
 	}
 
 	if req.DNIVerificado != nil {
@@ -239,8 +243,6 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.Password != nil && *req.Password != "" {
 		usuario.Password = *req.Password
 	} else {
-		// Importante: Limpiamos la contraseña del objeto entidad
-		// para que el UseCase no intente re-hashear el hash que vino de la BD
 		usuario.Password = ""
 	}
 	if req.Telefono != nil {
@@ -266,6 +268,12 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 	if req.EstaBaneado != nil {
 		usuario.EstaBaneado = *req.EstaBaneado
+	}
+	if req.Latitud != nil && req.Longitud != nil {
+		usuario.Ubicacion = &entity.Point{Lat: *req.Latitud, Lng: *req.Longitud}
+	}
+	if req.Radio != nil {
+		usuario.Radio = req.Radio
 	}
 	if req.IDRol != nil {
 		usuario.IDRol = *req.IDRol
@@ -440,5 +448,30 @@ func (h *UsuarioHandler) Delete(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"mensaje": "usuario eliminado"})
 }
+// SearchMentions godoc
+// @Summary      Buscar usuarios para menciones
+// @Description  Busca usuarios por nombre para sugerencias de menciones (@). Requiere estar autenticado.
+// @Tags         usuarios
+// @Produce      json
+// @Param        q    query     string  true  "Nombre a buscar"
+// @Success      200  {array}   dto.UsuarioMencionDTO
+// @Router       /api/v1/usuarios/menciones [get]
+func (h *UsuarioHandler) SearchMentions(c *gin.Context) {
+	q := c.Query("q")
+	usuarios, err := h.useCase.SearchMentions(c.Request.Context(), q)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
+	res := make([]dto.UsuarioMencionDTO, len(usuarios))
+	for i, u := range usuarios {
+		res[i] = dto.UsuarioMencionDTO{
+			IDUsuario:  u.IDUsuario,
+			Nombre:     u.Nombre,
+			FotoPerfil: u.FotoPerfil,
+		}
+	}
 
+	c.JSON(http.StatusOK, res)
+}

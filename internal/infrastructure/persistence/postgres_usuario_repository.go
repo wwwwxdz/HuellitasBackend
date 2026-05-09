@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"time"
@@ -34,8 +35,12 @@ func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.
 		"bio":           usuario.Bio,
 		"dni_verificado": usuario.DNIVerificado,
 		"esta_baneado":   usuario.EstaBaneado,
+		"ubicacion":     usuario.Ubicacion,
+		"radio":         usuario.Radio,
 		"creado_en":      usuario.CreadoEn,
 		"actualizado_en": usuario.ActualizadoEn,
+		"recovery_code":   usuario.RecoveryCode,
+		"recovery_expires": usuario.RecoveryExpires,
 	}
 
 	if usuario.IDRol == "" {
@@ -187,6 +192,8 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"foto_perfil":     usuario.FotoPerfil,
 		"esta_baneado":    usuario.EstaBaneado,
 		"dni_verificado":  usuario.DNIVerificado,
+		"ubicacion":       usuario.Ubicacion,
+		"radio":           usuario.Radio,
 		"recovery_code":   usuario.RecoveryCode,
 		"recovery_expires": usuario.RecoveryExpires,
 		"actualizado_en":  usuario.ActualizadoEn,
@@ -288,6 +295,41 @@ func (r *postgresUsuarioRepository) UpdatePassword(ctx context.Context, id strin
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", id).
 		Update("password", hashedPass).Error
+}
+
+func (r *postgresUsuarioRepository) FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64) ([]entity.Usuario, error) {
+	var usuarios []entity.Usuario
+	// Buscamos usuarios cuyo radio de interés cubra el punto (lat, lng)
+	// ST_DWithin(ubicacion_usuario, punto_reporte, radio_usuario_metros)
+	err := r.db.WithContext(ctx).
+		Where("ST_DWithin(ubicacion, ST_GeogFromText(?), radio)",
+			fmt.Sprintf("POINT(%.15f %.15f)", lng, lat)).
+		Find(&usuarios).Error
+	return usuarios, err
+}
+
+func (r *postgresUsuarioRepository) SearchMentions(ctx context.Context, query string, limit int) ([]entity.Usuario, error) {
+	var usuarios []entity.Usuario
+	searchText := "%" + query + "%"
+	err := r.db.WithContext(ctx).
+		Select("id_usuario, nombre, foto_perfil").
+		Where("nombre ILIKE ?", searchText).
+		Order("nombre ASC").
+		Limit(limit).
+		Find(&usuarios).Error
+	return usuarios, err
+}
+
+func (r *postgresUsuarioRepository) GetByNames(ctx context.Context, names []string) ([]entity.Usuario, error) {
+	var usuarios []entity.Usuario
+	if len(names) == 0 {
+		return usuarios, nil
+	}
+	err := r.db.WithContext(ctx).
+		Select("id_usuario, nombre").
+		Where("nombre IN ?", names).
+		Find(&usuarios).Error
+	return usuarios, err
 }
 
 

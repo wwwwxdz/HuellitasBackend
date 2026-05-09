@@ -8,13 +8,10 @@ type ReporteMascotaDTO struct {
 	IDChat                    *string            `json:"id_chat,omitempty"`
 	Tipo                      string             `json:"tipo"`
 	Raza                      string             `json:"raza"`
+	IDRaza                    string             `json:"id_raza"`
+	IDEspecie                 string             `json:"id_especie"`
 	Nombre                    string             `json:"nombre"`
-	Sexo                      string             `json:"sexo"`
-	Tamanio                   string             `json:"tamanio"`
-	Color                     string             `json:"color"`
-	ColorSecundario           string             `json:"color_secundario"`
-	Pelo                      string             `json:"pelo"`
-	CaracteristicasEspeciales string             `json:"caracteristicas_especiales"`
+	Caracteristicas           interface{}        `json:"caracteristicas"`
 	Descripcion               string             `json:"descripcion"`
 	Estado                    int                `json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido
 	Latitud                   float64            `json:"latitud"`

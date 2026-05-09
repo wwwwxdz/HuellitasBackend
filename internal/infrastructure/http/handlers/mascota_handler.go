@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
@@ -20,16 +21,6 @@ func NewReporteMascotaHandler(uc usecase.ReporteMascotaUseCase) *ReporteMascotaH
 }
 
 // Create godoc
-// @Summary      Crear un reporte de mascota
-// @Description  Crea un nuevo reporte de mascota con los datos proporcionados
-// @Tags         reportes
-// @Accept       json
-// @Produce      json
-// @Param        reporte  body      dto.CreateReporteMascotaRequest  true  "Datos del reporte"
-// @Success      201      {object}  dto.ReporteMascotaDTO
-// @Failure      400      {object}  map[string]string
-// @Failure      500      {object}  map[string]string
-// @Router       /api/v1/reportes/ [post]
 func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 	var req dto.CreateReporteMascotaRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -37,33 +28,29 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		return
 	}
 
-	// Obtener ID del usuario autenticado (JWT)
 	idUsuarioAuth, _ := c.Get("id_usuario")
 
-	// Mapear DTO a Entidad
 	reporte := entity.ReporteMascota{
 		IDUsuario:                 idUsuarioAuth.(string),
-		Tipo:                      req.Tipo,
+		IDEspecie:                 req.IDEspecie,
 		Estado:                    req.Estado,
-		Raza:                      req.Raza,
+		IDRaza:                    req.IDRaza,
 		Nombre:                    req.Nombre,
-		Sexo:                      req.Sexo,
-		Tamanio:                    req.Tamanio,
-		Color:                     req.Color,
-		ColorSecundario:           req.ColorSecundario,
-		Pelo:                      req.Pelo,
-		CaracteristicasEspeciales: req.CaracteristicasEspeciales,
 		Descripcion:               req.Descripcion,
-		Latitud:                   req.Latitud,
-		Longitud:                  req.Longitud,
 		Radio:                     req.Radio,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
-		Ubicacion:                 req.Ubicacion,
 		Departamento:              req.Departamento,
 		Provincia:                 req.Provincia,
 		Distrito:                  req.Distrito,
 	}
+
+	if req.Latitud != 0 && req.Longitud != 0 {
+		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
+	}
+
+	cfData, _ := json.Marshal(req.Caracteristicas)
+	reporte.Caracteristicas = cfData
 
 	reporte.Imagenes = make([]entity.ImagenMascota, len(req.Imagenes))
 	for i, url := range req.Imagenes {
@@ -78,34 +65,24 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		return
 	}
 
-	// Recargar el reporte para traer todas las relaciones (Usuario, Imagenes, etc.)
-	// y devolver la misma estructura que GetByID
 	reporteRecargado, err := h.useCase.GetByID(c.Request.Context(), reporte.IDReporteMascota)
 	if err == nil {
 		c.JSON(http.StatusCreated, dto.ToReporteMascotaDTO(*reporteRecargado))
 		return
 	}
 	
-	// Si falla la recarga, devolvemos lo que tenemos
 	c.JSON(http.StatusCreated, dto.ToReporteMascotaDTO(reporte))
 }
 
 // GetAll godoc
-// @Summary      Listar reportes de mascotas
-// @Description  Obtiene una lista de reportes con filtros opcionales
+// @Summary      Listar reportes
+// @Description  Obtiene una lista paginada de reportes de mascotas con filtros
 // @Tags         reportes
 // @Produce      json
-// @Param        search     query     string  false  "Buscar por nombre"
-// @Param        estado     query     int     false  "Filtrar por estado (1=encontrado 2=perdido 3=avistado 4=reunido)"
-// @Param        ubicacion  query     string  false  "Filtrar por ubicación"
-// @Param        start_date query     string  false  "Fecha inicio (YYYY-MM-DD)"
-// @Param        end_date   query     string  false  "Fecha fin (YYYY-MM-DD)"
-// @Param        lat        query     float64 false  "Latitud del centro para búsqueda por radio"
-// @Param        lng        query     float64 false  "Longitud del centro para búsqueda por radio"
-// @Param        radio      query     float64 false  "Radio en kilómetros para búsqueda"
-// @Success      200        {array}   dto.ReporteMascotaSimplificadoDTO
-// @Failure      500        {object}  map[string]string
-// @Router       /api/v1/reportes/ [get]
+// @Param        estado  query     int     false  "Estado del reporte"
+// @Param        search  query     string  false  "Búsqueda por nombre"
+// @Success      200     {object}  map[string]interface{}
+// @Router       /reportes [get]
 func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 	estado, _ := strconv.Atoi(c.Query("estado"))
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -129,7 +106,8 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		Departamento:    c.Query("departamento"),
 		Provincia:       c.Query("provincia"),
 		Distrito:        c.Query("distrito"),
-		Tipo:            c.Query("tipo"),
+		IDEspecie:       c.Query("id_especie"),
+		IDRaza:          c.Query("id_raza"),
 		IDUsuario:       c.Query("id_usuario"),
 		IDUsuarioActual: idUsuarioActual,
 		StartDate:       c.Query("start_date"),
@@ -157,14 +135,13 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 }
 
 // GetByID godoc
-// @Summary      Obtener reporte de mascota
-// @Description  Obtiene los detalles de un reporte por su ID
+// @Summary      Obtener detalle de reporte
+// @Description  Obtiene la información completa de un reporte por su ID, incluyendo especie y raza
 // @Tags         reportes
 // @Produce      json
 // @Param        id   path      string  true  "ID del reporte"
 // @Success      200  {object}  dto.ReporteMascotaDTO
-// @Failure      404  {object}  map[string]string
-// @Router       /api/v1/reportes/{id} [get]
+// @Router       /reportes/{id} [get]
 func (h *ReporteMascotaHandler) GetByID(c *gin.Context) {
 	id := c.Param("id")
 	reporte, err := h.useCase.GetByID(c.Request.Context(), id)
@@ -177,17 +154,15 @@ func (h *ReporteMascotaHandler) GetByID(c *gin.Context) {
 }
 
 // Update godoc
-// @Summary      Actualizar reporte de mascota
-// @Description  Actualiza los datos de un reporte existente
+// @Summary      Actualizar reporte
+// @Description  Modifica los datos de un reporte existente (Solo autor o Staff)
 // @Tags         reportes
 // @Accept       json
 // @Produce      json
-// @Param        id       path      string                          true  "ID del reporte"
-// @Param        reporte  body      dto.UpdateReporteMascotaRequest  true  "Datos actualizados"
-// @Success      200      {object}  dto.ReporteMascotaDTO
-// @Failure      400      {object}  map[string]string
-// @Failure      500      {object}  map[string]string
-// @Router       /api/v1/reportes/{id} [put]
+// @Param        id    path      string                     true  "ID del reporte"
+// @Param        datos body      dto.UpdateReporteMascotaRequest  true  "Nuevos datos"
+// @Success      200   {object}  dto.ReporteMascotaDTO
+// @Router       /reportes/{id} [put]
 func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 	id := c.Param("id")
 	var req dto.UpdateReporteMascotaRequest
@@ -196,34 +171,31 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// Obtener ID y Rol del usuario autenticado
 	idUsuario, _ := c.Get("id_usuario")
 	rol, _ := c.Get("rol")
 
 	reporte := entity.ReporteMascota{
 		IDReporteMascota:          id,
 		IDUsuario:                 req.IDUsuario,
-		Tipo:                      req.Tipo,
-		Raza:                      req.Raza,
+		IDEspecie:                 req.IDEspecie,
+		IDRaza:                    req.IDRaza,
 		Nombre:                    req.Nombre,
-		Sexo:                      req.Sexo,
-		Tamanio:                    req.Tamanio,
-		Color:                     req.Color,
-		ColorSecundario:           req.ColorSecundario,
-		Pelo:                      req.Pelo,
-		CaracteristicasEspeciales: req.CaracteristicasEspeciales,
 		Descripcion:               req.Descripcion,
 		Estado:                    req.Estado,
-		Latitud:                   req.Latitud,
-		Longitud:                  req.Longitud,
 		Radio:                     req.Radio,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
-		Ubicacion:                 req.Ubicacion,
 		Departamento:              req.Departamento,
 		Provincia:                 req.Provincia,
 		Distrito:                  req.Distrito,
 	}
+
+	if req.Latitud != 0 && req.Longitud != 0 {
+		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
+	}
+
+	cfUpdate, _ := json.Marshal(req.Caracteristicas)
+	reporte.Caracteristicas = cfUpdate
 	if req.EstaArchivado != nil {
 		reporte.EstaArchivado = *req.EstaArchivado
 	}
@@ -245,7 +217,6 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// Recargar con todas las relaciones igual que el Create
 	reporteRecargado, err := h.useCase.GetByID(c.Request.Context(), id)
 	if err == nil {
 		c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(*reporteRecargado))
@@ -255,20 +226,11 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(reporte))
 }
 
-// GetByUsuario godoc
-// @Summary      Reportes de un usuario
-// @Description  Lista todos los reportes creados por un usuario
-// @Tags         reportes
-// @Produce      json
-// @Param        id  path  string  true  "ID del usuario"
-// @Success      200 {array} dto.ReporteMascotaSimplificadoDTO
-// @Router       /api/v1/usuarios/{id}/reportes [get]
 func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 	idUsuario := c.Param("id")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
 
-	// Tomar id_usuario_actual del JWT si está disponible, o del query param como fallback
 	idUsuarioActual := c.Query("id_usuario_actual")
 	if idUsuarioActual == "" {
 		if val, exists := c.Get("id_usuario"); exists {
@@ -297,13 +259,7 @@ func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 		"has_more": int64(page*limit) < total,
 	})
 }
-// GetStats godoc
-// @Summary      Obtener estadísticas de reportes
-// @Description  Obtiene el conteo total, perdidos, encontrados, avistados y reunidos
-// @Tags         reportes
-// @Produce      json
-// @Success      200  {object}  map[string]int64
-// @Router       /api/v1/reportes/stats [get]
+
 func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
 	stats, err := h.useCase.GetStats(c.Request.Context())
 	if err != nil {
@@ -320,18 +276,8 @@ func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
 	})
 }
 
-// @Summary      Eliminar reporte de mascota
-// @Description  Elimina un reporte por su ID
-// @Tags         reportes
-// @Produce      json
-// @Param        id   path      string  true  "ID del reporte"
-// @Success      200  {object}  map[string]string
-// @Failure      500  {object}  map[string]string
-// @Router       /api/v1/reportes/{id} [delete]
 func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	id := c.Param("id")
-
-	// Obtener ID y Rol del usuario autenticado
 	idUsuario, _ := c.Get("id_usuario")
 	rol, _ := c.Get("rol")
 
@@ -347,17 +293,6 @@ func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Reporte eliminado correctamente"})
 }
 
-// GetHistorial godoc
-// @Summary      Obtener historial de cambios de un reporte
-// @Description  Lista todos los cambios realizados en un reporte
-// @Tags         reportes
-// @Produce      json
-// @Param        id     path      string  true   "ID del reporte"
-// @Param        page   query     int     false  "Página (default 1)"
-// @Param        limit  query     int     false  "Límite por página (default 20)"
-// @Success      200    {object}  map[string]interface{}
-// @Failure      404    {object}  map[string]string
-// @Router       /api/v1/reportes/{id}/historial [get]
 func (h *ReporteMascotaHandler) GetHistorial(c *gin.Context) {
 	id := c.Param("id")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))

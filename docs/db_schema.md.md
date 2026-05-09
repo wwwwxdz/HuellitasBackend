@@ -3,7 +3,7 @@
 Este documento describe la estructura completa de la base de datos de **Huellitas al Rescate**, organizada por módulos funcionales para facilitar su comprensión.
 
 ---
-
+v
 ## 🏗️ Arquitectura General (Diagrama Entidad-Relación)
 
 ```mermaid
@@ -14,6 +14,9 @@ erDiagram
     USUARIOS ||--o{ USUARIO_BLOQUEADOS : "1 Usuario tiene Muchos Bloqueos"
     
     %% Reportes
+    ESPECIES ||--o{ RAZAS : "1 Especie tiene Muchas Razas"
+    ESPECIES ||--o{ REPORTE_MASCOTAS : "1 Especie agrupa Muchos Reportes"
+    RAZAS ||--o{ REPORTE_MASCOTAS : "1 Raza agrupa Muchos Reportes"
     USUARIOS ||--o{ REPORTE_MASCOTAS : "1 Usuario publica Muchos Reportes"
     REPORTE_MASCOTAS ||--o{ IMAGEN_MASCOTA : "1 Reporte tiene Muchas Imágenes"
     REPORTE_MASCOTAS ||--o{ HISTORIAL_REPORTE_MASCOTA : "1 Reporte tiene Mucho Historial"
@@ -51,7 +54,7 @@ Define los roles del sistema y sus permisos base.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_role | text | PK | ID del rol |
+| id_role | uuid | PK | ID único del rol |
 | nombre | text | NOT NULL, UNIQUE | Nombre del rol |
 | slug | text | NOT NULL, UNIQUE | admin, moderator, user etc. |
 | descripcion | text | NULL | Descripción del rol |
@@ -65,7 +68,7 @@ Tabla principal de autenticación y perfil de usuario.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_usuario | text | PK | ID generado con NanoID |
+| id_usuario | uuid | PK | ID único generado (UUID v4) |
 | nombre | text | NOT NULL | Nombre completo del usuario |
 | email | text | NOT NULL, UNIQUE | Email único para login |
 | telefono | text | NOT NULL | Teléfono de contacto |
@@ -78,7 +81,7 @@ Tabla principal de autenticación y perfil de usuario.
 | bio | text | NULL | Descripción del usuario |
 | dni_verificado | boolean | DEFAULT false | Si verificó su identidad |
 | rol | text | DEFAULT 'user' | (Legacy) Rol del usuario |
-| id_role | text | NULL, FK → roles | ID del rol asignado |
+| id_role | uuid | NULL, FK → roles | ID del rol asignado |
 | permisos | jsonb | DEFAULT '[]' | Permisos específicos del usuario |
 | esta_baneado | boolean | DEFAULT false | Si está baneado del sistema |
 | baneado_hasta | timestamp | NULL | Fecha límite del baneo |
@@ -88,7 +91,7 @@ Tabla principal de autenticación y perfil de usuario.
 | ultimo_ping | timestamp | NULL | Último ping online |
 | recovery_code | varchar(6) | NULL | Código de recuperación |
 | recovery_expires | timestamp | NULL | Expiración del código |
-| id_rol | text | NULL | (Legacy) ID de rol alternativo |
+| id_rol | uuid | NULL | (Legacy) ID de rol alternativo |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
 | actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
 
@@ -97,9 +100,9 @@ Gestión de amistades entre usuarios.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_amistad | text | PK | ID de amistad |
-| id_solicitante | text | FK → usuarios, NOT NULL | Usuario solicitante |
-| id_receptor | text | FK → usuarios, NOT NULL | Usuario receptor |
+| id_amistad | uuid | PK | ID único de amistad |
+| id_solicitante | uuid | FK → usuarios, NOT NULL | Usuario solicitante |
+| id_receptor | uuid | FK → usuarios, NOT NULL | Usuario receptor |
 | estado | text | DEFAULT 'pendiente' | pendiente, aceptada, rechazada |
 | creado_en | timestamp | AUTO | Fecha y hora |
 | actualizado_en | timestamp | AUTO | Fecha y hora |
@@ -110,8 +113,8 @@ Gestión de usuarios bloqueados de forma personal por otros usuarios.
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_usuario_bloqueado | uuid | PK | ID generado por PostgreSQL |
-| id_usuario_que_bloquea | text | FK → usuarios, NOT NULL | Usuario que realiza el bloqueo |
-| id_usuario_que_es_bloqueado | text | FK → usuarios, NOT NULL | Usuario que es bloqueado |
+| id_usuario_que_bloquea | uuid | FK → usuarios, NOT NULL | Usuario que realiza el bloqueo |
+| id_usuario_que_es_bloqueado | uuid | FK → usuarios, NOT NULL | Usuario que es bloqueado |
 | razon | text | NULL | Motivo del bloqueo |
 | dias_baneado | bigint | NULL | Días que aplica el bloqueo |
 | creado_en | timestamp | AUTO | Fecha y hora del bloqueo |
@@ -120,24 +123,40 @@ Gestión de usuarios bloqueados de forma personal por otros usuarios.
 
 ## 🐾 2. Módulo de Mascotas y Reportes
 
-Eje central de la aplicación. Contiene la información de las mascotas reportadas.
+Eje central de la aplicación. Contiene la información de las mascotas y sus categorías.
+
+### `especies`
+Define los tipos generales de animales soportados.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_especie | uuid | PK | ID único generado (UUID v4) |
+| nombre | text | NOT NULL, UNIQUE | Perro, Gato, Ave, etc. |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de actualización |
+
+### `razas`
+Lista de razas específicas vinculadas a una especie.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_raza | uuid | PK | ID único generado (UUID v4) |
+| id_especie | uuid | FK → especies, NOT NULL | Especie a la que pertenece |
+| nombre | text | NOT NULL | Pitbull, Siamés, etc. |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de actualización |
 
 ### `reporte_mascotas`
 Reportes de mascotas perdidas, encontradas o avistadas.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_reporte_mascota | text | PK | ID generado con NanoID |
-| id_usuario | text | FK → usuarios, NOT NULL | Autor del reporte |
-| tipo | text | NOT NULL | perro, gato, etc. |
-| raza | text | NULL | Raza de la mascota |
+| id_reporte_mascota | uuid | PK | ID único generado (UUID v4) |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Autor del reporte |
+| id_especie | uuid | FK → especies, NOT NULL | Tipo de mascota |
+| id_raza | uuid | FK → razas, NOT NULL | Raza de la mascota |
 | nombre | text | NULL | Nombre de la mascota |
-| sexo | text | NULL | H \| M |
-| tamanio | text | NULL | Tamaño: pequeño, mediano, grande |
-| color | text | NULL | Color principal |
-| color_secundario | text | NULL | Color secundario |
-| pelo | text | NULL | Tipo de pelo |
-| caracteristicas_especiales | text | NULL | Marcas o señas particulares |
+| caracteristicas | jsonb | NOT NULL | Datos físicos: sexo, tamanio, color, pelo, etc. |
 | descripcion | text | NULL | Descripción detallada |
 | estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido |
 | latitud | numeric | NULL | Coordenada de latitud |
@@ -147,12 +166,12 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | provincia | text | DEFAULT '' | Provincia |
 | distrito | text | DEFAULT '' | Distrito |
 | radio | numeric | NULL | Radio de búsqueda/avistamiento |
-| fecha_avistamiento | text | NULL | Fecha del avistamiento |
-| hora_avistamiento | text | NULL | Hora del avistamiento |
+| fecha_avistamiento | text | NULL | Fecha del suceso |
+| hora_avistamiento | text | NULL | Hora del suceso |
 | esta_archivado | boolean | DEFAULT false | Si fue archivado |
-| total_comentarios | bigint | NULL | Total de comentarios calculados |
-| total_likes | bigint | NULL | Total de likes calculados |
-| id_chat | text | NULL, FK → chats | Chat asociado |
+| total_comentarios | bigint | NULL | Total de comentarios (cache) |
+| total_likes | bigint | NULL | Total de likes (cache) |
+| id_chat | uuid | NULL, FK → chats | Chat asociado |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
 | actualizado_en | timestamp | AUTO | Fecha y hora de actualización |
 
@@ -161,8 +180,8 @@ Fotos asociadas a un reporte.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_imagen_mascota | text | PK | ID generado con NanoID |
-| id_reporte_mascota | text | FK → reporte_mascotas, NOT NULL | Reporte al que pertenece |
+| id_imagen_mascota | uuid | PK | ID único generado (UUID v4) |
+| id_reporte_mascota | uuid | FK → reporte_mascotas, NOT NULL | Reporte al que pertenece |
 | url | text | NOT NULL | URL de la imagen almacenada |
 | es_principal | boolean | DEFAULT false | Si es la foto principal del reporte |
 | embedding | vector | | Vector generado por IA para comparación |
@@ -175,8 +194,8 @@ Auditoría de cambios en los reportes (Snapshots).
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_historial_reporte | uuid | PK | ID generado por PostgreSQL |
-| id_reporte_mascota | text | FK → reporte_mascotas, NOT NULL | Reporte modificado |
-| id_usuario | text | FK → usuarios, NOT NULL | Quién hizo el cambio |
+| id_reporte_mascota | uuid | FK → reporte_mascotas, NOT NULL | Reporte modificado |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Quién hizo el cambio |
 | snapshot | jsonb | | Snapshot completo de la entidad antes del cambio |
 | cambios | jsonb | | Diferencia exacta en JSON |
 | modificado_en | timestamp | AUTO | Fecha y hora del cambio |
@@ -192,10 +211,10 @@ Comentarios en los reportes de mascotas.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_comentario | text | PK | ID generado con NanoID |
-| id_usuario | text | FK → usuarios, NOT NULL | Autor del comentario |
-| id_reporte_mascota | text | FK → reporte_mascotas, NOT NULL | Reporte comentado |
-| id_comentario_padre | text | FK → comentario_reportes, NULL | Comentario al que responde |
+| id_comentario | uuid | PK | ID único generado (UUID v4) |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Autor del comentario |
+| id_reporte_mascota | uuid | FK → reporte_mascotas, NOT NULL | Reporte comentado |
+| id_comentario_padre | uuid | FK → comentario_reportes, NULL | Comentario al que responde |
 | contenido | text | NOT NULL | Texto del comentario |
 | esta_eliminado | boolean | DEFAULT false | Soft delete |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
@@ -206,8 +225,8 @@ Imágenes que se adjuntan a comentarios.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_imagen_comentario | text | PK | ID generado con NanoID |
-| id_comentario | text | FK → comentario_reportes, NOT NULL | Comentario al que pertenece |
+| id_imagen_comentario | uuid | PK | ID único generado (UUID v4) |
+| id_comentario | uuid | FK → comentario_reportes, NOT NULL | Comentario al que pertenece |
 | url | text | NOT NULL | URL de la imagen |
 | creado_en | timestamp | AUTO | Fecha de subida |
 
@@ -216,8 +235,8 @@ Likes otorgados a reportes.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_usuario | text | PK, FK → usuarios | Usuario que dio like |
-| id_reporte_mascota | text | PK, FK → reporte_mascotas | Reporte que recibió like |
+| id_usuario | uuid | PK, FK → usuarios | Usuario que dio like |
+| id_reporte_mascota | uuid | PK, FK → reporte_mascotas | Reporte que recibió like |
 | creado_en | timestamp | AUTO | Fecha del like |
 
 ### `like_comentarios`
@@ -225,8 +244,8 @@ Likes otorgados a comentarios.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_usuario | text | PK, FK → usuarios | Usuario que dio like |
-| id_comentario | text | PK, FK → comentario_reportes | Comentario que recibió like |
+| id_usuario | uuid | PK, FK → usuarios | Usuario que dio like |
+| id_comentario | uuid | PK, FK → comentario_reportes | Comentario que recibió like |
 | creado_en | timestamp | AUTO | Fecha del like |
 
 ---
@@ -240,9 +259,9 @@ Salas de chat.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_chat | text | PK | ID generado con NanoID |
-| id_usuario_uno | text | FK → usuarios, NOT NULL | Primer participante |
-| id_usuario_dos | text | FK → usuarios, NOT NULL | Segundo participante |
+| id_chat | uuid | PK | ID único generado (UUID v4) |
+| id_usuario_uno | uuid | FK → usuarios, NOT NULL | Primer participante |
+| id_usuario_dos | uuid | FK → usuarios, NOT NULL | Segundo participante |
 | oculto_por_uno | boolean | DEFAULT false | Ocultar chat para el usuario 1 |
 | oculto_por_dos | boolean | DEFAULT false | Ocultar chat para el usuario 2 |
 | creado_en | timestamp | AUTO | Fecha de creación del chat |
@@ -252,12 +271,12 @@ Mensajes individuales dentro de un chat.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_mensaje | text | PK | ID generado con NanoID |
-| id_chat | text | FK → chats, NOT NULL | Chat al que pertenece |
-| id_remitente | text | FK → usuarios, NOT NULL | Usuario que envió el mensaje |
+| id_mensaje | uuid | PK | ID único generado (UUID v4) |
+| id_chat | uuid | FK → chats, NOT NULL | Chat al que pertenece |
+| id_remitente | uuid | FK → usuarios, NOT NULL | Usuario que envió el mensaje |
 | contenido | text | NOT NULL | Texto del mensaje |
 | tipo | text | DEFAULT 'texto' | 'texto', 'imagen', etc. |
-| id_reporte_mascota | text | NULL | Reporte anclado opcional |
+| id_reporte_mascota | uuid | NULL | Reporte anclado opcional |
 | leido | boolean | DEFAULT false | Si fue leído |
 | creado_en | timestamp | AUTO | Fecha de envío |
 
@@ -272,8 +291,8 @@ Registro de la imagen subida para iniciar la búsqueda.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_intento_comparacion | varchar(10) | PK | ID generado con NanoID |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario que realizó la búsqueda |
+| id_intento_comparacion | uuid | PK | ID único generado (UUID v4) |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario que realizó la búsqueda |
 | imagen_subida | varchar | NOT NULL | URL de la imagen subida para comparar |
 | estado | varchar | DEFAULT 'pendiente' | pendiente, procesando, completado, fallido |
 | creado_en | timestamp | AUTO | Fecha del intento |
@@ -283,9 +302,9 @@ Mascotas devueltas como "Match" a partir de un intento de comparación.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_coincidencia | varchar(10) | PK | ID generado con NanoID |
-| id_intento | varchar(10) | FK → intento_comparacions, NOT NULL | Intento origen |
-| id_reporte_mascota_coincidente | varchar(10) | FK → reporte_mascotas, NOT NULL | Reporte que coincide |
+| id_coincidencia | uuid | PK | ID único generado (UUID v4) |
+| id_intento | uuid | FK → intento_comparacions, NOT NULL | Intento origen |
+| id_reporte_mascota_coincidente | uuid | FK → reporte_mascotas, NOT NULL | Reporte que coincide |
 | puntaje_similitud | float | | Nivel de confianza de la IA |
 | revisado_por_usuario | boolean | DEFAULT false | Si el usuario ya lo revisó |
 | creado_en | timestamp | AUTO | Fecha del match |
@@ -296,7 +315,7 @@ Control de cuota para realizar búsquedas.
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_limite_comparacion | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | varchar(10) | FK → usuarios, UNIQUE, NOT NULL | Usuario de la cuota |
+| id_usuario | uuid | FK → usuarios, UNIQUE, NOT NULL | Usuario de la cuota |
 | intentos_usados | int | DEFAULT 0 | Cuántos intentos usó |
 | intentos_maximos | int | DEFAULT 3 | Límite permitido |
 | actualizado_en | timestamp | AUTO | Fecha de actualización |
@@ -312,10 +331,10 @@ Reportes sobre comportamiento o contenido inapropiado.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_denuncia | text | PK | ID generado con NanoID |
-| id_denunciante | text | FK → usuarios, NOT NULL | Denunciante |
+| id_denuncia | uuid | PK | ID único generado (UUID v4) |
+| id_denunciante | uuid | FK → usuarios, NOT NULL | Denunciante |
 | tipo_objetivo | text | NOT NULL | reporte, comentario, perfil |
-| id_objetivo | text | NOT NULL | ID del objeto denunciado |
+| id_objetivo | uuid | NOT NULL | ID del objeto denunciado |
 | motivo | text | NOT NULL | spam, acoso, etc. |
 | descripcion | text | NULL | Detalles |
 | estado | text | DEFAULT 'pendiente' | pendiente, revisada, descartada |
@@ -328,15 +347,15 @@ Auditoría de acciones realizadas por el Staff (bans, deletes).
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_moderacion | uuid | PK | ID generado por PostgreSQL |
-| id_usuario_moderador | text | FK → usuarios, NOT NULL | Staff |
+| id_usuario_moderador | uuid | FK → usuarios, NOT NULL | Staff |
 | accion | text | NOT NULL | eliminar_publicacion, banear_usuario |
 | tipo_objetivo | text | NOT NULL | reporte, comentario, usuario |
-| id_objetivo | text | NOT NULL | ID del objeto moderado |
+| id_objetivo | uuid | NOT NULL | ID del objeto moderado |
 | razon | text | NOT NULL | Justificación |
 | dias_baneado | bigint | NULL | Días aplicados |
 | tipo_restriccion | text | NULL | Tipo de restricción (chat, publicacion, etc) |
 | revertido | boolean | DEFAULT false | Si fue anulado |
-| id_usuario_revertidor | text | FK → usuarios, NULL | Admin que anuló |
+| id_usuario_revertidor | uuid | FK → usuarios, NULL | Admin que anuló |
 | revertido_en | timestamp | NULL | Fecha de anulación |
 | creado_en | timestamp | AUTO | Fecha de acción |
 
@@ -346,12 +365,12 @@ Apelaciones de los usuarios para levantar sanciones.
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_solicitud_desbaneo | uuid | PK | ID de PostgreSQL |
-| id_usuario | text | FK → usuarios, NOT NULL | Usuario baneado |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario baneado |
 | mensaje | text | NOT NULL | Apelación |
 | imagenes | text[] | NULL | Evidencias en imágenes |
 | estado | text | DEFAULT 'pendiente' | pendiente, aceptado, rechazado |
 | respuesta | text | NULL | Respuesta del staff |
-| id_usuario_moderador | text | FK → usuarios, NULL | Moderador a cargo |
+| id_usuario_moderador | uuid | FK → usuarios, NULL | Moderador a cargo |
 | revisado_en | timestamp | NULL | Fecha de revisión |
 | creado_en | timestamp | AUTO | Fecha de apelación |
 
@@ -360,13 +379,13 @@ Registro de notificaciones enviadas.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_notificacion | text | PK | ID generado con NanoID |
-| id_usuario | text | FK → usuarios, NOT NULL | Receptor |
-| id_actor | text | FK → usuarios, NULL | Emisor (opcional) |
+| id_notificacion | uuid | PK | ID único generado (UUID v4) |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Receptor |
+| id_actor | uuid | FK → usuarios, NULL | Emisor (opcional) |
 | tipo | text | NOT NULL | LIKE, COMENTARIO, MATCH_IA |
 | mensaje | text | NOT NULL | Texto de la alerta |
 | entidad_tipo | text | NULL | REPORTE, USUARIO, etc |
-| id_entidad | text | NULL | ID de entidad para enlace rápido |
+| id_entidad | uuid | NULL | ID de entidad para enlace rápido |
 | leido | boolean | DEFAULT false | Estado de lectura |
 | leido_en | timestamp | NULL | Fecha de lectura |
 | creado_en | timestamp | AUTO | Fecha de creación |
@@ -377,9 +396,9 @@ Analíticas internas de sistema.
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_registro_uso | uuid | PK | ID generado por PostgreSQL |
-| id_usuario | varchar(10) | FK → usuarios, NOT NULL | Usuario activo |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario activo |
 | accion | varchar | NOT NULL | comparar, publicar, etc |
 | entidad_tipo | varchar | | Tipo de entidad tocada |
-| id_entidad | varchar(10) | | ID de la entidad |
+| id_entidad | uuid | | ID de la entidad |
 | ip | varchar | | IP de origen |
 | creado_en | timestamp | AUTO | Fecha de la acción |

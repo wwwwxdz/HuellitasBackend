@@ -3,7 +3,7 @@ package entity
 import "time"
 
 type Role struct {
-	IDRole        string      `gorm:"column:id_role;type:text;primaryKey" json:"id_role"`
+	IDRole        string      `gorm:"column:id_role;type:uuid;primaryKey" json:"id_role"`
 	Nombre        string      `gorm:"not null;unique" json:"nombre"`
 	Slug          string      `gorm:"not null;unique" json:"slug"` // admin, moderator, user, etc.
 	Color         string      `gorm:"type:varchar(20);default:'#6366f1'" json:"color"`

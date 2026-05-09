@@ -11,9 +11,9 @@ const (
 )
 
 type Amistad struct {
-	IDAmistad     string        `gorm:"column:id_amistad;type:text;primaryKey" json:"id_amistad"`
-	IDSolicitante string        `gorm:"column:id_solicitante;type:text;not null"                  json:"id_solicitante"`
-	IDReceptor    string        `gorm:"column:id_receptor;type:text;not null"                     json:"id_receptor"`
+	IDAmistad     string        `gorm:"column:id_amistad;type:uuid;primaryKey" json:"id_amistad"`
+	IDSolicitante string        `gorm:"column:id_solicitante;type:uuid;not null"                  json:"id_solicitante"`
+	IDReceptor    string        `gorm:"column:id_receptor;type:uuid;not null"                     json:"id_receptor"`
 	Estado        EstadoAmistad `gorm:"column:estado;type:text;default:'pendiente'"               json:"estado"`
 	CreadoEn      time.Time     `gorm:"column:creado_en;autoCreateTime"                                  json:"creado_en"`
 	ActualizadoEn time.Time     `gorm:"column:actualizado_en;autoUpdateTime"                             json:"actualizado_en"`

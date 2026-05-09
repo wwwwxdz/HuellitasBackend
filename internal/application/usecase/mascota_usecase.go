@@ -25,12 +25,21 @@ type ReporteMascotaUseCase interface {
 type reporteMascotaUseCase struct {
 	repo          repository.ReporteMascotaRepository
 	historialRepo repository.HistorialReporteMascotaRepository
+	usuarioRepo   repository.UsuarioRepository
+	notifUC       NotificacionUseCase
 }
 
-func NewReporteMascotaUseCase(repo repository.ReporteMascotaRepository, historialRepo repository.HistorialReporteMascotaRepository) ReporteMascotaUseCase {
+func NewReporteMascotaUseCase(
+	repo repository.ReporteMascotaRepository,
+	historialRepo repository.HistorialReporteMascotaRepository,
+	usuarioRepo repository.UsuarioRepository,
+	notifUC NotificacionUseCase,
+) ReporteMascotaUseCase {
 	return &reporteMascotaUseCase{
 		repo:          repo,
 		historialRepo: historialRepo,
+		usuarioRepo:   usuarioRepo,
+		notifUC:       notifUC,
 	}
 }
 
@@ -97,8 +106,8 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 	id := uuid.New().String()
 	reporte.IDReporteMascota = id
 
-	if reporte.Ubicacion == "" && reporte.Latitud != 0 && reporte.Longitud != 0 {
-		reporte.Ubicacion = geocodificarUbicacion(reporte.Latitud, reporte.Longitud)
+	if reporte.Direccion == "" && reporte.Ubicacion != nil {
+		reporte.Direccion = geocodificarUbicacion(reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
 	}
 
 	for i := range reporte.Imagenes {
@@ -107,7 +116,86 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 		reporte.Imagenes[i].IDReporteMascota = id
 	}
 
-	return uc.repo.Create(ctx, reporte)
+	if err := uc.repo.Create(ctx, reporte); err != nil {
+		return err
+	}
+
+	// Disparar notificaciones en segundo plano
+	if reporte.Ubicacion != nil {
+		go uc.notificarUsuariosCercanos(reporte)
+	}
+
+	// --- Menciones ---
+	if reporte.Descripcion != "" {
+		go uc.notificarMenciones(ctx, reporte.IDUsuario, reporte.Descripcion, "REPORTE", reporte.IDReporteMascota)
+	}
+
+	return nil
+}
+
+func (uc *reporteMascotaUseCase) notificarMenciones(ctx context.Context, idActor, contenido, entidadTipo, idEntidad string) {
+	nombres := ExtraerMenciones(contenido)
+	if len(nombres) == 0 {
+		return
+	}
+
+	// Crear contexto propio para evitar cancelaciones del request principal
+	bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	usuarios, err := uc.usuarioRepo.GetByNames(bgCtx, nombres)
+	if err != nil {
+		return
+	}
+
+	for _, u := range usuarios {
+		if u.IDUsuario == idActor {
+			continue
+		}
+		_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
+			IDUsuario:   u.IDUsuario,
+			IDActor:     idActor,
+			Tipo:        "MENCION",
+			Mensaje:     "te mencionó en un reporte",
+			EntidadTipo: entidadTipo,
+			IDEntidad:   idEntidad,
+		})
+	}
+}
+
+
+func (uc *reporteMascotaUseCase) notificarUsuariosCercanos(reporte *entity.ReporteMascota) {
+	// Crear un contexto independiente para la tarea en segundo plano
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// 1. Buscar usuarios interesados
+	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
+	if err != nil {
+		fmt.Printf("ERROR: falló búsqueda de usuarios cercanos: %v\n", err)
+		return
+	}
+
+	// 2. Enviar notificaciones
+	for _, u := range usuarios {
+		// Evitar notificarse a sí mismo
+		if u.IDUsuario == reporte.IDUsuario {
+			continue
+		}
+
+		err := uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			IDUsuario:   u.IDUsuario,
+			IDActor:     reporte.IDUsuario,
+			Tipo:        "REPORTE_CERCANO",
+			Mensaje:     fmt.Sprintf("¡Atención! Se ha publicado un nuevo reporte cerca de tu zona: %s", reporte.Nombre),
+			EntidadTipo: "reporte",
+			IDEntidad:   reporte.IDReporteMascota,
+		})
+
+		if err != nil {
+			fmt.Printf("ERROR: no se pudo notificar al usuario %s: %v\n", u.IDUsuario, err)
+		}
+	}
 }
 
 func (uc *reporteMascotaUseCase) GetAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error) {
@@ -136,8 +224,8 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 	}
 
 	// 4. Actualizar ubicación si es necesario
-	if reporte.Ubicacion == "" && reporte.Latitud != 0 && reporte.Longitud != 0 {
-		reporte.Ubicacion = geocodificarUbicacion(reporte.Latitud, reporte.Longitud)
+	if reporte.Direccion == "" && reporte.Ubicacion != nil {
+		reporte.Direccion = geocodificarUbicacion(reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
 	}
 
 	for i := range reporte.Imagenes {
@@ -154,6 +242,11 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 	// 6. Registrar cambios en historial
 	uc.registrarCambios(ctx, viejoReporte, reporte, idUsuarioActual)
 
+	// 7. Notificar menciones si la descripción cambió
+	if reporte.Descripcion != "" && reporte.Descripcion != viejoReporte.Descripcion {
+		go uc.notificarMenciones(ctx, idUsuarioActual, reporte.Descripcion, "REPORTE", reporte.IDReporteMascota)
+	}
+
 	return nil
 }
 
@@ -168,22 +261,15 @@ func (uc *reporteMascotaUseCase) registrarCambios(ctx context.Context, viejo, nu
 		nuevo  interface{}
 	}{
 		{"nombre", viejo.Nombre, nuevo.Nombre},
-		{"tipo", viejo.Tipo, nuevo.Tipo},
-		{"raza", viejo.Raza, nuevo.Raza},
-		{"sexo", viejo.Sexo, nuevo.Sexo},
-		{"tamanio", viejo.Tamanio, nuevo.Tamanio},
-		{"color", viejo.Color, nuevo.Color},
-		{"color_secundario", viejo.ColorSecundario, nuevo.ColorSecundario},
-		{"pelo", viejo.Pelo, nuevo.Pelo},
-		{"caracteristicas_especiales", viejo.CaracteristicasEspeciales, nuevo.CaracteristicasEspeciales},
+		{"id_especie", viejo.IDEspecie, nuevo.IDEspecie},
+		{"id_raza", viejo.IDRaza, nuevo.IDRaza},
+		{"caracteristicas", string(viejo.Caracteristicas), string(nuevo.Caracteristicas)},
 		{"descripcion", viejo.Descripcion, nuevo.Descripcion},
 		{"estado", viejo.Estado, nuevo.Estado},
-		{"latitud", viejo.Latitud, nuevo.Latitud},
-		{"longitud", viejo.Longitud, nuevo.Longitud},
+		{"direccion", viejo.Direccion, nuevo.Direccion},
 		{"radio", viejo.Radio, nuevo.Radio},
 		{"fecha_avistamiento", viejo.FechaAvistamiento, nuevo.FechaAvistamiento},
 		{"hora_avistamiento", viejo.HoraAvistamiento, nuevo.HoraAvistamiento},
-		{"ubicacion", viejo.Ubicacion, nuevo.Ubicacion},
 		{"departamento", viejo.Departamento, nuevo.Departamento},
 		{"provincia", viejo.Provincia, nuevo.Provincia},
 		{"distrito", viejo.Distrito, nuevo.Distrito},

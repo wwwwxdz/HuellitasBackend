@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
@@ -50,8 +51,11 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	if filtros.Distrito != "" {
 		baseQuery = baseQuery.Where("rm.distrito ILIKE ?", "%"+filtros.Distrito+"%")
 	}
-	if filtros.Tipo != "" {
-		baseQuery = baseQuery.Where("rm.tipo = ?", filtros.Tipo)
+	if filtros.IDEspecie != "" {
+		baseQuery = baseQuery.Where("rm.id_especie = ?", filtros.IDEspecie)
+	}
+	if filtros.IDRaza != "" {
+		baseQuery = baseQuery.Where("rm.id_raza = ?", filtros.IDRaza)
 	}
 	if filtros.IDUsuario != "" {
 		baseQuery = baseQuery.Where("rm.id_usuario = ?", filtros.IDUsuario)
@@ -63,15 +67,13 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		baseQuery = baseQuery.Where("rm.creado_en <= ?", filtros.EndDate+" 23:59:59")
 	}
 
-	// Filtro por radio geográfico (Haversine Formula)
+	// Filtro por radio geográfico con PostGIS
 	if filtros.Latitud != 0 && filtros.Longitud != 0 && filtros.Radio > 0 {
 		println("INFO: Aplicando filtro de radio de", filtros.Radio, "km desde (", filtros.Latitud, ",", filtros.Longitud, ")")
-		// 6371 es el radio de la tierra en km
-		baseQuery = baseQuery.Where(`(6371 * acos(
-			cos(radians(?)) * cos(radians(rm.latitud)) * 
-			cos(radians(rm.longitud) - radians(?)) + 
-			sin(radians(?)) * sin(radians(rm.latitud))
-		)) <= ?`, filtros.Latitud, filtros.Longitud, filtros.Latitud, filtros.Radio)
+		// ST_DWithin usa metros para geography
+		baseQuery = baseQuery.Where("ST_DWithin(rm.ubicacion, ST_GeogFromText(?), ?)", 
+			fmt.Sprintf("POINT(%.15f %.15f)", filtros.Longitud, filtros.Latitud), 
+			filtros.Radio * 1000)
 	}
 
 	// Contar total
@@ -133,10 +135,12 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		conteosMap[res.IDReporteMascota] = res
 	}
 
-	// Preload de Imagenes y Usuario
+	// Preload de Imagenes, Usuario, Especie y Raza
 	if err := r.db.WithContext(ctx).
 		Preload("Imagenes").
 		Preload("Usuario").
+		Preload("Especie").
+		Preload("Raza").
 		Where("id_reporte_mascota IN ?", ids).
 		Order("creado_en DESC").
 		Find(&reportes).Error; err != nil {
@@ -171,6 +175,8 @@ func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id stri
 	if err := r.db.WithContext(ctx).
 		Preload("Imagenes").
 		Preload("Usuario").
+		Preload("Especie").
+		Preload("Raza").
 		Preload("Chat").
 		Preload("Chat.UsuarioUno").
 		Preload("Chat.UsuarioDos").
@@ -188,23 +194,17 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 			Where("id_reporte_mascota = ?", reporte.IDReporteMascota).
 			Updates(map[string]interface{}{
 				"id_usuario":                 reporte.IDUsuario,
-				"tipo":                        reporte.Tipo,
-				"raza":                        reporte.Raza,
+				"id_especie":                 reporte.IDEspecie,
+				"id_raza":                    reporte.IDRaza,
 				"nombre":                      reporte.Nombre,
-				"sexo":                        reporte.Sexo,
-				"tamanio":                     reporte.Tamanio,
-				"color":                       reporte.Color,
-				"color_secundario":            reporte.ColorSecundario,
-				"pelo":                        reporte.Pelo,
-				"caracteristicas_especiales":  reporte.CaracteristicasEspeciales,
+				"caracteristicas":             reporte.Caracteristicas,
 				"descripcion":                 reporte.Descripcion,
 				"estado":                      reporte.Estado,
-				"latitud":                     reporte.Latitud,
-				"longitud":                    reporte.Longitud,
 				"fecha_avistamiento":          reporte.FechaAvistamiento,
 				"hora_avistamiento":           reporte.HoraAvistamiento,
 				"esta_archivado":              reporte.EstaArchivado,
 				"ubicacion":                   reporte.Ubicacion,
+				"direccion":                   reporte.Direccion,
 				"departamento":                reporte.Departamento,
 				"provincia":                   reporte.Provincia,
 				"distrito":                    reporte.Distrito,

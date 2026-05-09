@@ -22,6 +22,9 @@ type UsuarioPublicoDTO struct {
 	FotoPerfil    string       `json:"foto_perfil"`
 	Bio           string       `json:"bio"`
 	Activo        bool         `json:"activo"`
+	Latitud       *float64     `json:"latitud,omitempty"`
+	Longitud      *float64     `json:"longitud,omitempty"`
+	Radio         *float64     `json:"radio,omitempty"`
 	IDRol         string       `json:"id_role"`
 	Role          *RoleDTO     `json:"role,omitempty"`
 	CreadoEn      string       `json:"creado_en,omitempty"`
@@ -40,6 +43,9 @@ type CreateUsuarioRequest struct {
 	Bio           string   `json:"bio"`
 	DNIVerificado *bool    `json:"dni_verificado"`
 	EstaBaneado   *bool    `json:"esta_baneado"`
+	Latitud       *float64 `json:"latitud"`
+	Longitud      *float64 `json:"longitud"`
+	Radio         *float64 `json:"radio"`
 	IDRol         string   `json:"id_role"`
 }
 
@@ -56,6 +62,9 @@ type UpdateUsuarioRequest struct {
 	Bio           *string `json:"bio"`
 	DNIVerificado *bool  `json:"dni_verificado"`
 	EstaBaneado   *bool  `json:"esta_baneado"`
+	Latitud       *float64 `json:"latitud"`
+	Longitud      *float64 `json:"longitud"`
+	Radio         *float64 `json:"radio"`
 	IDRol         *string `json:"id_role"` // ID del nuevo rol a asignar
 }
 
@@ -105,4 +114,10 @@ type UsuarioListResponse struct {
 	Page    int                 `json:"page"`
 	Limit   int                 `json:"limit"`
 	HasMore bool                `json:"has_more"`
+}
+// UsuarioMencionDTO es una estructura ligera para sugerencias de menciones (@).
+type UsuarioMencionDTO struct {
+	IDUsuario  string `json:"id_usuario"`
+	Nombre     string `json:"nombre"`
+	FotoPerfil string `json:"foto_perfil"`
 }
