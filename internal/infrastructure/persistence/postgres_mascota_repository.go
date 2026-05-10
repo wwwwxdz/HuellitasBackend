@@ -17,7 +17,7 @@ func NewPostgresReporteMascotaRepository(db *gorm.DB) repository.ReporteMascotaR
 	return &postgresReporteMascotaRepository{db: db}
 }
 
-func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
+	func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
 	return r.db.WithContext(ctx).Create(reporte).Error
 }
 
@@ -96,12 +96,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	}
 
 	// Consulta principal con los IDs obtenidos
-	selectQuery := `rm.*,
-		(SELECT COUNT(*) FROM comentario_reportes c
-		 WHERE c.id_reporte_mascota = rm.id_reporte_mascota
-		 AND c.esta_eliminado = false) AS total_comentarios,
-		(SELECT COUNT(*) FROM like_reportes l
-		 WHERE l.id_reporte_mascota = rm.id_reporte_mascota) AS total_likes`
+	selectQuery := `rm.*`
 
 	if filtros.IDUsuarioActual != "" {
 		selectQuery += `,
@@ -114,9 +109,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 
 	type ReporteConConteos struct {
 		entity.ReporteMascota
-		TotalComentarios int  `gorm:"column:total_comentarios"`
-		TotalLikes       int  `gorm:"column:total_likes"`
-		LikedPorUsuario  bool `gorm:"column:liked_por_usuario"`
+		LikedPorUsuario bool `gorm:"column:liked_por_usuario"`
 	}
 
 	var resultados []ReporteConConteos
@@ -232,4 +225,28 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 
 func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Delete(&entity.ReporteMascota{}, "id_reporte_mascota = ?", id).Error
+}
+
+func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_comentarios", gorm.Expr("total_comentarios + ?", 1)).Error
+}
+
+func (r *postgresReporteMascotaRepository) DecrementarComentarios(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_comentarios", gorm.Expr("total_comentarios - ?", 1)).Error
+}
+
+func (r *postgresReporteMascotaRepository) IncrementarLikes(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_likes", gorm.Expr("total_likes + ?", 1)).Error
+}
+
+func (r *postgresReporteMascotaRepository) DecrementarLikes(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_likes", gorm.Expr("total_likes - ?", 1)).Error
 }

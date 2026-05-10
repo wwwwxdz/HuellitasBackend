@@ -1,5 +1,7 @@
 package dto
 
+import "mascotas/internal/domain/entity"
+
 type PermisoDTO struct {
 	Vista    string   `json:"vista"`
 	Acciones []string `json:"acciones"`
@@ -120,4 +122,11 @@ type UsuarioMencionDTO struct {
 	IDUsuario  string `json:"id_usuario"`
 	Nombre     string `json:"nombre"`
 	FotoPerfil string `json:"foto_perfil"`
+}
+func ToUsuarioMencionDTO(u entity.Usuario) UsuarioMencionDTO {
+	return UsuarioMencionDTO{
+		IDUsuario:  u.IDUsuario,
+		Nombre:     u.Nombre,
+		FotoPerfil: u.FotoPerfil,
+	}
 }

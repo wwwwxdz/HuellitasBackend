@@ -33,11 +33,23 @@ func (r *postgresLikeRepository) Toggle(ctx context.Context, idUsuario, idReport
 			if err := tx.Create(&like).Error; err != nil {
 				return err
 			}
+			// Incrementar contador físico en el reporte
+			if err := tx.Model(&entity.ReporteMascota{}).
+				Where("id_reporte_mascota = ?", idReporte).
+				Update("total_likes", gorm.Expr("total_likes + ?", 1)).Error; err != nil {
+				return err
+			}
 			liked = true
 		} else {
 			// Existe → quitar like
 			if err := tx.Where("id_usuario = ? AND id_reporte_mascota = ?", idUsuario, idReporte).
 				Delete(&entity.LikeReporte{}).Error; err != nil {
+				return err
+			}
+			// Decrementar contador físico en el reporte
+			if err := tx.Model(&entity.ReporteMascota{}).
+				Where("id_reporte_mascota = ?", idReporte).
+				Update("total_likes", gorm.Expr("total_likes - ?", 1)).Error; err != nil {
 				return err
 			}
 			liked = false

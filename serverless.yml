@@ -1,0 +1,39 @@
+org: huellitas
+app: my-app
+service: my-service
+
+provider:
+  name: aws
+  runtime: provided.al2
+  architecture: arm64
+  region: us-east-1
+  stage: dev
+  timeout: 29
+  memorySize: 256
+  logRetentionInDays: 7
+  environment:
+    DATABASE_URL: "postgresql://postgres.ezkinwrcbrujipipwufy:Jesusdl19300__@aws-1-sa-east-1.pooler.supabase.com:6543/postgres"
+    JWT_SECRET: "huellitas_secret_key_2026_super_segura"
+    CLOUDINARY_URL: "cloudinary://958191476223389:CrC4iOybfUgE7LGLAbNffBDkdTA@dzendch2p"
+    PORT: "8080"
+
+package:
+  individually: true
+  exclude:
+    - ./**
+  include:
+    - ./bootstrap
+
+functions:
+  api:
+    handler: bootstrap # Lambda requiere que el binario se llame 'bootstrap' en provided.al2
+    description: "Huellitas API Gateway"
+    events:
+      - http:
+          path: /api/v1/{proxy+}
+          method: ANY
+          cors: true
+      - http:
+          path: /swagger/{proxy+}
+          method: ANY
+          cors: true

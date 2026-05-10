@@ -44,9 +44,9 @@ type ReporteMascota struct {
 	Chat     *Chat           `gorm:"foreignKey:IDChat;references:IDChat" json:"chat,omitempty"`
 	Imagenes []ImagenMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"imagenes,omitempty"`
 
-	// Campos calculados (no columnas de DB)
-	TotalComentarios int  `gorm:"-" json:"total_comentarios"`
-	TotalLikes       int  `gorm:"-" json:"total_likes"`
+	// Campos de conteo (mapeados a la DB para performance y escalabilidad)
+	TotalComentarios int  `gorm:"column:total_comentarios;default:0" json:"total_comentarios"`
+	TotalLikes       int  `gorm:"column:total_likes;default:0"       json:"total_likes"`
 	LikedPorUsuario  bool `gorm:"-" json:"liked_por_usuario"`
 }
 

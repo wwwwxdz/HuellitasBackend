@@ -17,19 +17,48 @@ func NewPostgresComentarioRepository(db *gorm.DB) repository.ComentarioRepositor
 }
 
 func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *entity.ComentarioReporte) error {
-	return r.db.WithContext(ctx).Create(comentario).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Crear el comentario
+		if err := tx.Create(comentario).Error; err != nil {
+			return err
+		}
+
+		// 2. Incrementar contador en el reporte
+		return tx.Model(&entity.ReporteMascota{}).
+			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
+			Update("total_comentarios", gorm.Expr("total_comentarios + ?", 1)).Error
+	})
 }
 
-func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idReporte string) ([]entity.ComentarioReporte, error) {
+func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idReporte, idUsuario string) ([]entity.ComentarioReporte, error) {
 	var comentarios []entity.ComentarioReporte
 
-	// Solo traemos comentarios raíz (sin padre) y cargamos sus respuestas recursivamente
+	// Scope para inyectar subconsultas de likes
+	withLikes := func(db *gorm.DB) *gorm.DB {
+		likedQuery := "false"
+		args := []interface{}{}
+
+		if idUsuario != "" {
+			likedQuery = "COALESCE((SELECT EXISTS (SELECT 1 FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario AND like_comentarios.id_usuario = ?::uuid)), false)"
+			args = append(args, idUsuario)
+		}
+
+		return db.Select("comentario_reportes.*, "+
+			likedQuery+" as is_liked",
+			args...)
+	}
+
 	if err := r.db.WithContext(ctx).
+		Scopes(withLikes).
 		Where("id_reporte_mascota = ? AND id_comentario_padre IS NULL AND esta_eliminado = false", idReporte).
 		Preload("Usuario").
-		Preload("Respuestas", "esta_eliminado = false").
+		Preload("Respuestas", func(db *gorm.DB) *gorm.DB {
+			return db.Scopes(withLikes).Where("esta_eliminado = false")
+		}).
 		Preload("Respuestas.Usuario").
-		Preload("Respuestas.Respuestas", "esta_eliminado = false").
+		Preload("Respuestas.Respuestas", func(db *gorm.DB) *gorm.DB {
+			return db.Scopes(withLikes).Where("esta_eliminado = false")
+		}).
 		Preload("Respuestas.Respuestas.Usuario").
 		Order("creado_en ASC").
 		Find(&comentarios).Error; err != nil {
@@ -49,17 +78,55 @@ func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentari
 	return &comentario, nil
 }
 
+func (r *postgresComentarioRepository) IncrementarLikes(ctx context.Context, idComentario string) error {
+	return r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+		Where("id_comentario = ?", idComentario).
+		Update("total_likes", gorm.Expr("total_likes + ?", 1)).Error
+}
+
+func (r *postgresComentarioRepository) DecrementarLikes(ctx context.Context, idComentario string) error {
+	return r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+		Where("id_comentario = ?", idComentario).
+		Update("total_likes", gorm.Expr("total_likes - ?", 1)).Error
+}
+
 func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario, idUsuario string) error {
-	// Eliminación lógica — solo el autor puede eliminar
-	return r.db.WithContext(ctx).
-		Model(&entity.ComentarioReporte{}).
-		Where("id_comentario = ? AND id_usuario = ?", idComentario, idUsuario).
-		Update("esta_eliminado", true).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var comentario entity.ComentarioReporte
+		if err := tx.Select("id_reporte_mascota").First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
+			return err
+		}
+
+		// Eliminación lógica — solo el autor puede eliminar
+		if err := tx.Model(&entity.ComentarioReporte{}).
+			Where("id_comentario = ? AND id_usuario = ?", idComentario, idUsuario).
+			Update("esta_eliminado", true).Error; err != nil {
+			return err
+		}
+
+		// Decrementar contador
+		return tx.Model(&entity.ReporteMascota{}).
+			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
+			Update("total_comentarios", gorm.Expr("total_comentarios - ?", 1)).Error
+	})
 }
 
 func (r *postgresComentarioRepository) DeleteByModerador(ctx context.Context, idComentario string) error {
-	return r.db.WithContext(ctx).
-		Model(&entity.ComentarioReporte{}).
-		Where("id_comentario = ?", idComentario).
-		Update("esta_eliminado", true).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var comentario entity.ComentarioReporte
+		if err := tx.Select("id_reporte_mascota").First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Model(&entity.ComentarioReporte{}).
+			Where("id_comentario = ?", idComentario).
+			Update("esta_eliminado", true).Error; err != nil {
+			return err
+		}
+
+		// Decrementar contador
+		return tx.Model(&entity.ReporteMascota{}).
+			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
+			Update("total_comentarios", gorm.Expr("total_comentarios - ?", 1)).Error
+	})
 }

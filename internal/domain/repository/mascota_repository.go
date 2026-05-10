@@ -40,4 +40,8 @@ type ReporteMascotaRepository interface {
 	GetStats(ctx context.Context) (*ReportStats, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error
+	IncrementarComentarios(ctx context.Context, id string) error
+	DecrementarComentarios(ctx context.Context, id string) error
+	IncrementarLikes(ctx context.Context, id string) error
+	DecrementarLikes(ctx context.Context, id string) error
 }

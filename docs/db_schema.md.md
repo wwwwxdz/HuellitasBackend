@@ -68,32 +68,31 @@ Tabla principal de autenticación y perfil de usuario.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_usuario | uuid | PK | ID único generado (UUID v4) |
+| id_usuario | uuid | PK, DEFAULT | ID único generado (UUID v4) |
 | nombre | text | NOT NULL | Nombre completo del usuario |
 | email | text | NOT NULL, UNIQUE | Email único para login |
 | telefono | text | NOT NULL | Teléfono de contacto |
 | password | text | NULL | Hash bcrypt |
-| distrito | text | NOT NULL | Distrito del usuario |
-| ciudad | text | NOT NULL | Ciudad |
-| provincia | text | DEFAULT '' | Provincia |
 | departamento | text | DEFAULT '' | Departamento |
+| ciudad | text | DEFAULT '' | Ciudad |
+| provincia | text | DEFAULT '' | Provincia |
+| distrito | text | DEFAULT '' | Distrito del usuario |
 | foto_perfil | text | NULL | URL de foto de perfil |
 | bio | text | NULL | Descripción del usuario |
 | dni_verificado | boolean | DEFAULT false | Si verificó su identidad |
-| rol | text | DEFAULT 'user' | (Legacy) Rol del usuario |
 | id_role | uuid | NULL, FK → roles | ID del rol asignado |
 | permisos | jsonb | DEFAULT '[]' | Permisos específicos del usuario |
 | esta_baneado | boolean | DEFAULT false | Si está baneado del sistema |
 | baneado_hasta | timestamp | NULL | Fecha límite del baneo |
 | restricciones | jsonb | DEFAULT '[]' | Restricciones temporales |
-| activo | boolean | DEFAULT true | Si la cuenta está activa |
 | ultimo_login | timestamp | NULL | Último inicio de sesión |
 | ultimo_ping | timestamp | NULL | Último ping online |
+| ubicacion | geography | NULL | Coordenadas GPS del usuario |
+| radio | numeric | NULL | Radio de alcance (metros) |
 | recovery_code | varchar(6) | NULL | Código de recuperación |
 | recovery_expires | timestamp | NULL | Expiración del código |
-| id_rol | uuid | NULL | (Legacy) ID de rol alternativo |
-| creado_en | timestamp | AUTO | Fecha y hora de creación |
-| actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
+| creado_en | timestamp | NULL | Fecha y hora de creación |
+| actualizado_en | timestamp | NULL | Fecha y hora de última actualización |
 
 ### `amistad`
 Gestión de amistades entre usuarios.

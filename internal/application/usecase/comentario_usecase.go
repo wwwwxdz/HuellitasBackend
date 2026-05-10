@@ -12,7 +12,7 @@ import (
 type ComentarioUseCase interface {
 	Comentar(ctx context.Context, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error)
 	Responder(ctx context.Context, idComentarioPadre, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error)
-	ListarPorReporte(ctx context.Context, idReporte string) ([]entity.ComentarioReporte, error)
+	ListarPorReporte(ctx context.Context, idReporte, idUsuario string) ([]entity.ComentarioReporte, error)
 	Eliminar(ctx context.Context, idComentario, idUsuario, rol string) error
 }
 
@@ -105,8 +105,8 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 	return recargado, nil
 }
 
-func (uc *comentarioUseCase) ListarPorReporte(ctx context.Context, idReporte string) ([]entity.ComentarioReporte, error) {
-	return uc.repo.FindByReporte(ctx, idReporte)
+func (uc *comentarioUseCase) ListarPorReporte(ctx context.Context, idReporte, idUsuario string) ([]entity.ComentarioReporte, error) {
+	return uc.repo.FindByReporte(ctx, idReporte, idUsuario)
 }
 
 func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuario, rol string) error {

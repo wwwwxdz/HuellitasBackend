@@ -9,6 +9,8 @@ type ChatUltimoMensajeDTO struct {
 	Leido     bool      `json:"leido"`
 }
 
+
+
 type ChatDTO struct {
 	IDChat         string                `json:"id_chat"`
 	CreadoEn       time.Time             `json:"creado_en"`

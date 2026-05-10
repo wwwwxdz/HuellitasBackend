@@ -31,18 +31,21 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	// Swagger documentation
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	// Auth
-	r.POST("/auth/login", ah.Login)
-	r.POST("/auth/request-code", uh.RequestCode)
-	r.POST("/auth/reset-password", uh.ResetPasswordWithCode)
-	r.POST("/auth/request-register-code", uh.RequestRegisterCode)
-	r.POST("/auth/register-with-code", uh.RegisterWithCode)
-	r.GET("/auth/me", middleware.JWTAuth(), ah.Me)
-	r.POST("/auth/logout", middleware.JWTAuth(), ah.Logout)
-	r.POST("/auth/heartbeat", middleware.JWTAuth(), ah.Heartbeat)
-
 	api := r.Group("/api/v1")
 	{
+		// Auth
+		auth := api.Group("/auth")
+		{
+			auth.POST("/login", ah.Login)
+			auth.POST("/request-code", uh.RequestCode)
+			auth.POST("/reset-password", uh.ResetPasswordWithCode)
+			auth.POST("/request-register-code", uh.RequestRegisterCode)
+			auth.POST("/register-with-code", uh.RegisterWithCode)
+			auth.GET("/me", middleware.JWTAuth(), ah.Me)
+			auth.POST("/logout", middleware.JWTAuth(), ah.Logout)
+			auth.POST("/heartbeat", middleware.JWTAuth(), ah.Heartbeat)
+		}
+
 		reportes := api.Group("/reportes")
 		{
 			reportes.POST("", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "reportes", "crear"), h.Create)
@@ -54,7 +57,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.DELETE("/:id", middleware.JWTAuth(), h.Delete)
 			// Comentarios
 			reportes.POST("/:id/comentarios", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Comentar)
-			reportes.GET("/:id/comentarios", ch.Listar)
+			reportes.GET("/:id/comentarios", middleware.JWTOptional(), ch.Listar)
 			reportes.POST("/:id/comentarios/:comentario_id/responder", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Responder)
 			reportes.DELETE("/:id/comentarios/:comentario_id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "comentarios", "eliminar"), ch.Eliminar)
 			// Likes

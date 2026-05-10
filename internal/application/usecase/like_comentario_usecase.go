@@ -30,6 +30,7 @@ func (uc *likeComentarioUseCase) Toggle(ctx context.Context, idUsuario, idComent
 		return false, 0, err
 	}
 
+	// Si el resultado es que se dio like (liked == true), enviamos notificación
 	if liked {
 		comentario, err := uc.comentarioRepo.FindByID(ctx, idComentario)
 		if err == nil && comentario.IDUsuario != idUsuario {

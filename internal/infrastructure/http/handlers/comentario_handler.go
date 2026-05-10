@@ -88,8 +88,13 @@ func (h *ComentarioHandler) Responder(c *gin.Context) {
 // @Router       /api/v1/reportes/{id}/comentarios [get]
 func (h *ComentarioHandler) Listar(c *gin.Context) {
 	idReporte := c.Param("id")
+	idUsuario, _ := c.Get("id_usuario")
+	idUsuarioStr := ""
+	if idUsuario != nil {
+		idUsuarioStr = idUsuario.(string)
+	}
 
-	comentarios, err := h.useCase.ListarPorReporte(c.Request.Context(), idReporte)
+	comentarios, err := h.useCase.ListarPorReporte(c.Request.Context(), idReporte, idUsuarioStr)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

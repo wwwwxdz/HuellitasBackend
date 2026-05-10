@@ -11,8 +11,10 @@ type ComentarioDTO struct {
 	IDComentarioPadre *string          `json:"id_comentario_padre,omitempty"`
 	Contenido         string           `json:"contenido"`
 	CreadoEn          time.Time        `json:"creado_en"`
-	Usuario           UsuarioPublicoDTO `json:"usuario"`
+	Usuario           UsuarioMencionDTO `json:"usuario"`
 	Respuestas        []ComentarioDTO  `json:"respuestas,omitempty"`
+	TotalLikes        int              `json:"total_likes"`
+	IsLiked           bool             `json:"is_liked"`
 }
 
 func ToComentarioDTO(c entity.ComentarioReporte) ComentarioDTO {
@@ -27,8 +29,10 @@ func ToComentarioDTO(c entity.ComentarioReporte) ComentarioDTO {
 		IDComentarioPadre: c.IDComentarioPadre,
 		Contenido:         c.Contenido,
 		CreadoEn:          c.CreadoEn,
-		Usuario:           ToUsuarioPublicoDTO(c.Usuario),
+		Usuario:           ToUsuarioMencionDTO(c.Usuario),
 		Respuestas:        respuestas,
+		TotalLikes:        c.TotalLikes,
+		IsLiked:           c.IsLiked,
 	}
 }
 
