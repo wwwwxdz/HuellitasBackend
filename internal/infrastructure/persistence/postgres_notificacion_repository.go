@@ -25,7 +25,8 @@ func (r *postgresNotificacionRepository) FindAllByUser(ctx context.Context, idUs
 	notificaciones := make([]entity.Notificacion, 0)
 	var total int64
 
-	query := r.db.WithContext(ctx).Model(&entity.Notificacion{}).Where("id_usuario = ?", idUsuario)
+	query := r.db.WithContext(ctx).Model(&entity.Notificacion{}).
+		Where("id_usuario = ? AND esta_eliminado = ?", idUsuario, false)
 
 	if err := query.Count(&total).Error; err != nil {
 		return notificaciones, 0, err
@@ -58,7 +59,17 @@ func (r *postgresNotificacionRepository) MarkAllAsRead(ctx context.Context, idUs
 func (r *postgresNotificacionRepository) GetUnreadCount(ctx context.Context, idUsuario string) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&entity.Notificacion{}).
-		Where("id_usuario = ? AND leido = ?", idUsuario, false).
+		Where("id_usuario = ? AND leido = ? AND esta_eliminado = ?", idUsuario, false, false).
 		Count(&count).Error
 	return count, err
+}
+
+func (r *postgresNotificacionRepository) SoftDelete(ctx context.Context, idNotificacion string) error {
+	return r.db.WithContext(ctx).Model(&entity.Notificacion{}).
+		Where("id_notificacion = ?", idNotificacion).
+		Update("esta_eliminado", true).Error
+}
+
+func (r *postgresNotificacionRepository) HardDelete(ctx context.Context, idNotificacion string) error {
+	return r.db.WithContext(ctx).Where("id_notificacion = ?", idNotificacion).Delete(&entity.Notificacion{}).Error
 }

@@ -15,6 +15,8 @@ type NotificacionUseCase interface {
 	MarcarComoLeida(ctx context.Context, idNotificacion string) error
 	MarcarTodasComoLeidas(ctx context.Context, idUsuario string) error
 	ObtenerConteoNoLeidas(ctx context.Context, idUsuario string) (int64, error)
+	OcultarNotificacion(ctx context.Context, idNotificacion string) error
+	EliminarNotificacion(ctx context.Context, idNotificacion string) error
 }
 
 type CrearNotificacionInput struct {
@@ -105,4 +107,12 @@ func (uc *notificacionUseCase) MarcarTodasComoLeidas(ctx context.Context, idUsua
 
 func (uc *notificacionUseCase) ObtenerConteoNoLeidas(ctx context.Context, idUsuario string) (int64, error) {
 	return uc.repo.GetUnreadCount(ctx, idUsuario)
+}
+
+func (uc *notificacionUseCase) OcultarNotificacion(ctx context.Context, idNotificacion string) error {
+	return uc.repo.SoftDelete(ctx, idNotificacion)
+}
+
+func (uc *notificacionUseCase) EliminarNotificacion(ctx context.Context, idNotificacion string) error {
+	return uc.repo.HardDelete(ctx, idNotificacion)
 }

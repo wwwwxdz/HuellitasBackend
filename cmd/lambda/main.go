@@ -97,7 +97,7 @@ func initialize() {
 	likeComentarioUC := usecase.NewLikeComentarioUseCase(likeComentarioRepo, notifUC, comentarioRepo)
 	solicitudDesbaneoUC := usecase.NewSolicitudDesbaneoUseCase(solicitudDesbaneoRepo, usuarioRepo)
 	amistadUC := usecase.NewAmistadUseCase(amistadRepo, usuarioRepo)
-	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo)
+	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo, notifUC)
 	moderacionUC := usecase.NewModeracionUseCase(moderacionRepo, usuarioRepo, comentarioRepo, reporteRepo)
 	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo)
 

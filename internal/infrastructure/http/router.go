@@ -160,6 +160,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			notificaciones.GET("/unread-count", nh.GetConteoNoLeidas)
 			notificaciones.PUT("/marcar-leida/:id", nh.MarcarLeida)
 			notificaciones.PUT("/marcar-todas-leidas", nh.MarcarTodasLeidas)
+			notificaciones.DELETE("/:id", nh.Ocultar)
+			notificaciones.DELETE("/hard-delete/:id", nh.Eliminar)
 			notificaciones.GET("/ws", nh.ConectarWS)
 		}
 

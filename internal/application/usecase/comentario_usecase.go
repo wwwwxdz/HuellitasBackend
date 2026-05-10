@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -118,13 +119,17 @@ func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuar
 	// Si no, solo puede eliminar si es el autor
 	return uc.repo.Delete(ctx, idComentario, idUsuario)
 }
-func (uc *comentarioUseCase) notificarMenciones(ctx context.Context, idActor, contenido, entidadTipo, idEntidad string) {
+func (uc *comentarioUseCase) notificarMenciones(_ context.Context, idActor, contenido, entidadTipo, idEntidad string) {
 	nombres := ExtraerMenciones(contenido)
 	if len(nombres) == 0 {
 		return
 	}
 
-	usuarios, err := uc.usuarioRepo.GetByNames(ctx, nombres)
+	// Crear contexto propio para evitar cancelaciones del request principal
+	bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	usuarios, err := uc.usuarioRepo.GetByNames(bgCtx, nombres)
 	if err != nil {
 		return
 	}
@@ -133,7 +138,8 @@ func (uc *comentarioUseCase) notificarMenciones(ctx context.Context, idActor, co
 		if u.IDUsuario == idActor {
 			continue
 		}
-		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+
+		_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
 			IDUsuario:   u.IDUsuario,
 			IDActor:     idActor,
 			Tipo:        "MENCION",

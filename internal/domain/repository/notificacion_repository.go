@@ -11,4 +11,6 @@ type NotificacionRepository interface {
 	MarkAsRead(ctx context.Context, idNotificacion string) error
 	MarkAllAsRead(ctx context.Context, idUsuario string) error
 	GetUnreadCount(ctx context.Context, idUsuario string) (int64, error)
+	SoftDelete(ctx context.Context, idNotificacion string) error
+	HardDelete(ctx context.Context, idNotificacion string) error
 }

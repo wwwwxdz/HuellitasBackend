@@ -5,6 +5,7 @@ import (
 	"errors"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"time"
 )
 
 // ChatUseCase define las operaciones de negocio para chats.
@@ -34,10 +35,11 @@ type ChatUseCase interface {
 type chatUseCase struct {
 	repo        repository.ChatRepository
 	usuarioRepo repository.UsuarioRepository
+	notifUC     NotificacionUseCase
 }
 
-func NewChatUseCase(repo repository.ChatRepository, usuarioRepo repository.UsuarioRepository) ChatUseCase {
-	return &chatUseCase{repo: repo, usuarioRepo: usuarioRepo}
+func NewChatUseCase(repo repository.ChatRepository, usuarioRepo repository.UsuarioRepository, notifUC NotificacionUseCase) ChatUseCase {
+	return &chatUseCase{repo: repo, usuarioRepo: usuarioRepo, notifUC: notifUC}
 }
 
 func (uc *chatUseCase) ObtenerOCrearChat(ctx context.Context, idUsuarioUno, idUsuarioDos string) (*entity.Chat, error) {
@@ -118,7 +120,43 @@ func (uc *chatUseCase) EnviarMensaje(ctx context.Context, idChat, idRemitente, c
 	_ = uc.repo.MostrarChat(ctx, idChat)
 
 	// Recargar con remitente y reporte (si aplica) para la respuesta / broadcast WS
-	return uc.repo.GetMensajeByID(ctx, m.IDMensaje)
+	m, err = uc.repo.GetMensajeByID(ctx, m.IDMensaje)
+	if err == nil && m != nil {
+		// --- Menciones ---
+		go uc.notificarMenciones(ctx, idRemitente, contenido, "CHAT", idChat)
+	}
+
+	return m, err
+}
+
+func (uc *chatUseCase) notificarMenciones(_ context.Context, idActor, contenido, entidadTipo, idEntidad string) {
+	nombres := ExtraerMenciones(contenido)
+	if len(nombres) == 0 {
+		return
+	}
+
+	// Crear contexto propio para evitar cancelaciones del request principal
+	bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	usuarios, err := uc.usuarioRepo.GetByNames(bgCtx, nombres)
+	if err != nil {
+		return
+	}
+
+	for _, u := range usuarios {
+		if u.IDUsuario == idActor {
+			continue
+		}
+		_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
+			IDUsuario:   u.IDUsuario,
+			IDActor:     idActor,
+			Tipo:        "MENCION",
+			Mensaje:     "te mencionó en un mensaje",
+			EntidadTipo: entidadTipo,
+			IDEntidad:   idEntidad,
+		})
+	}
 }
 
 func (uc *chatUseCase) GetMensajes(ctx context.Context, idChat, idUsuario string, limit, offset int) ([]entity.Mensaje, int64, error) {

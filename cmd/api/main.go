@@ -163,7 +163,7 @@ func main() {
 	amistadHandler := handlers.NewAmistadHandler(amistadUC)
 
 	chatRepo := persistence.NewPostgresChatRepository(db)
-	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo)
+	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo, notifUC)
 	chatHandler := handlers.NewChatHandler(chatUC)
 
 	moderacionRepo := persistence.NewPostgresModeracionRepository(db)

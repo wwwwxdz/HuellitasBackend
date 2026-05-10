@@ -13,6 +13,7 @@ type Notificacion struct {
 	IDEntidad      string     `gorm:"type:text" json:"id_entidad"`         // ID del objeto relacionado
 	Leido          bool       `gorm:"default:false" json:"leido"`
 	LeidoEn        *time.Time `json:"leido_en,omitempty"`
+	EstaEliminado  bool       `gorm:"default:false" json:"esta_eliminado"`
 	CreadoEn       time.Time  `gorm:"autoCreateTime" json:"creado_en"`
 
 	// Relaciones

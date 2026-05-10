@@ -133,7 +133,7 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 	return nil
 }
 
-func (uc *reporteMascotaUseCase) notificarMenciones(ctx context.Context, idActor, contenido, entidadTipo, idEntidad string) {
+func (uc *reporteMascotaUseCase) notificarMenciones(_ context.Context, idActor, contenido, entidadTipo, idEntidad string) {
 	nombres := ExtraerMenciones(contenido)
 	if len(nombres) == 0 {
 		return

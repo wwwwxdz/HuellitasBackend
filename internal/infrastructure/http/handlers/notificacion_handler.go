@@ -99,3 +99,20 @@ func (h *NotificacionHandler) ConectarWS(c *gin.Context) {
 	go client.WritePump()
 	go client.ReadPump(h.hub)
 }
+func (h *NotificacionHandler) Ocultar(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.useCase.OcultarNotificacion(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "notificación ocultada"})
+}
+
+func (h *NotificacionHandler) Eliminar(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.useCase.EliminarNotificacion(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "notificación eliminada"})
+}

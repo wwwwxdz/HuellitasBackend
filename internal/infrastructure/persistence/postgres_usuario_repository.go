@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -325,9 +326,16 @@ func (r *postgresUsuarioRepository) GetByNames(ctx context.Context, names []stri
 	if len(names) == 0 {
 		return usuarios, nil
 	}
+	
+	// Convertir nombres a minúsculas para búsqueda insensiva
+	lowerNames := make([]string, len(names))
+	for i, n := range names {
+		lowerNames[i] = strings.ToLower(n)
+	}
+
 	err := r.db.WithContext(ctx).
 		Select("id_usuario, nombre").
-		Where("nombre IN ?", names).
+		Where("LOWER(nombre) IN ?", lowerNames).
 		Find(&usuarios).Error
 	return usuarios, err
 }
