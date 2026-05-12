@@ -103,7 +103,7 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 
 	// Filtro por Estado
 	if filters.Estado != "" {
-		threshold := time.Now().Add(-5 * time.Minute)
+		threshold := time.Now().Add(-90 * time.Second)
 		switch filters.Estado {
 		case "BANEADO":
 			query = query.Where("esta_baneado = ?", true)
@@ -165,7 +165,7 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 
 func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.UsuarioStats, error) {
 	var stats repository.UsuarioStats
-	threshold := time.Now().Add(-5 * time.Minute)
+	threshold := time.Now().Add(-90 * time.Second)
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT
 			COUNT(*) AS total,

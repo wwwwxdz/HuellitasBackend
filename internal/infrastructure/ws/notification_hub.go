@@ -1,7 +1,9 @@
 package ws
 
 import (
+	"context"
 	"encoding/json"
+	"mascotas/internal/domain/repository"
 	"sync"
 	"time"
 
@@ -34,6 +36,7 @@ type NotifClient struct {
 type NotificationHub struct {
 	mu      sync.RWMutex
 	clients map[string]map[*NotifClient]struct{} // idUsuario -> set de conexiones
+	repo    repository.UsuarioRepository
 }
 
 var notifHubInstance *NotificationHub
@@ -49,25 +52,46 @@ func GetNotificationHub() *NotificationHub {
 	return notifHubInstance
 }
 
-func (h *NotificationHub) Register(c *NotifClient) {
+func (h *NotificationHub) SetRepository(repo repository.UsuarioRepository) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.repo = repo
+}
+
+func (h *NotificationHub) Register(c *NotifClient) {
+	h.mu.Lock()
 	if h.clients[c.IDUsuario] == nil {
 		h.clients[c.IDUsuario] = make(map[*NotifClient]struct{})
 	}
 	h.clients[c.IDUsuario][c] = struct{}{}
+	repo := h.repo
+	h.mu.Unlock()
+
+	// Marcar como online en la DB si es la primera conexión
+	if repo != nil {
+		_ = repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
+	}
 }
 
 func (h *NotificationHub) Unregister(c *NotifClient) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	isLast := false
 	if conns, ok := h.clients[c.IDUsuario]; ok {
 		delete(conns, c)
 		if len(conns) == 0 {
 			delete(h.clients, c.IDUsuario)
+			isLast = true
 		}
 	}
+	repo := h.repo
+	h.mu.Unlock()
+
 	close(c.Send)
+
+	// Si era la última conexión activa, marcar como offline en la DB
+	if isLast && repo != nil {
+		_ = repo.ClearUltimoPing(context.Background(), c.IDUsuario)
+	}
 }
 
 func (h *NotificationHub) NotificarUsuario(idUsuario string, msg NotificacionWSMessage) {

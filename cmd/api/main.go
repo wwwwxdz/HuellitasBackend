@@ -135,6 +135,7 @@ func main() {
 
 	// Notificaciones (singleton hub)
 	notifHub := ws.GetNotificationHub()
+	notifHub.SetRepository(usuarioRepo)
 	notifRepo := persistence.NewPostgresNotificacionRepository(db)
 	notifUC := usecase.NewNotificacionUseCase(notifRepo, usuarioRepo, notifHub)
 	notifHandler := handlers.NewNotificacionHandler(notifUC, notifHub)

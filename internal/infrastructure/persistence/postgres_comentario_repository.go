@@ -23,10 +23,17 @@ func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *e
 			return err
 		}
 
-		// 2. Incrementar contador en el reporte
+		// 2. Actualizar contador físico en el reporte basado en el conteo real
+		var actualTotal int64
+		if err := tx.Model(&entity.ComentarioReporte{}).
+			Where("id_reporte_mascota = ? AND esta_eliminado = false", comentario.IDReporteMascota).
+			Count(&actualTotal).Error; err != nil {
+			return err
+		}
+
 		return tx.Model(&entity.ReporteMascota{}).
 			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
-			Update("total_comentarios", gorm.Expr("total_comentarios + ?", 1)).Error
+			Update("total_comentarios", actualTotal).Error
 	})
 }
 
@@ -44,7 +51,8 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 		}
 
 		return db.Select("comentario_reportes.*, "+
-			likedQuery+" as is_liked",
+			likedQuery+" as is_liked, "+
+			"(SELECT COUNT(*) FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario) as total_likes",
 			args...)
 	}
 
@@ -53,14 +61,14 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 		Where("id_reporte_mascota = ? AND id_comentario_padre IS NULL AND esta_eliminado = false", idReporte).
 		Preload("Usuario").
 		Preload("Respuestas", func(db *gorm.DB) *gorm.DB {
-			return db.Scopes(withLikes).Where("esta_eliminado = false")
+			return db.Scopes(withLikes).Where("esta_eliminado = false").Order("creado_en ASC")
 		}).
 		Preload("Respuestas.Usuario").
 		Preload("Respuestas.Respuestas", func(db *gorm.DB) *gorm.DB {
-			return db.Scopes(withLikes).Where("esta_eliminado = false")
+			return db.Scopes(withLikes).Where("esta_eliminado = false").Order("creado_en ASC")
 		}).
 		Preload("Respuestas.Respuestas.Usuario").
-		Order("creado_en ASC").
+		Order("creado_en DESC").
 		Find(&comentarios).Error; err != nil {
 		return nil, err
 	}
@@ -71,6 +79,7 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentario string) (*entity.ComentarioReporte, error) {
 	var comentario entity.ComentarioReporte
 	if err := r.db.WithContext(ctx).
+		Select("*, (SELECT COUNT(*) FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario) as total_likes").
 		Preload("Usuario").
 		First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
 		return nil, err
@@ -104,10 +113,17 @@ func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario,
 			return err
 		}
 
-		// Decrementar contador
+		// Actualizar contador físico basado en conteo real
+		var actualTotal int64
+		if err := tx.Model(&entity.ComentarioReporte{}).
+			Where("id_reporte_mascota = ? AND esta_eliminado = false", comentario.IDReporteMascota).
+			Count(&actualTotal).Error; err != nil {
+			return err
+		}
+
 		return tx.Model(&entity.ReporteMascota{}).
 			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
-			Update("total_comentarios", gorm.Expr("total_comentarios - ?", 1)).Error
+			Update("total_comentarios", actualTotal).Error
 	})
 }
 
@@ -124,9 +140,16 @@ func (r *postgresComentarioRepository) DeleteByModerador(ctx context.Context, id
 			return err
 		}
 
-		// Decrementar contador
+		// Actualizar contador físico basado en conteo real
+		var actualTotal int64
+		if err := tx.Model(&entity.ComentarioReporte{}).
+			Where("id_reporte_mascota = ? AND esta_eliminado = false", comentario.IDReporteMascota).
+			Count(&actualTotal).Error; err != nil {
+			return err
+		}
+
 		return tx.Model(&entity.ReporteMascota{}).
 			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
-			Update("total_comentarios", gorm.Expr("total_comentarios - ?", 1)).Error
+			Update("total_comentarios", actualTotal).Error
 	})
 }

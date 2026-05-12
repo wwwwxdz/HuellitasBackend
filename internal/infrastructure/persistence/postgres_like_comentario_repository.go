@@ -37,25 +37,27 @@ func (r *postgresLikeComentarioRepository) Toggle(ctx context.Context, idUsuario
 			if err := tx.Create(&like).Error; err != nil {
 				return err
 			}
-			// Incrementar contador físico
-			if err := tx.Model(&entity.ComentarioReporte{}).
-				Where("id_comentario = ?", idComentario).
-				Update("total_likes", gorm.Expr("total_likes + ?", 1)).Error; err != nil {
-				return err
-			}
 			liked = true
 		} else {
 			if err := tx.Where("id_usuario = ? AND id_comentario = ?", idUsuario, idComentario).
 				Delete(&entity.LikeComentario{}).Error; err != nil {
 				return err
 			}
-			// Decrementar contador físico
-			if err := tx.Model(&entity.ComentarioReporte{}).
-				Where("id_comentario = ?", idComentario).
-				Update("total_likes", gorm.Expr("total_likes - ?", 1)).Error; err != nil {
-				return err
-			}
 			liked = false
+		}
+
+		// Actualizar contador físico basado en el conteo real
+		var actualTotal int64
+		if err := tx.Model(&entity.LikeComentario{}).
+			Where("id_comentario = ?", idComentario).
+			Count(&actualTotal).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Model(&entity.ComentarioReporte{}).
+			Where("id_comentario = ?", idComentario).
+			Update("total_likes", actualTotal).Error; err != nil {
+			return err
 		}
 		return nil
 	})

@@ -45,6 +45,7 @@ type ReporteMascotaSimplificadoDTO struct {
 	Longitud          float64           `json:"longitud"`
 	ImagenPrincipal   *ImagenMascotaDTO `json:"imagen_principal,omitempty"`
 	Usuario           UsuarioPublicoDTO `json:"usuario"`
+	Imagenes          []ImagenMascotaDTO `json:"imagenes"`
 	TotalComentarios  int               `json:"total_comentarios"`
 	TotalLikes        int               `json:"total_likes"`
 	LikedPorUsuario   bool              `json:"liked_por_usuario"`

@@ -127,7 +127,7 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		Restricciones: restricciones,
 		FotoPerfil:    u.FotoPerfil,
 		Bio:           u.Bio,
-		Activo:        u.UltimoPing != nil && time.Since(*u.UltimoPing) < 5*time.Minute,
+		Activo:        u.UltimoPing != nil && time.Since(*u.UltimoPing) < 90*time.Second,
 		CreadoEn:      u.CreadoEn.Format("Jan 02, 2006"),
 	}
 }
@@ -238,6 +238,7 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Longitud:         dto.Longitud,
 		ImagenPrincipal:  dto.ImagenPrincipal,
 		Usuario:          dto.Usuario,
+		Imagenes:         dto.Imagenes,
 		TotalComentarios: r.TotalComentarios,
 		TotalLikes:       r.TotalLikes,
 		LikedPorUsuario:  r.LikedPorUsuario,

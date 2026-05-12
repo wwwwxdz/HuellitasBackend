@@ -95,8 +95,10 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		return []entity.ReporteMascota{}, total, nil
 	}
 
-	// Consulta principal con los IDs obtenidos
-	selectQuery := `rm.*`
+	// Consulta principal calculando totales en tiempo real para evitar desincronización
+	selectQuery := `rm.*, 
+		(SELECT COUNT(*) FROM like_reportes lr WHERE lr.id_reporte_mascota = rm.id_reporte_mascota) as total_likes,
+		(SELECT COUNT(*) FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as total_comentarios`
 
 	if filtros.IDUsuarioActual != "" {
 		selectQuery += `,
@@ -166,6 +168,9 @@ func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repos
 func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {
 	var reporte entity.ReporteMascota
 	if err := r.db.WithContext(ctx).
+		Select(`*, 
+			(SELECT COUNT(*) FROM like_reportes lr WHERE lr.id_reporte_mascota = reporte_mascotas.id_reporte_mascota) as total_likes,
+			(SELECT COUNT(*) FROM comentario_reportes cr WHERE cr.id_reporte_mascota = reporte_mascotas.id_reporte_mascota AND cr.esta_eliminado = false) as total_comentarios`).
 		Preload("Imagenes").
 		Preload("Usuario").
 		Preload("Especie").
@@ -228,25 +233,49 @@ func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string
 }
 
 func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+		Where("id_reporte_mascota = ? AND esta_eliminado = false", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
 	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
 		Where("id_reporte_mascota = ?", id).
-		Update("total_comentarios", gorm.Expr("total_comentarios + ?", 1)).Error
+		Update("total_comentarios", actualTotal).Error
 }
 
 func (r *postgresReporteMascotaRepository) DecrementarComentarios(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+		Where("id_reporte_mascota = ? AND esta_eliminado = false", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
 	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
 		Where("id_reporte_mascota = ?", id).
-		Update("total_comentarios", gorm.Expr("total_comentarios - ?", 1)).Error
+		Update("total_comentarios", actualTotal).Error
 }
 
 func (r *postgresReporteMascotaRepository) IncrementarLikes(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
+		Where("id_reporte_mascota = ?", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
 	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
 		Where("id_reporte_mascota = ?", id).
-		Update("total_likes", gorm.Expr("total_likes + ?", 1)).Error
+		Update("total_likes", actualTotal).Error
 }
 
 func (r *postgresReporteMascotaRepository) DecrementarLikes(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
+		Where("id_reporte_mascota = ?", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
 	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
 		Where("id_reporte_mascota = ?", id).
-		Update("total_likes", gorm.Expr("total_likes - ?", 1)).Error
+		Update("total_likes", actualTotal).Error
 }
