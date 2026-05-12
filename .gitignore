@@ -1,0 +1,11 @@
+# Binaries
+*.exe
+api
+bootstrap
+
+# Environment variables
+.env
+
+# Tooling
+/tmp
+/.air.toml
