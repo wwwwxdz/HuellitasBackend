@@ -7,8 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"net/http"
+
+	"github.com/gorilla/websocket"
 )
 
 // Upgrader es la configuración compartida para mejorar conexiones HTTP a WebSocket.
@@ -75,23 +76,15 @@ func (h *NotificationHub) Register(c *NotifClient) {
 
 func (h *NotificationHub) Unregister(c *NotifClient) {
 	h.mu.Lock()
-	isLast := false
 	if conns, ok := h.clients[c.IDUsuario]; ok {
 		delete(conns, c)
 		if len(conns) == 0 {
 			delete(h.clients, c.IDUsuario)
-			isLast = true
 		}
 	}
-	repo := h.repo
 	h.mu.Unlock()
 
 	close(c.Send)
-
-	// Si era la última conexión activa, marcar como offline en la DB
-	if isLast && repo != nil {
-		_ = repo.ClearUltimoPing(context.Background(), c.IDUsuario)
-	}
 }
 
 func (h *NotificationHub) NotificarUsuario(idUsuario string, msg NotificacionWSMessage) {

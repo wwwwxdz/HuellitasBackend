@@ -161,9 +161,10 @@ func ToChatDTO(c *entity.Chat) *ChatDTO {
 	if len(c.Mensajes) > 0 {
 		last := c.Mensajes[len(c.Mensajes)-1]
 		ultimoMensaje = &ChatUltimoMensajeDTO{
-			Contenido: last.Contenido,
-			CreadoEn:  last.CreadoEn,
-			Leido:     last.Leido,
+			Contenido:   last.Contenido,
+			CreadoEn:    last.CreadoEn,
+			Leido:       last.Leido,
+			IDRemitente: last.IDRemitente,
 		}
 	}
 

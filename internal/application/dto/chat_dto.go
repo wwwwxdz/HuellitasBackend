@@ -2,11 +2,11 @@ package dto
 
 import "time"
 
-// ChatUltimoMensajeDTO representa una vista previa del último mensaje en un chat.
 type ChatUltimoMensajeDTO struct {
-	Contenido string    `json:"contenido"`
-	CreadoEn  time.Time `json:"creado_en"`
-	Leido     bool      `json:"leido"`
+	Contenido   string    `json:"contenido"`
+	CreadoEn    time.Time `json:"creado_en"`
+	Leido       bool      `json:"leido"`
+	IDRemitente string    `json:"id_remitente"`
 }
 
 

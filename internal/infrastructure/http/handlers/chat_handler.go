@@ -114,6 +114,14 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 		Send:      make(chan []byte, 64),
 	}
 	h.hub.Register(cl)
+	
+	// Enviar confirmación de conexión para que el cliente sepa que ya puede enviar
+	connectedMsg, _ := json.Marshal(ws.WSMessage{
+		Tipo:   "connected",
+		IDChat: idChat,
+	})
+	cl.Send <- connectedMsg
+
 	go cl.WritePump()
 	cl.ReadPump(h.hub,
 		func(idChat, idRemitente, contenido string) {

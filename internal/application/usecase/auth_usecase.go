@@ -68,9 +68,10 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		return nil, errors.New("error generando token")
 	}
 
-	// Marcar último login
+	// Marcar último login y poner online de inmediato
 	now := time.Now()
 	usuario.UltimoLogin = &now
+	_ = uc.repo.UpdateUltimoPing(ctx, usuario.IDUsuario)
 
 	return &dto.LoginResponse{
 		Token:   tokenString,

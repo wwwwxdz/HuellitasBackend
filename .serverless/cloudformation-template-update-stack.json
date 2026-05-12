@@ -92,7 +92,7 @@
       "Properties": {
         "Code": {
           "S3Bucket": "serverless-framework-deployments-us-east-1-62afa9ca-a6dd",
-          "S3Key": "serverless/my-service/dev/1778399412846-2026-05-10T07:50:12.846Z/api.zip"
+          "S3Key": "serverless/my-service/dev/1778620859127-2026-05-12T21:20:59.127Z/api.zip"
         },
         "Handler": "bootstrap",
         "Runtime": "provided.al2",
@@ -393,7 +393,7 @@
         "ApiLambdaPermissionApiGateway"
       ]
     },
-    "ApiGatewayDeployment1778399403130": {
+    "ApiGatewayDeployment1778620849049": {
       "Type": "AWS::ApiGateway::Deployment",
       "Properties": {
         "RestApiId": {

@@ -1,6 +1,6 @@
 {
   "A:\\Documents\\HUELLITASPRO\\Huellitas\\serverless.yml": {
-    "versionFramework": "4.35.1",
+    "versionFramework": "4.36.0",
     "servicePath": "A:\\Documents\\HUELLITASPRO\\Huellitas\\serverless.yml",
     "serviceConfigFileName": "serverless.yml",
     "service": {
@@ -117,7 +117,7 @@
               "Properties": {
                 "Code": {
                   "S3Bucket": "serverless-framework-deployments-us-east-1-62afa9ca-a6dd",
-                  "S3Key": "serverless/my-service/dev/1778399412846-2026-05-10T07:50:12.846Z/api.zip"
+                  "S3Key": "serverless/my-service/dev/1778620859127-2026-05-12T21:20:59.127Z/api.zip"
                 },
                 "Handler": "bootstrap",
                 "Runtime": "provided.al2",
@@ -418,7 +418,7 @@
                 "ApiLambdaPermissionApiGateway"
               ]
             },
-            "ApiGatewayDeployment1778399403130": {
+            "ApiGatewayDeployment1778620849049": {
               "Type": "AWS::ApiGateway::Deployment",
               "Properties": {
                 "RestApiId": {
@@ -527,7 +527,7 @@
         ],
         "artifactsS3KeyDirname": "serverless/my-service/dev/code-artifacts",
         "deploymentBucket": "serverless-framework-deployments-us-east-1-62afa9ca-a6dd",
-        "artifactDirectoryName": "serverless/my-service/dev/1778399412846-2026-05-10T07:50:12.846Z"
+        "artifactDirectoryName": "serverless/my-service/dev/1778620859127-2026-05-12T21:20:59.127Z"
       },
       "functions": {
         "api": {
@@ -705,7 +705,7 @@
             "Properties": {
               "Code": {
                 "S3Bucket": "serverless-framework-deployments-us-east-1-62afa9ca-a6dd",
-                "S3Key": "serverless/my-service/dev/1778399412846-2026-05-10T07:50:12.846Z/api.zip"
+                "S3Key": "serverless/my-service/dev/1778620859127-2026-05-12T21:20:59.127Z/api.zip"
               },
               "Handler": "bootstrap",
               "Runtime": "provided.al2",
@@ -1006,7 +1006,7 @@
               "ApiLambdaPermissionApiGateway"
             ]
           },
-          "ApiGatewayDeployment1778399403130": {
+          "ApiGatewayDeployment1778620849049": {
             "Type": "AWS::ApiGateway::Deployment",
             "Properties": {
               "RestApiId": {
@@ -1130,12 +1130,12 @@
     "serviceProviderAwsCfStackName": "my-service-dev",
     "serviceProviderAwsCfStackId": "arn:aws:cloudformation:us-east-1:555866584137:stack/my-service-dev/29db8690-4be6-11f1-8a19-0e3e40e955b5",
     "serviceProviderAwsCfStackCreated": "2026-05-09T20:32:14.327Z",
-    "serviceProviderAwsCfStackUpdated": "2026-05-09T21:10:06.565Z",
+    "serviceProviderAwsCfStackUpdated": "2026-05-10T07:47:59.679Z",
     "serviceProviderAwsCfStackStatus": "UPDATE_COMPLETE",
     "serviceProviderAwsCfStackOutputs": [
       {
         "OutputKey": "ApiLambdaFunctionQualifiedArn",
-        "OutputValue": "arn:aws:lambda:us-east-1:555866584137:function:my-service-dev-api:9",
+        "OutputValue": "arn:aws:lambda:us-east-1:555866584137:function:my-service-dev-api:10",
         "Description": "Current Lambda function version",
         "ExportName": "sls-my-service-dev-ApiLambdaFunctionQualifiedArn"
       },
@@ -1245,7 +1245,7 @@
           "Properties": {
             "Code": {
               "S3Bucket": "serverless-framework-deployments-us-east-1-62afa9ca-a6dd",
-              "S3Key": "serverless/my-service/dev/1778399412846-2026-05-10T07:50:12.846Z/api.zip"
+              "S3Key": "serverless/my-service/dev/1778620859127-2026-05-12T21:20:59.127Z/api.zip"
             },
             "Handler": "bootstrap",
             "Runtime": "provided.al2",
@@ -1546,7 +1546,7 @@
             "ApiLambdaPermissionApiGateway"
           ]
         },
-        "ApiGatewayDeployment1778399403130": {
+        "ApiGatewayDeployment1778620849049": {
           "Type": "AWS::ApiGateway::Deployment",
           "Properties": {
             "RestApiId": {
