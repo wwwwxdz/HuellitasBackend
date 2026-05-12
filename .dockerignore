@@ -1,0 +1,12 @@
+.git
+.serverless
+node_modules
+tmp
+bin
+*.exe
+bootstrap
+.env
+.air.toml
+api.exe
+docs/*.json
+docs/*.yaml
