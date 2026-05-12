@@ -55,7 +55,7 @@ func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.
 
 func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
-	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "id_usuario = ?", id).Error; err != nil {
+	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "id_usuario = ?::uuid", id).Error; err != nil {
 		return nil, err
 	}
 	return &usuario, nil
@@ -212,13 +212,13 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 	}
 
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
-		Where("id_usuario = ?", usuario.IDUsuario).
+		Where("id_usuario = ?::uuid", usuario.IDUsuario).
 		Updates(updates).Error
 }
 
 func (r *postgresUsuarioRepository) UpdateBaneadoStatus(ctx context.Context, id string, estaBaneado bool, hasta *time.Time) error {
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
-		Where("id_usuario = ?", id).
+		Where("id_usuario = ?::uuid", id).
 		Updates(map[string]interface{}{
 			"esta_baneado":  estaBaneado,
 			"baneado_hasta": hasta,
@@ -268,7 +268,7 @@ func (r *postgresUsuarioRepository) RemoveRestriccion(ctx context.Context, id st
 func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id string) error {
 	now := time.Now()
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
-		Where("id_usuario = ?", id).
+		Where("id_usuario = ?::uuid", id).
 		Updates(map[string]interface{}{
 			"ultimo_ping": now,
 		}).Error
@@ -276,14 +276,14 @@ func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id str
 
 func (r *postgresUsuarioRepository) ClearUltimoPing(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
-		Where("id_usuario = ?", id).
+		Where("id_usuario = ?::uuid", id).
 		Update("ultimo_ping", nil).Error
 }
 
 
 
 func (r *postgresUsuarioRepository) Delete(ctx context.Context, id string) error {
-	return r.db.WithContext(ctx).Where("id_usuario = ?", id).Delete(&entity.Usuario{}).Error
+	return r.db.WithContext(ctx).Where("id_usuario = ?::uuid", id).Delete(&entity.Usuario{}).Error
 }
 
 func (r *postgresUsuarioRepository) UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error {

@@ -58,11 +58,11 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		baseQuery = baseQuery.Where("rm.id_raza = ?", filtros.IDRaza)
 	}
 	if filtros.IDUsuario != "" {
-		baseQuery = baseQuery.Where("rm.id_usuario = ?", filtros.IDUsuario)
+		baseQuery = baseQuery.Where("rm.id_usuario = ?::uuid", filtros.IDUsuario)
 	}
 	if filtros.IDUsuarioLike != "" {
 		baseQuery = baseQuery.Joins("INNER JOIN like_reportes lk ON lk.id_reporte_mascota = rm.id_reporte_mascota").
-			Where("lk.id_usuario = ?", filtros.IDUsuarioLike)
+			Where("lk.id_usuario = ?::uuid", filtros.IDUsuarioLike)
 	}
 	if filtros.StartDate != "" {
 		baseQuery = baseQuery.Where("rm.creado_en >= ?", filtros.StartDate)
@@ -110,7 +110,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	} else if filtros.IDUsuarioActual != "" {
 		selectQuery += `,
 		EXISTS(SELECT 1 FROM like_reportes lu
-		 WHERE lu.id_usuario = CAST(? AS UUID)
+		 WHERE lu.id_usuario = ?::uuid
 		 AND lu.id_reporte_mascota = rm.id_reporte_mascota) AS liked_por_usuario`
 	} else {
 		selectQuery += `, false AS liked_por_usuario`
@@ -133,7 +133,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		q = q.Select(selectQuery)
 	}
 
-	if err := q.Where("rm.id_reporte_mascota IN ?", ids).
+	if err := q.Where("rm.id_reporte_mascota IN (SELECT unnest(?::uuid[]))", ids).
 		Find(&resultados).Error; err != nil {
 		return nil, 0, err
 	}
@@ -150,7 +150,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		Preload("Usuario").
 		Preload("Especie").
 		Preload("Raza").
-		Where("id_reporte_mascota IN ?", ids).
+		Where("id_reporte_mascota IN (SELECT unnest(?::uuid[]))", ids).
 		Order("creado_en DESC").
 		Find(&reportes).Error; err != nil {
 		return nil, 0, err
