@@ -115,6 +115,7 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		Latitud:         lat,
 		Longitud:        lng,
 		Radio:           radio,
+		IDUsuarioLike:   c.Query("id_usuario_like"),
 		Page:            page,
 		Limit:           limit,
 	}

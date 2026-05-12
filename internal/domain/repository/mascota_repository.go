@@ -16,6 +16,7 @@ type ReporteFiltros struct {
 	IDRaza          string  // id de la raza
 	IDUsuario       string  // filtrar por usuario creador
 	IDUsuarioActual string  // para saber si el usuario actual dio like
+	IDUsuarioLike   string  // filtrar por usuario que dio like
 	StartDate       string  // YYYY-MM-DD
 	EndDate         string  // YYYY-MM-DD
 	Latitud         float64 // Centro de búsqueda: Latitud

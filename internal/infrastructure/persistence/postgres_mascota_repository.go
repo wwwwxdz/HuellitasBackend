@@ -31,7 +31,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	if page <= 0 { page = 1 }
 	offset := (page - 1) * limit
 
-	baseQuery := r.db.WithContext(ctx).Table("reporte_mascotas AS rm")
+	baseQuery := r.db.WithContext(ctx).Table("reporte_mascotas AS rm").Where("rm.esta_archivado = false")
 
 	if filtros.Search != "" {
 		baseQuery = baseQuery.Where("rm.nombre ILIKE ?", "%"+filtros.Search+"%")
@@ -59,6 +59,10 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	}
 	if filtros.IDUsuario != "" {
 		baseQuery = baseQuery.Where("rm.id_usuario = ?", filtros.IDUsuario)
+	}
+	if filtros.IDUsuarioLike != "" {
+		baseQuery = baseQuery.Joins("INNER JOIN like_reportes lk ON lk.id_reporte_mascota = rm.id_reporte_mascota").
+			Where("lk.id_usuario = ?", filtros.IDUsuarioLike)
 	}
 	if filtros.StartDate != "" {
 		baseQuery = baseQuery.Where("rm.creado_en >= ?", filtros.StartDate)
@@ -96,30 +100,40 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	}
 
 	// Consulta principal calculando totales en tiempo real para evitar desincronización
-	selectQuery := `rm.*, 
-		(SELECT COUNT(*) FROM like_reportes lr WHERE lr.id_reporte_mascota = rm.id_reporte_mascota) as total_likes,
-		(SELECT COUNT(*) FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as total_comentarios`
+	selectQuery := `rm.id_reporte_mascota, 
+		(SELECT COUNT(*) FROM like_reportes lr WHERE lr.id_reporte_mascota = rm.id_reporte_mascota) as calc_likes,
+		(SELECT COUNT(*) FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios`
 
-	if filtros.IDUsuarioActual != "" {
+	// Si filtramos por usuario que dio like, el INNER JOIN ya garantiza que liked_por_usuario=true para todos
+	if filtros.IDUsuarioLike != "" {
+		selectQuery += `, true AS liked_por_usuario`
+	} else if filtros.IDUsuarioActual != "" {
 		selectQuery += `,
 		EXISTS(SELECT 1 FROM like_reportes lu
-		 WHERE lu.id_reporte_mascota = rm.id_reporte_mascota
-		 AND lu.id_usuario = '` + filtros.IDUsuarioActual + `') AS liked_por_usuario`
+		 WHERE lu.id_usuario = CAST(? AS UUID)
+		 AND lu.id_reporte_mascota = rm.id_reporte_mascota) AS liked_por_usuario`
 	} else {
 		selectQuery += `, false AS liked_por_usuario`
 	}
 
 	type ReporteConConteos struct {
-		entity.ReporteMascota
-		LikedPorUsuario bool `gorm:"column:liked_por_usuario"`
+		IDReporteMascota string `gorm:"column:id_reporte_mascota"`
+		CalcLikes        int    `gorm:"column:calc_likes"`
+		CalcComentarios  int    `gorm:"column:calc_comentarios"`
+		LikedPorUsuario  bool   `gorm:"column:liked_por_usuario"`
 	}
 
 	var resultados []ReporteConConteos
-	if err := r.db.WithContext(ctx).
-		Table("reporte_mascotas AS rm").
-		Select(selectQuery).
-		Where("rm.id_reporte_mascota IN ?", ids).
-		Order("rm.creado_en DESC").
+	q := r.db.WithContext(ctx).Table("reporte_mascotas AS rm")
+
+	// Solo pasar IDUsuarioActual como param cuando hay subconsulta EXISTS (no aplica cuando IDUsuarioLike filtra)
+	if filtros.IDUsuarioLike == "" && filtros.IDUsuarioActual != "" {
+		q = q.Select(selectQuery, filtros.IDUsuarioActual)
+	} else {
+		q = q.Select(selectQuery)
+	}
+
+	if err := q.Where("rm.id_reporte_mascota IN ?", ids).
 		Find(&resultados).Error; err != nil {
 		return nil, 0, err
 	}
@@ -145,8 +159,8 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	// Re-aplicar los conteos calculados usando el mapa (por ID, no por índice)
 	for i := range reportes {
 		if conteo, ok := conteosMap[reportes[i].IDReporteMascota]; ok {
-			reportes[i].TotalComentarios = conteo.TotalComentarios
-			reportes[i].TotalLikes = conteo.TotalLikes
+			reportes[i].TotalComentarios = conteo.CalcComentarios
+			reportes[i].TotalLikes = conteo.CalcLikes
 			reportes[i].LikedPorUsuario = conteo.LikedPorUsuario
 		}
 	}
@@ -168,9 +182,6 @@ func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repos
 func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {
 	var reporte entity.ReporteMascota
 	if err := r.db.WithContext(ctx).
-		Select(`*, 
-			(SELECT COUNT(*) FROM like_reportes lr WHERE lr.id_reporte_mascota = reporte_mascotas.id_reporte_mascota) as total_likes,
-			(SELECT COUNT(*) FROM comentario_reportes cr WHERE cr.id_reporte_mascota = reporte_mascotas.id_reporte_mascota AND cr.esta_eliminado = false) as total_comentarios`).
 		Preload("Imagenes").
 		Preload("Usuario").
 		Preload("Especie").
