@@ -26,6 +26,7 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 	err := r.db.WithContext(ctx).
 		Preload("UsuarioUno").
 		Preload("UsuarioDos").
+		Where(
 			"(id_usuario_uno = ?::uuid AND id_usuario_dos = ?::uuid) OR (id_usuario_uno = ?::uuid AND id_usuario_dos = ?::uuid)",
 			idUno, idDos, idDos, idUno,
 		).
