@@ -1,5 +1,5 @@
 # Etapa de compilación (Builder)
-FROM golang:1.22-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 # Instalar certificados y git
 RUN apk add --no-cache git ca-certificates
