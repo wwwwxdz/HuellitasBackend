@@ -5,9 +5,8 @@ import (
 	"errors"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
-
-	gonanoid "github.com/matoous/go-nanoid/v2"
 )
+
 
 type DenunciaUseCase interface {
 	Crear(ctx context.Context, idDenunciante string, req CrearDenunciaInput) (*entity.Denuncia, error)
@@ -54,13 +53,8 @@ func (uc *denunciaUseCase) Crear(ctx context.Context, idDenunciante string, req 
 		return nil, errors.New("ya has denunciado este contenido anteriormente")
 	}
 
-	id, err := gonanoid.New(10)
-	if err != nil {
-		return nil, err
-	}
-
+	// La DB genera el IDDenuncia automáticamente con gen_random_uuid()
 	denuncia := &entity.Denuncia{
-		IDDenuncia:    id,
 		IDDenunciante: idDenunciante,
 		TipoObjetivo:  req.TipoObjetivo,
 		IDObjetivo:    req.IDObjetivo,
@@ -73,8 +67,8 @@ func (uc *denunciaUseCase) Crear(ctx context.Context, idDenunciante string, req 
 		return nil, err
 	}
 
-	// Recargar con relaciones
-	return uc.repo.GetByID(ctx, id)
+	// Recargar con relaciones usando el ID asignado por la DB
+	return uc.repo.GetByID(ctx, denuncia.IDDenuncia)
 }
 
 func (uc *denunciaUseCase) GetAll(ctx context.Context, filtros repository.DenunciaFiltros) ([]entity.Denuncia, int64, error) {

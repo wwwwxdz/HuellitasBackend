@@ -18,10 +18,10 @@ const (
 
 // Denuncia representa una denuncia realizada por un usuario sobre un reporte, comentario o perfil.
 type Denuncia struct {
-	IDDenuncia    string     `gorm:"type:text;primaryKey" json:"id_denuncia"`
-	IDDenunciante string     `gorm:"type:text;not null" json:"id_denunciante"`
+	IDDenuncia    string     `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id_denuncia"`
+	IDDenunciante string     `gorm:"type:uuid;not null" json:"id_denunciante"`
 	TipoObjetivo  string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | perfil
-	IDObjetivo    string     `gorm:"type:text;not null" json:"id_objetivo"`
+	IDObjetivo    string     `gorm:"type:uuid;not null" json:"id_objetivo"`
 	Motivo        string     `gorm:"not null" json:"motivo"` // spam | contenido_inapropiado | informacion_falsa | acoso | otro
 	Descripcion   string     `json:"descripcion"`
 	Estado        string     `gorm:"default:'pendiente'" json:"estado"` // pendiente | revisada | descartada
