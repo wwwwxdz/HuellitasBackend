@@ -27,7 +27,7 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 		Preload("UsuarioUno").
 		Preload("UsuarioDos").
 		Where(
-			"(id_usuario_uno = ?::uuid AND id_usuario_dos = ?::uuid) OR (id_usuario_uno = ?::uuid AND id_usuario_dos = ?::uuid)",
+			"(id_usuario_uno = ? AND id_usuario_dos = ?) OR (id_usuario_uno = ? AND id_usuario_dos = ?)",
 			idUno, idDos, idDos, idUno,
 		).
 		First(&chat).Error
@@ -63,7 +63,7 @@ func (r *postgresChatRepository) GetByID(ctx context.Context, idChat string) (*e
 	err := r.db.WithContext(ctx).
 		Preload("UsuarioUno").
 		Preload("UsuarioDos").
-		Where("id_chat = ?::uuid", idChat).
+		Where("id_chat = ?", idChat).
 		First(&chat).Error
 	if err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario stri
 				Where("id_mensaje IN (SELECT id_mensaje FROM mensajes m2 WHERE m2.id_chat = mensajes.id_chat ORDER BY creado_en DESC LIMIT 1)").
 				Order("creado_en DESC")
 		}).
-		Where("(id_usuario_uno = ?::uuid AND oculto_por_uno = false) OR (id_usuario_dos = ?::uuid AND oculto_por_dos = false)", idUsuario, idUsuario).
+		Where("(id_usuario_uno = ? AND oculto_por_uno = false) OR (id_usuario_dos = ? AND oculto_por_dos = false)", idUsuario, idUsuario).
 		Order(`(
 			SELECT MAX(creado_en) FROM mensajes
 			WHERE mensajes.id_chat = chats.id_chat
@@ -113,7 +113,7 @@ func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat string,
 		Preload("ReporteMascota").
 		Preload("ReporteMascota.Imagenes").
 		Preload("ReporteMascota.Usuario").
-		Where("id_chat = ?::uuid", idChat).
+		Where("id_chat = ?", idChat).
 		Order("creado_en DESC").
 		Limit(limit).
 		Offset(offset).
@@ -130,7 +130,7 @@ func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat string,
 func (r *postgresChatRepository) MarcarLeidos(ctx context.Context, idChat, idUsuario string) error {
 	return r.db.WithContext(ctx).
 		Model(&entity.Mensaje{}).
-		Where("id_chat = ?::uuid AND id_remitente != ?::uuid AND leido = false", idChat, idUsuario).
+		Where("id_chat = ? AND id_remitente != ? AND leido = false", idChat, idUsuario).
 		Update("leido", true).Error
 }
 

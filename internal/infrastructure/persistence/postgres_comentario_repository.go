@@ -46,7 +46,7 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 		args := []interface{}{}
 
 		if idUsuario != "" {
-			likedQuery = "COALESCE((SELECT EXISTS (SELECT 1 FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario AND like_comentarios.id_usuario = ?::uuid)), false)"
+			likedQuery = "COALESCE((SELECT EXISTS (SELECT 1 FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario AND like_comentarios.id_usuario = ?)), false)"
 			args = append(args, idUsuario)
 		}
 

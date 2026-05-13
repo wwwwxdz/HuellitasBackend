@@ -17,8 +17,8 @@ const (
 // ReporteMascota representa el reporte de una mascota perdida, encontrada o avistada.
 type ReporteMascota struct {
 	IDReporteMascota          string    `gorm:"type:uuid;primaryKey" json:"id_reporte_mascota"`
-	IDUsuario                 string    `gorm:"type:uuid;not null" json:"id_usuario"`
-	IDChat                    *string   `gorm:"type:uuid" json:"id_chat,omitempty"`
+	IDUsuario                 string    `gorm:"column:id_usuario;type:text;not null" json:"id_usuario"`
+	IDChat                    *string   `gorm:"column:id_chat;type:text" json:"id_chat,omitempty"`
 	IDEspecie                 string         `gorm:"type:uuid;not null" json:"id_especie"`
 	IDRaza                    string         `gorm:"type:uuid;not null" json:"id_raza"`
 	Nombre                    string         `json:"nombre"`

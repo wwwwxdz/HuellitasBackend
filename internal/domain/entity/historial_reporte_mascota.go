@@ -11,7 +11,7 @@ type HistorialReporteMascota struct {
 	IDReporteMascota   string          `gorm:"type:uuid;not null;index" json:"id_reporte_mascota"`
 	Snapshot           json.RawMessage `gorm:"type:jsonb" json:"snapshot"`  // TODO el reporte en ese momento
 	Cambios            json.RawMessage `gorm:"type:jsonb" json:"cambios"`   // SOLO lo modificado: {campo: {anterior, nuevo}}
-	IDUsuario          string          `gorm:"type:uuid;not null" json:"id_usuario_modificador"`
+	IDUsuario          string          `gorm:"column:id_usuario;type:text;not null" json:"id_usuario_modificador"`
 	ModificadoEn       time.Time       `gorm:"autoCreateTime" json:"modificado_en"`
 
 	// Relaciones
