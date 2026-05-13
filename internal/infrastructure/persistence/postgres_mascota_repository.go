@@ -23,128 +23,80 @@ func NewPostgresReporteMascotaRepository(db *gorm.DB) repository.ReporteMascotaR
 
 func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error) {
 	var reportes []entity.ReporteMascota
+	var total int64
 
-	// Paginación
+	// 1. Configuración de Paginación
 	limit := filtros.Limit
-	if limit <= 0 { limit = 12 }
+	if limit <= 0 {
+		limit = 12
+	}
 	page := filtros.Page
-	if page <= 0 { page = 1 }
+	if page <= 0 {
+		page = 1
+	}
 	offset := (page - 1) * limit
 
-	baseQuery := r.db.WithContext(ctx).Table("reporte_mascotas AS rm").Where("rm.esta_archivado = false")
-
+	// 2. Contar total de registros (Query simplificada para paginación)
+	countQuery := r.db.WithContext(ctx).Table("reporte_mascotas").Where("esta_archivado = false")
 	if filtros.Search != "" {
-		baseQuery = baseQuery.Where("rm.nombre ILIKE ?", "%"+filtros.Search+"%")
+		countQuery = countQuery.Where("nombre ILIKE ?", "%"+filtros.Search+"%")
 	}
 	if filtros.Estado != 0 {
-		baseQuery = baseQuery.Where("rm.estado = ?", filtros.Estado)
-	}
-	if filtros.Ubicacion != "" {
-		baseQuery = baseQuery.Where("rm.ubicacion ILIKE ?", "%"+filtros.Ubicacion+"%")
-	}
-	if filtros.Departamento != "" {
-		baseQuery = baseQuery.Where("rm.departamento ILIKE ?", "%"+filtros.Departamento+"%")
-	}
-	if filtros.Provincia != "" {
-		baseQuery = baseQuery.Where("rm.provincia ILIKE ?", "%"+filtros.Provincia+"%")
-	}
-	if filtros.Distrito != "" {
-		baseQuery = baseQuery.Where("rm.distrito ILIKE ?", "%"+filtros.Distrito+"%")
+		countQuery = countQuery.Where("estado = ?", filtros.Estado)
 	}
 	if filtros.IDEspecie != "" && isUUID(filtros.IDEspecie) {
-		baseQuery = baseQuery.Where("rm.id_especie = ?", filtros.IDEspecie)
+		countQuery = countQuery.Where("id_especie = ?", filtros.IDEspecie)
 	}
-	if filtros.IDRaza != "" && isUUID(filtros.IDRaza) {
-		baseQuery = baseQuery.Where("rm.id_raza = ?", filtros.IDRaza)
-	}
-	if filtros.IDUsuario != "" {
-		baseQuery = baseQuery.Where("rm.id_usuario = ?", filtros.IDUsuario)
-	}
-	if filtros.IDUsuarioLike != "" {
-		baseQuery = baseQuery.Joins("INNER JOIN like_reportes lk ON lk.id_reporte_mascota = rm.id_reporte_mascota").
-			Where("lk.id_usuario = ?", filtros.IDUsuarioLike)
-	}
-	if filtros.StartDate != "" {
-		baseQuery = baseQuery.Where("rm.creado_en >= ?", filtros.StartDate)
-	}
-	if filtros.EndDate != "" {
-		baseQuery = baseQuery.Where("rm.creado_en <= ?", filtros.EndDate+" 23:59:59")
+	countQuery.Count(&total)
+
+	if total == 0 {
+		return []entity.ReporteMascota{}, 0, nil
 	}
 
-	// Filtro por radio geográfico con PostGIS
-	if filtros.Latitud != 0 && filtros.Longitud != 0 && filtros.Radio > 0 {
-		println("INFO: Aplicando filtro de radio de", filtros.Radio, "km desde (", filtros.Latitud, ",", filtros.Longitud, ")")
-		// ST_DWithin usa metros para geography
-		baseQuery = baseQuery.Where("ST_DWithin(rm.ubicacion, ST_GeogFromText(?), ?)", 
-			fmt.Sprintf("POINT(%.15f %.15f)", filtros.Longitud, filtros.Latitud), 
-			filtros.Radio * 1000)
+	// 3. Estructura interna para el SP
+	type SPResult struct {
+		IDReporteMascota string  `gorm:"column:id_reporte_mascota"`
+		DistanciaMetros  float64 `gorm:"column:distancia_metros"`
+		CalcLikes        int     `gorm:"column:calc_likes"`
+		CalcComentarios  int     `gorm:"column:calc_comentarios"`
+		LikedPorUsuario  bool    `gorm:"column:liked_por_usuario"`
 	}
 
-	// Contar total
-	var total int64
-	baseQuery.Count(&total)
+	var spResultados []SPResult
 
-	// Traer los IDs de los reportes primero para el preload eficiente
-	var ids []string
-	if err := baseQuery.
-		Select("rm.id_reporte_mascota").
-		Order("rm.creado_en DESC").
-		Limit(limit).
-		Offset(offset).
-		Pluck("rm.id_reporte_mascota", &ids).Error; err != nil {
-		return nil, 0, err
+	// 4. Ejecución del Stored Procedure
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		nilIfEmpty(filtros.IDUsuarioActual),
+		nilIfZero(filtros.Latitud),
+		nilIfZero(filtros.Longitud),
+		nilIfZero(filtros.Radio*1000), // Radio en metros
+		nilIfEmpty(filtros.Search),
+		nilIfZeroInt(filtros.Estado),
+		nilIfEmpty(filtros.IDEspecie),
+		nilIfEmpty(filtros.IDRaza),
+		nilIfEmpty(filtros.IDUsuario), // Autor del reporte
+		limit,
+		offset,
+	).Scan(&spResultados).Error
+
+	if err != nil {
+		return nil, 0, fmt.Errorf("error al ejecutar SP: %w", err)
 	}
 
-	if len(ids) == 0 {
+	if len(spResultados) == 0 {
 		return []entity.ReporteMascota{}, total, nil
 	}
 
-	// Consulta principal calculando totales en tiempo real para evitar desincronización
-	selectQuery := `rm.id_reporte_mascota, 
-		(SELECT COUNT(*) FROM like_reportes lr WHERE lr.id_reporte_mascota = rm.id_reporte_mascota) as calc_likes,
-		(SELECT COUNT(*) FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios`
-
-	// Si filtramos por usuario que dio like, el INNER JOIN ya garantiza que liked_por_usuario=true para todos
-	if filtros.IDUsuarioLike != "" {
-		selectQuery += `, true AS liked_por_usuario`
-	} else if filtros.IDUsuarioActual != "" {
-		selectQuery += `,
-		EXISTS(SELECT 1 FROM like_reportes lu
-		 WHERE lu.id_usuario = ?
-		 AND lu.id_reporte_mascota = rm.id_reporte_mascota) AS liked_por_usuario`
-	} else {
-		selectQuery += `, false AS liked_por_usuario`
+	// 5. Preparar IDs y mapeo de metadatos
+	var ids []string
+	metadataMap := make(map[string]SPResult)
+	for _, res := range spResultados {
+		ids = append(ids, res.IDReporteMascota)
+		metadataMap[res.IDReporteMascota] = res
 	}
 
-	type ReporteConConteos struct {
-		IDReporteMascota string `gorm:"column:id_reporte_mascota"`
-		CalcLikes        int    `gorm:"column:calc_likes"`
-		CalcComentarios  int    `gorm:"column:calc_comentarios"`
-		LikedPorUsuario  bool   `gorm:"column:liked_por_usuario"`
-	}
-
-	var resultados []ReporteConConteos
-	q := r.db.WithContext(ctx).Table("reporte_mascotas AS rm")
-
-	// Solo pasar IDUsuarioActual como param cuando hay subconsulta EXISTS (no aplica cuando IDUsuarioLike filtra)
-	if filtros.IDUsuarioLike == "" && filtros.IDUsuarioActual != "" {
-		q = q.Select(selectQuery, filtros.IDUsuarioActual)
-	} else {
-		q = q.Select(selectQuery)
-	}
-
-	if err := q.Where("rm.id_reporte_mascota IN ?", ids).
-		Find(&resultados).Error; err != nil {
-		return nil, 0, err
-	}
-
-	// Guardar los conteos calculados en un mapa por ID
-	conteosMap := make(map[string]ReporteConConteos, len(resultados))
-	for _, res := range resultados {
-		conteosMap[res.IDReporteMascota] = res
-	}
-
-	// Preload de Imagenes, Usuario, Especie y Raza
+	// 6. Preload de objetos completos (usando los IDs del SP)
 	if err := r.db.WithContext(ctx).
 		Preload("Imagenes").
 		Preload("Usuario").
@@ -156,12 +108,12 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		return nil, 0, err
 	}
 
-	// Re-aplicar los conteos calculados usando el mapa (por ID, no por índice)
+	// 7. Sincronizar conteos y estados calculados por el SP
 	for i := range reportes {
-		if conteo, ok := conteosMap[reportes[i].IDReporteMascota]; ok {
-			reportes[i].TotalComentarios = conteo.CalcComentarios
-			reportes[i].TotalLikes = conteo.CalcLikes
-			reportes[i].LikedPorUsuario = conteo.LikedPorUsuario
+		if meta, ok := metadataMap[reportes[i].IDReporteMascota]; ok {
+			reportes[i].TotalLikes = meta.CalcLikes
+			reportes[i].TotalComentarios = meta.CalcComentarios
+			reportes[i].LikedPorUsuario = meta.LikedPorUsuario
 		}
 	}
 
