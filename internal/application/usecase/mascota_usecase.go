@@ -169,8 +169,8 @@ func (uc *reporteMascotaUseCase) notificarUsuariosCercanos(reporte *entity.Repor
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// 1. Buscar usuarios interesados
-	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
+	// 1. Buscar usuarios interesados (El SP ya filtra al autor)
+	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, reporte.Ubicacion.Lat, reporte.Ubicacion.Lng, reporte.IDUsuario)
 	if err != nil {
 		fmt.Printf("ERROR: falló búsqueda de usuarios cercanos: %v\n", err)
 		return
@@ -178,11 +178,6 @@ func (uc *reporteMascotaUseCase) notificarUsuariosCercanos(reporte *entity.Repor
 
 	// 2. Enviar notificaciones
 	for _, u := range usuarios {
-		// Evitar notificarse a sí mismo
-		if u.IDUsuario == reporte.IDUsuario {
-			continue
-		}
-
 		err := uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   u.IDUsuario,
 			IDActor:     reporte.IDUsuario,

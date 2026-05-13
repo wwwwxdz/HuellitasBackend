@@ -140,10 +140,14 @@ func (c *NotifClient) ReadPump(hub *NotificationHub) {
 		c.Conn.Close()
 	}()
 
-	c.Conn.SetReadLimit(512)
-	_ = c.Conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	// Poner un límite mayor para no cortar conexiones lentas o con lag de red.
+	// El WritePump ya envía Pings nativos cada 30s y el browser responde con Pong.
+	c.Conn.SetReadLimit(4096)
+	_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
+
 	c.Conn.SetPongHandler(func(string) error {
-		_ = c.Conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		// Renovar el deadline cada vez que el cliente responde a nuestro Ping
+		_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
 		return nil
 	})
 
@@ -152,5 +156,7 @@ func (c *NotifClient) ReadPump(hub *NotificationHub) {
 		if err != nil {
 			break
 		}
+		// Angular envía pings como texto {"tipo":"ping"}, renovamos el deadline aquí también
+		_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
 	}
 }

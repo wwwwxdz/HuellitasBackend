@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"context"
-	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"strings"
@@ -298,14 +297,13 @@ func (r *postgresUsuarioRepository) UpdatePassword(ctx context.Context, id strin
 		Update("password", hashedPass).Error
 }
 
-func (r *postgresUsuarioRepository) FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64) ([]entity.Usuario, error) {
+func (r *postgresUsuarioRepository) FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64, idAutor string) ([]entity.Usuario, error) {
 	var usuarios []entity.Usuario
-	// Buscamos usuarios cuyo radio de interés cubra el punto (lat, lng)
-	// ST_DWithin(ubicacion_usuario, punto_reporte, radio_usuario_metros)
-	err := r.db.WithContext(ctx).
-		Where("ST_DWithin(ubicacion, ST_GeogFromText(?), radio)",
-			fmt.Sprintf("POINT(%.15f %.15f)", lng, lat)).
-		Find(&usuarios).Error
+	// Usamos el Stored Procedure para una búsqueda espacial optimizada
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT id_usuario, nombre, email FROM fn_obtener_usuarios_para_alerta_mascota(?, ?, ?)",
+		lat, lng, nilIfEmpty(idAutor),
+	).Scan(&usuarios).Error
 	return usuarios, err
 }
 
