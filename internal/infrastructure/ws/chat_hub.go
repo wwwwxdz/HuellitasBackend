@@ -2,8 +2,10 @@ package ws
 
 import (
 	"encoding/json"
+	"mascotas/internal/domain/repository"
 	"sync"
 	"time"
+	"context"
 
 	"github.com/gorilla/websocket"
 )
@@ -27,6 +29,7 @@ type Client struct {
 type ChatHub struct {
 	mu    sync.RWMutex
 	rooms map[string]map[*Client]struct{}
+	repo  repository.UsuarioRepository
 }
 
 var hubInstance *ChatHub
@@ -42,13 +45,24 @@ func GetChatHub() *ChatHub {
 	return hubInstance
 }
 
-func (h *ChatHub) Register(c *Client) {
+func (h *ChatHub) SetRepository(repo repository.UsuarioRepository) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.repo = repo
+}
+
+func (h *ChatHub) Register(c *Client) {
+	h.mu.Lock()
 	if h.rooms[c.IDChat] == nil {
 		h.rooms[c.IDChat] = make(map[*Client]struct{})
 	}
 	h.rooms[c.IDChat][c] = struct{}{}
+	repo := h.repo
+	h.mu.Unlock()
+
+	if repo != nil {
+		_ = repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
+	}
 }
 
 func (h *ChatHub) Unregister(c *Client) {
@@ -138,6 +152,9 @@ func (c *Client) ReadPump(hub *ChatHub, onMessage func(idChat, idUsuario, conten
 	_ = c.Conn.SetReadDeadline(time.Now().Add(60 * time.Second))
 	c.Conn.SetPongHandler(func(string) error {
 		_ = c.Conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		if hub.repo != nil {
+			_ = hub.repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
+		}
 		return nil
 	})
 
@@ -145,6 +162,10 @@ func (c *Client) ReadPump(hub *ChatHub, onMessage func(idChat, idUsuario, conten
 		_, raw, err := c.Conn.ReadMessage()
 		if err != nil {
 			break
+		}
+
+		if hub.repo != nil {
+			_ = hub.repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
 		}
 
 		var msg WSMessage

@@ -31,6 +31,7 @@ type Usuario struct {
 	RecoveryExpires *time.Time `gorm:"column:recovery_expires" json:"-"`
 	CreadoEn      time.Time   `json:"creado_en"`
 	ActualizadoEn time.Time   `json:"actualizado_en"`
+	Activo        bool        `gorm:"-" json:"activo"` // Campo virtual calculado
 }
 
 func (u *Usuario) HasPermission(vista, accion string) bool {

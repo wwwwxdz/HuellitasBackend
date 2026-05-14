@@ -52,7 +52,8 @@ RETURNS TABLE (
     reporte_nombre TEXT,
     reporte_foto TEXT,
     leido BOOLEAN,
-    creado_en TIMESTAMPTZ
+    creado_en TIMESTAMPTZ,
+    remitente_ultimo_ping TIMESTAMPTZ
 ) AS $$
 DECLARE v_total BIGINT;
 BEGIN
@@ -66,7 +67,7 @@ BEGIN
         v_total, m.id_mensaje, m.id_remitente, u.nombre as remitente_nombre, u.foto_perfil as remitente_foto,
         m.contenido, m.tipo, m.id_reporte_mascota, rm.nombre as reporte_nombre,
         (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota::text = rm.id_reporte_mascota::text LIMIT 1) as reporte_foto,
-        m.leido, m.creado_en
+        m.leido, m.creado_en, u.ultimo_ping
     FROM mensajes m
     JOIN usuarios u ON m.id_remitente::text = u.id_usuario::text
     LEFT JOIN reporte_mascotas rm ON m.id_reporte_mascota::text = rm.id_reporte_mascota::text
