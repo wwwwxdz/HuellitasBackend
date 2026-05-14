@@ -5,7 +5,7 @@ import "time"
 // ComentarioReporte permite a los usuarios interactuar en los reportes de mascotas.
 type ComentarioReporte struct {
 	IDComentario      string     `gorm:"type:uuid;primaryKey" json:"id_comentario"`
-	IDUsuario         string     `gorm:"column:id_usuario;type:text;not null" json:"id_usuario"`
+	IDUsuario         string     `gorm:"column:id_usuario;type:uuid;not null" json:"id_usuario"`
 	IDReporteMascota  string     `gorm:"type:uuid;not null" json:"id_reporte_mascota"`
 	IDComentarioPadre *string    `gorm:"type:uuid" json:"id_comentario_padre,omitempty"`
 	Contenido         string     `gorm:"not null" json:"contenido"`

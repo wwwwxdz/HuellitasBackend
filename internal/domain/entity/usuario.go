@@ -5,7 +5,7 @@ import (
 )
 
 type Usuario struct {
-	IDUsuario     string      `gorm:"column:id_usuario;type:text;primaryKey" json:"id_usuario"`
+	IDUsuario     string      `gorm:"column:id_usuario;type:uuid;primaryKey" json:"id_usuario"`
 	Nombre        string      `gorm:"not null" json:"nombre"`
 	Email         string      `gorm:"not null;uniqueIndex" json:"email"`
 	Telefono      string      `gorm:"not null" json:"telefono"`

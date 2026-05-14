@@ -8,13 +8,13 @@ import (
 
 // SolicitudDesbaneo gestiona las apelaciones de usuarios baneados del sistema.
 type SolicitudDesbaneo struct {
-	IDSolicitudDesbaneo string     `gorm:"column:id_solicitud_desbaneo;type:text;primaryKey" json:"id_solicitud_desbaneo"`
-	IDUsuario           string     `gorm:"column:id_usuario;type:text;not null" json:"id_usuario"`
+	IDSolicitudDesbaneo string     `gorm:"column:id_solicitud_desbaneo;type:uuid;primaryKey" json:"id_solicitud_desbaneo"`
+	IDUsuario           string     `gorm:"column:id_usuario;type:uuid;not null" json:"id_usuario"`
 	Mensaje             string         `gorm:"not null" json:"mensaje"`
 	Imagenes            pq.StringArray `gorm:"type:text[]" json:"imagenes"`
 	Estado              string         `gorm:"default:'pendiente'" json:"estado"` // pendiente | aceptado | rechazado
 	Respuesta           *string    `json:"respuesta,omitempty"`
-	IDUsuarioModerador  *string    `gorm:"column:id_usuario_moderador;type:text" json:"id_usuario_moderador,omitempty"`
+	IDUsuarioModerador  *string    `gorm:"column:id_usuario_moderador;type:uuid" json:"id_usuario_moderador,omitempty"`
 	RevisadoEn          *time.Time `json:"revisado_en,omitempty"`
 	CreadoEn            time.Time  `json:"creado_en"`
 

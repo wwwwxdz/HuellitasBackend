@@ -20,16 +20,16 @@ const (
 
 // RegistroModeracion registra todas las acciones tomadas por los moderadores del sistema.
 type RegistroModeracion struct {
-	IDModeracion        string     `gorm:"type:text;primaryKey" json:"id_moderacion"`
-	IDUsuarioModerador  string     `gorm:"type:text;not null" json:"id_usuario_moderador"`
+	IDModeracion        string     `gorm:"type:uuid;primaryKey" json:"id_moderacion"`
+	IDUsuarioModerador  string     `gorm:"type:uuid;not null" json:"id_usuario_moderador"`
 	Accion              string     `gorm:"not null" json:"accion"`        // eliminar_publicacion | banear_usuario | eliminar_comentario | desbanear_usuario
 	TipoObjetivo        string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | usuario
-	IDObjetivo          string     `gorm:"type:text;not null" json:"id_objetivo"`
+	IDObjetivo          string     `gorm:"type:uuid;not null" json:"id_objetivo"`
 	Razon               string     `gorm:"not null" json:"razon"`
 	TipoRestriccion     string     `json:"tipo_restriccion,omitempty"` // comentario | publicacion | perfil
 	DiasBaneado         *int       `gorm:"column:dias_baneado" json:"dias_baneado,omitempty"`
 	Revertido           bool       `gorm:"default:false" json:"revertido"`
-	IDUsuarioRevertidor *string    `gorm:"type:text" json:"id_usuario_revertidor,omitempty"`
+	IDUsuarioRevertidor *string    `gorm:"type:uuid" json:"id_usuario_revertidor,omitempty"`
 	RevertidoEn         *time.Time `json:"revertido_en,omitempty"`
 	CreadoEn            time.Time  `gorm:"autoCreateTime" json:"creado_en"`
 
