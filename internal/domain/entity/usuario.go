@@ -29,6 +29,7 @@ type Usuario struct {
 	Radio         *float64    `gorm:"type:numeric" json:"radio"`
 	RecoveryCode  string      `gorm:"column:recovery_code;type:varchar(6)" json:"-"`
 	RecoveryExpires *time.Time `gorm:"column:recovery_expires" json:"-"`
+	FCMToken      string      `gorm:"column:fcm_token" json:"fcm_token"`
 	CreadoEn      time.Time   `json:"creado_en"`
 	ActualizadoEn time.Time   `json:"actualizado_en"`
 	Activo        bool        `gorm:"-" json:"activo"` // Campo virtual calculado

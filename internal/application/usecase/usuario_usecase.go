@@ -22,6 +22,7 @@ type UsuarioUseCase interface {
 	Update(ctx context.Context, usuario *entity.Usuario) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	UpdatePassword(ctx context.Context, id string, newPass string) error
+	UpdateFCMToken(ctx context.Context, id string, token string) error
 	RequestRecoveryCode(ctx context.Context, identifier string) error
 	RequestRegistrationCode(ctx context.Context, email string) error
 	ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error
@@ -111,6 +112,10 @@ func (uc *usuarioUseCase) UpdatePassword(ctx context.Context, id string, newPass
 		return errors.New("error procesando contraseña")
 	}
 	return uc.repo.UpdatePassword(ctx, id, string(hashed))
+}
+
+func (uc *usuarioUseCase) UpdateFCMToken(ctx context.Context, id string, token string) error {
+	return uc.repo.UpdateFCMToken(ctx, id, token)
 }
 
 func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier string) error {

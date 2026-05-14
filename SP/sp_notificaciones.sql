@@ -2,6 +2,49 @@
 -- 3. MÓDULO DE NOTIFICACIONES
 -- ==========================================
 
+-- ALERTA DE REPORTE CERCANO: Busca usuarios cuya ubicación + radio cubre la posición del reporte
+DROP FUNCTION IF EXISTS fn_obtener_usuarios_para_alerta_mascota(float, float, uuid);
+CREATE OR REPLACE FUNCTION fn_obtener_usuarios_para_alerta_mascota(
+    p_lat FLOAT,
+    p_lng FLOAT,
+    p_id_autor UUID DEFAULT NULL
+)
+RETURNS TABLE (id_usuario UUID, nombre TEXT, email TEXT, fcm_token TEXT) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT u.id_usuario, u.nombre::TEXT, u.email::TEXT, u.fcm_token::TEXT
+    FROM usuarios u
+    WHERE u.ubicacion IS NOT NULL
+      AND u.radio IS NOT NULL
+      AND u.radio > 0
+      AND u.esta_baneado = false
+      AND (p_id_autor IS NULL OR u.id_usuario != p_id_autor)
+      AND ST_DWithin(
+          u.ubicacion,
+          ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography,
+          u.radio
+      );
+END;
+$$ LANGUAGE plpgsql;
+
+-- MARCAR NOTIFICACIONES COMO LEÍDAS
+DROP FUNCTION IF EXISTS fn_marcar_notificaciones_leidas(uuid, uuid);
+CREATE OR REPLACE FUNCTION fn_marcar_notificaciones_leidas(
+    p_id_usuario UUID,
+    p_id_notificacion UUID DEFAULT NULL
+)
+RETURNS VOID AS $$
+BEGIN
+    IF p_id_notificacion IS NOT NULL THEN
+        UPDATE notificacions SET leido = true, leido_en = NOW()
+        WHERE id_notificacion = p_id_notificacion AND id_usuario = p_id_usuario;
+    ELSE
+        UPDATE notificacions SET leido = true, leido_en = NOW()
+        WHERE id_usuario = p_id_usuario AND leido = false;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
 DROP FUNCTION IF EXISTS fn_obtener_notificaciones_usuario(uuid, integer, integer);
 CREATE OR REPLACE FUNCTION fn_obtener_notificaciones_usuario(p_id_usuario UUID, p_limit INT DEFAULT 20, p_offset INT DEFAULT 0)
 RETURNS TABLE (total_count BIGINT, total_unreads BIGINT, id_notificacion UUID, tipo TEXT, mensaje TEXT, entidad_tipo TEXT, id_entidad UUID, leido BOOLEAN, creado_en TIMESTAMPTZ, actor_nombre TEXT, actor_foto TEXT) AS $$

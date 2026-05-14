@@ -2,9 +2,12 @@ package usecase
 
 import (
 	"context"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"mascotas/internal/infrastructure/service"
 	"mascotas/internal/infrastructure/ws"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -31,13 +34,20 @@ type CrearNotificacionInput struct {
 type notificacionUseCase struct {
 	repo        repository.NotificacionRepository
 	usuarioRepo repository.UsuarioRepository
+	fcmService  *service.FCMService
 	hub         *ws.NotificationHub
 }
 
-func NewNotificacionUseCase(repo repository.NotificacionRepository, usuarioRepo repository.UsuarioRepository, hub *ws.NotificationHub) NotificacionUseCase {
+func NewNotificacionUseCase(
+	repo repository.NotificacionRepository,
+	usuarioRepo repository.UsuarioRepository,
+	fcmService *service.FCMService,
+	hub *ws.NotificationHub,
+) NotificacionUseCase {
 	return &notificacionUseCase{
 		repo:        repo,
 		usuarioRepo: usuarioRepo,
+		fcmService:  fcmService,
 		hub:         hub,
 	}
 }
@@ -79,7 +89,50 @@ func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNo
 		Payload: count,
 	})
 
+	// Enviar Push FCM al dispositivo móvil del usuario
+	if uc.fcmService != nil {
+		go uc.enviarPushFCM(in)
+	}
+
 	return nil
+}
+
+// enviarPushFCM busca el fcm_token del usuario destino y envía la notificación push.
+// Se ejecuta en goroutine para no bloquear el flujo principal.
+func (uc *notificacionUseCase) enviarPushFCM(in CrearNotificacionInput) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	targetUser, err := uc.usuarioRepo.GetByID(ctx, in.IDUsuario)
+	if err != nil || targetUser == nil || targetUser.FCMToken == "" {
+		return // Sin token → el usuario no tiene la app o no aceptó notificaciones
+	}
+
+	// Título personalizado por tipo de notificación
+	titulo := "🐾 Huellitas al Rescate"
+	switch in.Tipo {
+	case "REPORTE_CERCANO":
+		titulo = "🚨 ¡Reporte cerca de ti!"
+	case "COMENTARIO":
+		titulo = "💬 Nuevo comentario"
+	case "LIKE":
+		titulo = "❤️ ¡Les gusta tu reporte!"
+	case "MENCION":
+		titulo = "📢 Te mencionaron"
+	case "MENSAJE":
+		titulo = "✉️ Nuevo mensaje"
+	}
+
+	data := map[string]string{
+		"tipo":         in.Tipo,
+		"entidad_tipo": in.EntidadTipo,
+		"id_entidad":   in.IDEntidad,
+		"click_action": "FLUTTER_NOTIFICATION_CLICK",
+	}
+
+	if err := uc.fcmService.EnviarNotificacion(ctx, targetUser.FCMToken, titulo, in.Mensaje, data); err != nil {
+		fmt.Printf("⚠️ FCM push falló para usuario %s: %v\n", in.IDUsuario, err)
+	}
 }
 
 func (uc *notificacionUseCase) ObtenerMisNotificaciones(ctx context.Context, idUsuario string, page, limit int) ([]entity.Notificacion, int64, error) {

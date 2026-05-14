@@ -301,11 +301,17 @@ func (r *postgresUsuarioRepository) UpdatePassword(ctx context.Context, id strin
 		Update("password", hashedPass).Error
 }
 
+func (r *postgresUsuarioRepository) UpdateFCMToken(ctx context.Context, id string, token string) error {
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("id_usuario = ?", id).
+		Update("fcm_token", token).Error
+}
+
 func (r *postgresUsuarioRepository) FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64, idAutor string) ([]entity.Usuario, error) {
 	var usuarios []entity.Usuario
 	// Usamos el Stored Procedure para una búsqueda espacial optimizada
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT id_usuario, nombre, email FROM fn_obtener_usuarios_para_alerta_mascota(?, ?, ?)",
+		"SELECT id_usuario, nombre, email, fcm_token FROM fn_obtener_usuarios_para_alerta_mascota(?, ?, ?)",
 		lat, lng, nilIfEmpty(idAutor),
 	).Scan(&usuarios).Error
 	return usuarios, err

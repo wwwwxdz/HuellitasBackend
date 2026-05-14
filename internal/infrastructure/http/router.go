@@ -83,6 +83,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "editar"), uh.Update)
 			usuarios.PUT("/:id/password", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "editar"), uh.UpdatePassword)
 			usuarios.PUT("/:id/permisos", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), uh.UpdatePermisos)
+			usuarios.PUT("/fcm-token", middleware.JWTAuth(), uh.UpdateFCMToken)
 			usuarios.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "eliminar"), uh.Delete)
 			// Posts creados por el usuario
 			usuarios.GET("/:id/reportes", h.GetByUsuario)

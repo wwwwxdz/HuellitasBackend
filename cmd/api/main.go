@@ -136,12 +136,15 @@ func main() {
 	// Notificaciones (singleton hub)
 	notifHub := ws.GetNotificationHub()
 	notifHub.SetRepository(usuarioRepo)
+
+	// FCM Push Service (Firebase Cloud Messaging)
+	fcmService := service.NewFCMService("firebase-service-account.json")
 	
 	// Chat Hub (singleton)
 	chatHub := ws.GetChatHub()
 	chatHub.SetRepository(usuarioRepo)
 	notifRepo := persistence.NewPostgresNotificacionRepository(db)
-	notifUC := usecase.NewNotificacionUseCase(notifRepo, usuarioRepo, notifHub)
+	notifUC := usecase.NewNotificacionUseCase(notifRepo, usuarioRepo, fcmService, notifHub)
 	notifHandler := handlers.NewNotificacionHandler(notifUC, notifHub)
 
 	comentarioRepo := persistence.NewPostgresComentarioRepository(db)
@@ -179,7 +182,9 @@ func main() {
 	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo)
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
-	locationHandler := handlers.NewLocationHandler()
+	geoProvider := service.NewNominatimService("HuellitasApp/1.0 (contacto: admin@huellitas.com)")
+	locationUC := usecase.NewLocationUseCase(geoProvider)
+	locationHandler := handlers.NewLocationHandler(locationUC)
 
 	// Iniciar servidor HTTP
 	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, locationHandler, usuarioRepo)

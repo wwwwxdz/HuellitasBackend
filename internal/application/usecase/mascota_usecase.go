@@ -177,20 +177,34 @@ func (uc *reporteMascotaUseCase) notificarUsuariosCercanos(reporte *entity.Repor
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// 1. Buscar usuarios interesados (El SP ya filtra al autor)
+	// 1. Obtener nombre del autor para personalizar el mensaje
+	autor, err := uc.usuarioRepo.GetByID(ctx, reporte.IDUsuario)
+	if err != nil {
+		fmt.Printf("ERROR: no se pudo obtener el autor del reporte: %v\n", err)
+		return
+	}
+
+	// 2. Buscar usuarios interesados (El SP ya filtra al autor)
 	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, reporte.Ubicacion.Lat, reporte.Ubicacion.Lng, reporte.IDUsuario)
 	if err != nil {
 		fmt.Printf("ERROR: falló búsqueda de usuarios cercanos: %v\n", err)
 		return
 	}
 
-	// 2. Enviar notificaciones
+	// 3. Construir mensaje personalizado
+	nombreMascota := reporte.Nombre
+	if nombreMascota == "" {
+		nombreMascota = "una mascota"
+	}
+	mensaje := fmt.Sprintf("%s publicó un reporte de %s cerca de tu zona 🐾", autor.Nombre, nombreMascota)
+
+	// 4. Enviar notificaciones
 	for _, u := range usuarios {
 		err := uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   u.IDUsuario,
 			IDActor:     reporte.IDUsuario,
 			Tipo:        "REPORTE_CERCANO",
-			Mensaje:     fmt.Sprintf("¡Atención! Se ha publicado un nuevo reporte cerca de tu zona: %s", reporte.Nombre),
+			Mensaje:     mensaje,
 			EntidadTipo: "reporte",
 			IDEntidad:   reporte.IDReporteMascota,
 		})

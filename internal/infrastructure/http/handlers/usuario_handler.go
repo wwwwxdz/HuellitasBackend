@@ -475,3 +475,22 @@ func (h *UsuarioHandler) SearchMentions(c *gin.Context) {
 
 	c.JSON(http.StatusOK, res)
 }
+
+func (h *UsuarioHandler) UpdateFCMToken(c *gin.Context) {
+	idUsuario, _ := c.Get("id_usuario")
+	var req struct {
+		Token string `json:"token" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Token es requerido"})
+		return
+	}
+
+	if err := h.useCase.UpdateFCMToken(c.Request.Context(), idUsuario.(string), req.Token); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"mensaje": "token fcm actualizado"})
+}
