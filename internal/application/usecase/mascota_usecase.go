@@ -20,6 +20,7 @@ type ReporteMascotaUseCase interface {
 	Delete(ctx context.Context, id string, idUsuarioActual string, rolActual string) error
 	GetStats(ctx context.Context) (*repository.ReportStats, error)
 	GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error)
+	GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error)
 }
 
 type reporteMascotaUseCase struct {
@@ -326,4 +327,7 @@ func (uc *reporteMascotaUseCase) GetStats(ctx context.Context) (*repository.Repo
 
 func (uc *reporteMascotaUseCase) GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error) {
 	return uc.historialRepo.GetByReporteID(ctx, idReporte, limit, offset)
+}
+func (uc *reporteMascotaUseCase) GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error) {
+	return uc.repo.GetMapPoints(ctx, filtros)
 }

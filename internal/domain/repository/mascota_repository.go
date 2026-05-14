@@ -45,4 +45,5 @@ type ReporteMascotaRepository interface {
 	DecrementarComentarios(ctx context.Context, id string) error
 	IncrementarLikes(ctx context.Context, id string) error
 	DecrementarLikes(ctx context.Context, id string) error
+	GetMapPoints(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, error)
 }

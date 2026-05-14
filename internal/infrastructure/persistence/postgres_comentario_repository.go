@@ -4,6 +4,7 @@ import (
 	"context"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -38,42 +39,75 @@ func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *e
 }
 
 func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idReporte, idUsuario string) ([]entity.ComentarioReporte, error) {
-	var comentarios []entity.ComentarioReporte
-
-	// Scope para inyectar subconsultas de likes
-	withLikes := func(db *gorm.DB) *gorm.DB {
-		likedQuery := "false"
-		args := []interface{}{}
-
-		if idUsuario != "" {
-			likedQuery = "COALESCE((SELECT EXISTS (SELECT 1 FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario AND like_comentarios.id_usuario = ?)), false)"
-			args = append(args, idUsuario)
-		}
-
-		return db.Select("comentario_reportes.*, "+
-			likedQuery+" as is_liked, "+
-			"(SELECT COUNT(*) FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario) as total_likes",
-			args...)
+	type comentarioSPResult struct {
+		IDComentario      string    `gorm:"column:id_comentario"`
+		IDReporteMascota  string    `gorm:"column:id_reporte_mascota"`
+		IDUsuario         string    `gorm:"column:id_usuario"`
+		IDComentarioPadre *string   `gorm:"column:id_comentario_padre"`
+		Contenido         string    `gorm:"column:contenido"`
+		CreadoEn          time.Time `gorm:"column:creado_en"`
+		EstaEliminado     bool      `gorm:"column:esta_eliminado"`
+		UNombre           string    `gorm:"column:u_nombre"`
+		UFotoPerfil       string    `gorm:"column:u_foto_perfil"`
+		TotalLikes        int       `gorm:"column:total_likes"`
+		IsLiked           bool      `gorm:"column:is_liked"`
+		Nivel             int       `gorm:"column:nivel"`
 	}
 
-	if err := r.db.WithContext(ctx).
-		Scopes(withLikes).
-		Where("id_reporte_mascota = ? AND id_comentario_padre IS NULL AND esta_eliminado = false", idReporte).
-		Preload("Usuario").
-		Preload("Respuestas", func(db *gorm.DB) *gorm.DB {
-			return db.Scopes(withLikes).Where("esta_eliminado = false").Order("creado_en ASC")
-		}).
-		Preload("Respuestas.Usuario").
-		Preload("Respuestas.Respuestas", func(db *gorm.DB) *gorm.DB {
-			return db.Scopes(withLikes).Where("esta_eliminado = false").Order("creado_en ASC")
-		}).
-		Preload("Respuestas.Respuestas.Usuario").
-		Order("creado_en DESC").
-		Find(&comentarios).Error; err != nil {
+	var results []comentarioSPResult
+	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_comentarios_reporte(?, ?)", idReporte, nilIfEmpty(idUsuario)).Scan(&results).Error
+	if err != nil {
 		return nil, err
 	}
 
-	return comentarios, nil
+	// Mapa para organizar el árbol
+	comentariosMap := make(map[string]*entity.ComentarioReporte)
+	var raices []entity.ComentarioReporte
+
+	// Primera pasada: Crear entidades y llenar mapa
+	for _, res := range results {
+		comentario := &entity.ComentarioReporte{
+			IDComentario:      res.IDComentario,
+			IDReporteMascota:  res.IDReporteMascota,
+			IDUsuario:         res.IDUsuario,
+			IDComentarioPadre: res.IDComentarioPadre,
+			Contenido:         res.Contenido,
+			CreadoEn:          res.CreadoEn,
+			EstaEliminado:     res.EstaEliminado,
+			TotalLikes:        res.TotalLikes,
+			IsLiked:           res.IsLiked,
+			Usuario: entity.Usuario{
+				IDUsuario:  res.IDUsuario,
+				Nombre:     res.UNombre,
+				FotoPerfil: res.UFotoPerfil,
+			},
+			Respuestas: []entity.ComentarioReporte{},
+		}
+		comentariosMap[res.IDComentario] = comentario
+	}
+
+	// Segunda pasada: Construir jerarquía
+	for _, res := range results {
+		comentario := comentariosMap[res.IDComentario]
+		if res.IDComentarioPadre == nil {
+			raices = append(raices, *comentario)
+		} else {
+			if padre, ok := comentariosMap[*res.IDComentarioPadre]; ok {
+				padre.Respuestas = append(padre.Respuestas, *comentario)
+			}
+		}
+	}
+
+	// Necesitamos actualizar las raíces con sus respuestas pobladas
+	// (En la segunda pasada agregamos a los punteros en el mapa, pero raices tiene copias iniciales)
+	finalRaices := make([]entity.ComentarioReporte, 0)
+	for _, res := range results {
+		if res.IDComentarioPadre == nil {
+			finalRaices = append(finalRaices, *comentariosMap[res.IDComentario])
+		}
+	}
+
+	return finalRaices, nil
 }
 
 func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentario string) (*entity.ComentarioReporte, error) {

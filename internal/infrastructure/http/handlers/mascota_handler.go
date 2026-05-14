@@ -322,3 +322,27 @@ func (h *ReporteMascotaHandler) GetHistorial(c *gin.Context) {
 		"has_more": int64(page*limit) < total,
 	})
 }
+func (h *ReporteMascotaHandler) GetMapPoints(c *gin.Context) {
+	lat, _ := strconv.ParseFloat(c.Query("lat"), 64)
+	lng, _ := strconv.ParseFloat(c.Query("lng"), 64)
+	radio, _ := strconv.ParseFloat(c.Query("radio"), 64)
+	estado, _ := strconv.Atoi(c.Query("estado"))
+
+	filtros := repository.ReporteFiltros{
+		Latitud:   lat,
+		Longitud:  lng,
+		Radio:     radio,
+		Estado:    estado,
+		IDEspecie: c.Query("id_especie"),
+	}
+
+	reportes, err := h.useCase.GetMapPoints(c.Request.Context(), filtros)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": reportes,
+	})
+}

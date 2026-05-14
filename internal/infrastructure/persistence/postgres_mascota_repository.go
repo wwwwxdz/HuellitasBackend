@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"fmt"
+	"math"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
@@ -241,4 +242,63 @@ func (r *postgresReporteMascotaRepository) DecrementarLikes(ctx context.Context,
 	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
 		Where("id_reporte_mascota = ?", id).
 		Update("total_likes", actualTotal).Error
+}
+
+func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error) {
+	type mapSPResult struct {
+		IDReporteMascota string  `gorm:"column:id_reporte_mascota"`
+		Nombre           string  `gorm:"column:nombre"`
+		Estado           int     `gorm:"column:estado"`
+		Latitud          float64 `gorm:"column:latitud"`
+		Longitud         float64 `gorm:"column:longitud"`
+		IDEspecie        string  `gorm:"column:id_especie"`
+		FotoPrincipal    string  `gorm:"column:foto_principal"`
+	}
+
+	// Si no hay radio o centro, usamos un área por defecto (e.g., 50km)
+	if filtros.Radio == 0 {
+		filtros.Radio = 50
+	}
+
+	// Cálculo de Bounding Box para la búsqueda espacial
+	latDelta := filtros.Radio / 111.0
+	lngDelta := filtros.Radio / (111.0 * math.Cos(filtros.Latitud*math.Pi/180.0))
+
+	if math.IsNaN(lngDelta) || math.IsInf(lngDelta, 0) {
+		lngDelta = latDelta
+	}
+
+	var results []mapSPResult
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_puntos_mapa(?, ?, ?, ?, ?, ?)",
+		filtros.Latitud-latDelta,
+		filtros.Latitud+latDelta,
+		filtros.Longitud-lngDelta,
+		filtros.Longitud+lngDelta,
+		nilIfZeroInt(filtros.Estado),
+		nilIfEmpty(filtros.IDEspecie),
+	).Scan(&results).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	reportes := make([]entity.ReporteMascota, len(results))
+	for i, res := range results {
+		reportes[i] = entity.ReporteMascota{
+			IDReporteMascota: res.IDReporteMascota,
+			Nombre:           res.Nombre,
+			Estado:           res.Estado,
+			IDEspecie:        res.IDEspecie,
+			Ubicacion: &entity.Point{
+				Lat: res.Latitud,
+				Lng: res.Longitud,
+			},
+			Imagenes: []entity.ImagenMascota{
+				{URL: res.FotoPrincipal},
+			},
+		}
+	}
+
+	return reportes, nil
 }

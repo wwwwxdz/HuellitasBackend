@@ -72,27 +72,70 @@ func (r *postgresChatRepository) GetByID(ctx context.Context, idChat string) (*e
 }
 
 // GetMisChats devuelve todos los chats del usuario con el último mensaje de cada uno,
-// ordenados por el mensaje más reciente.
+// utilizando un Stored Procedure para máxima eficiencia.
 func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario string) ([]entity.Chat, error) {
-	var chats []entity.Chat
+	type chatSPResult struct {
+		IDChat         string     `gorm:"column:id_chat"`
+		IDUsuarioUno   string     `gorm:"column:id_usuario_uno"`
+		IDUsuarioDos   string     `gorm:"column:id_usuario_dos"`
+		OcultoPorUno   bool       `gorm:"column:oculto_por_uno"`
+		OcultoPorDos   bool       `gorm:"column:oculto_por_dos"`
+		CreadoEn       time.Time  `gorm:"column:creado_en"`
+		U1Nombre       string     `gorm:"column:u1_nombre"`
+		U1FotoPerfil   string     `gorm:"column:u1_foto_perfil"`
+		U2Nombre       string     `gorm:"column:u2_nombre"`
+		U2FotoPerfil   string     `gorm:"column:u2_foto_perfil"`
+		MIDMensaje     *string    `gorm:"column:m_id_mensaje"`
+		MContenido     *string    `gorm:"column:m_contenido"`
+		MTipo          *string    `gorm:"column:m_tipo"`
+		MCreadoEn      *time.Time `gorm:"column:m_creado_en"`
+		MIDRemitente   *string    `gorm:"column:m_id_remitente"`
+		MLeido         *bool      `gorm:"column:m_leido"`
+	}
 
-	err := r.db.WithContext(ctx).
-		Preload("UsuarioUno").
-		Preload("UsuarioDos").
-		Preload("Mensajes", func(db *gorm.DB) *gorm.DB {
-			// Solo el último mensaje para la vista previa
-			return db.
-				Where("id_mensaje IN (SELECT id_mensaje FROM mensajes m2 WHERE m2.id_chat = mensajes.id_chat ORDER BY creado_en DESC LIMIT 1)").
-				Order("creado_en DESC")
-		}).
-		Where("(id_usuario_uno = ? AND oculto_por_uno = false) OR (id_usuario_dos = ? AND oculto_por_dos = false)", idUsuario, idUsuario).
-		Order(`(
-			SELECT MAX(creado_en) FROM mensajes
-			WHERE mensajes.id_chat = chats.id_chat
-		) DESC NULLS LAST`).
-		Find(&chats).Error
+	var results []chatSPResult
+	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_mis_chats(?)", idUsuario).Scan(&results).Error
+	if err != nil {
+		return nil, err
+	}
 
-	return chats, err
+	chats := make([]entity.Chat, len(results))
+	for i, res := range results {
+		chats[i] = entity.Chat{
+			IDChat:       res.IDChat,
+			IDUsuarioUno: res.IDUsuarioUno,
+			IDUsuarioDos: res.IDUsuarioDos,
+			OcultoPorUno: res.OcultoPorUno,
+			OcultoPorDos: res.OcultoPorDos,
+			CreadoEn:     res.CreadoEn,
+			UsuarioUno: entity.Usuario{
+				IDUsuario:  res.IDUsuarioUno,
+				Nombre:     res.U1Nombre,
+				FotoPerfil: res.U1FotoPerfil,
+			},
+			UsuarioDos: entity.Usuario{
+				IDUsuario:  res.IDUsuarioDos,
+				Nombre:     res.U2Nombre,
+				FotoPerfil: res.U2FotoPerfil,
+			},
+		}
+
+		// Solo agregar el mensaje si existe
+		if res.MIDMensaje != nil {
+			msg := entity.Mensaje{
+				IDMensaje:   *res.MIDMensaje,
+				IDChat:      res.IDChat,
+				IDRemitente: *res.MIDRemitente,
+				Contenido:   *res.MContenido,
+				Tipo:        *res.MTipo,
+				Leido:       *res.MLeido,
+				CreadoEn:    *res.MCreadoEn,
+			}
+			chats[i].Mensajes = []entity.Mensaje{msg}
+		}
+	}
+
+	return chats, nil
 }
 
 func (r *postgresChatRepository) CrearMensaje(ctx context.Context, m *entity.Mensaje) error {

@@ -77,45 +77,23 @@ func (r *postgresUsuarioRepository) GetByTelefono(ctx context.Context, telefono 
 }
 
 func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error) {
-	var usuarios []entity.Usuario
-	var total int64
-
-	query := r.db.WithContext(ctx).Model(&entity.Usuario{})
-
-	// Filtro por texto (Nombre, Email, Bio)
-	if filters.Search != "" {
-		searchText := "%" + filters.Search + "%"
-		query = query.Where("nombre ILIKE ? OR email ILIKE ? OR bio ILIKE ?", searchText, searchText, searchText)
+	type usuarioSPResult struct {
+		TotalCount  int64      `gorm:"column:total_count"`
+		IDUsuario   string     `gorm:"column:id_usuario"`
+		Nombre      string     `gorm:"column:nombre"`
+		Email       string     `gorm:"column:email"`
+		Telefono    string     `gorm:"column:telefono"`
+		FotoPerfil  string     `gorm:"column:foto_perfil"`
+		EstaBaneado bool       `gorm:"column:esta_baneado"`
+		CreadoEn    time.Time  `gorm:"column:creado_en"`
+		UltimoPing  *time.Time `gorm:"column:ultimo_ping"`
+		RolNombre   string     `gorm:"column:rol_nombre"`
+		RolSlug     string     `gorm:"column:rol_slug"`
 	}
 
-	// Filtro por Rol
-	if filters.Rol != "" {
-		if filters.Rol == "staff" {
-			query = query.Joins("JOIN roles ON roles.id_role = usuarios.id_role").
-				Where("roles.slug IN (?, ?)", "admin", "moderator")
-		} else if filters.Rol == "none" {
-			query = query.Where("usuarios.id_role IS NULL")
-		} else {
-			query = query.Where("usuarios.id_role = ?", filters.Rol)
-		}
-	}
+	var startDate, endDate *time.Time
 
-	// Filtro por Estado
-	if filters.Estado != "" {
-		threshold := time.Now().Add(-90 * time.Second)
-		switch filters.Estado {
-		case "BANEADO":
-			query = query.Where("esta_baneado = ?", true)
-		case "ONLINE":
-			query = query.Where("ultimo_ping >= ?", threshold)
-		case "OFFLINE":
-			query = query.Where("ultimo_ping < ? OR ultimo_ping IS NULL", threshold)
-		case "LIMPIO":
-			query = query.Where("esta_baneado = ?", false)
-		}
-	}
-
-	// Filtro por Periodo (Pre-definido)
+	// 1. Procesar Periodo / Fechas
 	if filters.Periodo != "" && filters.Periodo != "all" {
 		var since time.Time
 		switch filters.Periodo {
@@ -129,33 +107,62 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 			since = time.Now().AddDate(0, 0, -90)
 		}
 		if !since.IsZero() {
-			query = query.Where("creado_en >= ?", since)
+			startDate = &since
 		}
 	} else if filters.StartDate != "" {
-		// Filtro por Rango Personalizado
 		start, err := time.Parse("2006-01-02", filters.StartDate)
 		if err == nil {
-			query = query.Where("creado_en >= ?", start)
+			startDate = &start
 		}
-
 		if filters.EndDate != "" {
 			end, err := time.Parse("2006-01-02", filters.EndDate)
 			if err == nil {
-				// Añadir 23h 59m 59s para incluir todo el día final
-				end = end.Add(24 * time.Hour).Add(-time.Second)
-				query = query.Where("creado_en <= ?", end)
+				fullEnd := end.Add(24 * time.Hour).Add(-time.Second)
+				endDate = &fullEnd
 			}
 		}
 	}
 
-	// Obtener total
-	if err := query.Count(&total).Error; err != nil {
+	// 2. Ejecutar SP
+	var results []usuarioSPResult
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_buscar_usuarios_admin(?, ?, ?, ?, ?, ?, ?)",
+		nilIfEmpty(filters.Search),
+		nilIfEmpty(filters.Rol),
+		nilIfEmpty(filters.Estado),
+		startDate,
+		endDate,
+		limit,
+		offset,
+	).Scan(&results).Error
+
+	if err != nil {
 		return nil, 0, err
 	}
 
-	// Obtener paginados (orden descendente por fecha de creación)
-	if err := query.Preload("Role").Order("creado_en DESC").Limit(limit).Offset(offset).Find(&usuarios).Error; err != nil {
-		return nil, 0, err
+	if len(results) == 0 {
+		return []entity.Usuario{}, 0, nil
+	}
+
+	// 3. Mapear resultados
+	usuarios := make([]entity.Usuario, len(results))
+	total := results[0].TotalCount
+
+	for i, res := range results {
+		usuarios[i] = entity.Usuario{
+			IDUsuario:   res.IDUsuario,
+			Nombre:      res.Nombre,
+			Email:       res.Email,
+			Telefono:    res.Telefono,
+			FotoPerfil:  res.FotoPerfil,
+			EstaBaneado: res.EstaBaneado,
+			CreadoEn:    res.CreadoEn,
+			UltimoPing:  res.UltimoPing,
+			Role: &entity.Role{
+				Nombre: res.RolNombre,
+				Slug:   res.RolSlug,
+			},
+		}
 	}
 
 	return usuarios, total, nil
@@ -337,7 +344,4 @@ func (r *postgresUsuarioRepository) GetByNames(ctx context.Context, names []stri
 		Find(&usuarios).Error
 	return usuarios, err
 }
-
-
-
 
