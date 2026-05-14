@@ -294,6 +294,30 @@ func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Reporte eliminado correctamente"})
 }
 
+func (h *ReporteMascotaHandler) DeleteBulk(c *gin.Context) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	idUsuario, _ := c.Get("id_usuario")
+	rol, _ := c.Get("rol")
+
+	if err := h.useCase.DeleteBulk(c.Request.Context(), req.IDs, idUsuario.(string), rol.(string)); err != nil {
+		if err.Error() == "no tienes permiso para eliminar uno de los reportes seleccionados" {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Reportes eliminados correctamente"})
+}
+
 func (h *ReporteMascotaHandler) GetHistorial(c *gin.Context) {
 	id := c.Param("id")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))

@@ -88,7 +88,22 @@ func (uc *notificacionUseCase) ObtenerMisNotificaciones(ctx context.Context, idU
 }
 
 func (uc *notificacionUseCase) MarcarComoLeida(ctx context.Context, idNotificacion string) error {
-	return uc.repo.MarkAsRead(ctx, idNotificacion)
+	// Primero obtenemos el id_usuario de esa notificación para luego empujar el conteo
+	notif, err := uc.repo.GetByID(ctx, idNotificacion)
+	if err != nil {
+		return err
+	}
+	if err := uc.repo.MarkAsRead(ctx, idNotificacion); err != nil {
+		return err
+	}
+	// Empujar conteo actualizado a todas las sesiones WS del usuario
+	if count, err := uc.repo.GetUnreadCount(ctx, notif.IDUsuario); err == nil {
+		uc.hub.NotificarUsuario(notif.IDUsuario, ws.NotificacionWSMessage{
+			Tipo:    "CONTEO",
+			Payload: count,
+		})
+	}
+	return nil
 }
 
 func (uc *notificacionUseCase) MarcarTodasComoLeidas(ctx context.Context, idUsuario string) error {
@@ -110,9 +125,36 @@ func (uc *notificacionUseCase) ObtenerConteoNoLeidas(ctx context.Context, idUsua
 }
 
 func (uc *notificacionUseCase) OcultarNotificacion(ctx context.Context, idNotificacion string) error {
-	return uc.repo.SoftDelete(ctx, idNotificacion)
+	// Obtener id_usuario antes de ocultar para sincronizar conteo por WS
+	notif, err := uc.repo.GetByID(ctx, idNotificacion)
+	if err != nil {
+		return err
+	}
+	if err := uc.repo.SoftDelete(ctx, idNotificacion); err != nil {
+		return err
+	}
+	if count, err := uc.repo.GetUnreadCount(ctx, notif.IDUsuario); err == nil {
+		uc.hub.NotificarUsuario(notif.IDUsuario, ws.NotificacionWSMessage{
+			Tipo:    "CONTEO",
+			Payload: count,
+		})
+	}
+	return nil
 }
 
 func (uc *notificacionUseCase) EliminarNotificacion(ctx context.Context, idNotificacion string) error {
-	return uc.repo.HardDelete(ctx, idNotificacion)
+	notif, err := uc.repo.GetByID(ctx, idNotificacion)
+	if err != nil {
+		return err
+	}
+	if err := uc.repo.HardDelete(ctx, idNotificacion); err != nil {
+		return err
+	}
+	if count, err := uc.repo.GetUnreadCount(ctx, notif.IDUsuario); err == nil {
+		uc.hub.NotificarUsuario(notif.IDUsuario, ws.NotificacionWSMessage{
+			Tipo:    "CONTEO",
+			Payload: count,
+		})
+	}
+	return nil
 }

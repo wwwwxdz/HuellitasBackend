@@ -55,6 +55,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.GET("/:id/historial", h.GetHistorial)
 			reportes.PUT("/:id", middleware.JWTAuth(), h.Update)
 			reportes.DELETE("/:id", middleware.JWTAuth(), h.Delete)
+			reportes.DELETE("/bulk", middleware.JWTAuth(), h.DeleteBulk)
 			// Comentarios
 			reportes.POST("/:id/comentarios", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Comentar)
 			reportes.GET("/:id/comentarios", middleware.JWTOptional(), ch.Listar)

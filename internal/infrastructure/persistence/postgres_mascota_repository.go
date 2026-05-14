@@ -225,6 +225,17 @@ func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string
 	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_reporte(?)", id).Error
 }
 
+func (r *postgresReporteMascotaRepository) DeleteBulk(ctx context.Context, ids []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, id := range ids {
+			if err := tx.Exec("SELECT fn_eliminar_reporte(?)", id).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {
 	var actualTotal int64
 	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).

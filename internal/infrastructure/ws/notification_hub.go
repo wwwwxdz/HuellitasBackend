@@ -76,15 +76,23 @@ func (h *NotificationHub) Register(c *NotifClient) {
 
 func (h *NotificationHub) Unregister(c *NotifClient) {
 	h.mu.Lock()
+	isLast := false
 	if conns, ok := h.clients[c.IDUsuario]; ok {
 		delete(conns, c)
 		if len(conns) == 0 {
 			delete(h.clients, c.IDUsuario)
+			isLast = true
 		}
 	}
+	repo := h.repo
 	h.mu.Unlock()
 
 	close(c.Send)
+
+	// Si cerró su última pestaña, marcar como offline en la DB
+	if isLast && repo != nil {
+		_ = repo.ClearUltimoPing(context.Background(), c.IDUsuario)
+	}
 }
 
 func (h *NotificationHub) NotificarUsuario(idUsuario string, msg NotificacionWSMessage) {
@@ -148,6 +156,9 @@ func (c *NotifClient) ReadPump(hub *NotificationHub) {
 	c.Conn.SetPongHandler(func(string) error {
 		// Renovar el deadline cada vez que el cliente responde a nuestro Ping
 		_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
+		if hub.repo != nil {
+			_ = hub.repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
+		}
 		return nil
 	})
 
@@ -156,7 +167,13 @@ func (c *NotifClient) ReadPump(hub *NotificationHub) {
 		if err != nil {
 			break
 		}
-		// Angular envía pings como texto {"tipo":"ping"}, renovamos el deadline aquí también
+		// Cualquier mensaje recibido (incluyendo pings de Angular) actúa como un Heartbeat.
+		// Esto actualiza el campo 'ultimo_ping' en la base de datos para marcar al usuario como 'online'.
+		if hub.repo != nil {
+			_ = hub.repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
+		}
+
+		// Renovamos el deadline de lectura
 		_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
 	}
 }

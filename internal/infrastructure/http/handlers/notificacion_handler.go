@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/infrastructure/ws"
 	"net/http"
@@ -89,15 +90,16 @@ func (h *NotificacionHandler) ConectarWS(c *gin.Context) {
 
 	h.hub.Register(client)
 
-	// Enviar conteo inicial al conectar
-	count, _ := h.useCase.ObtenerConteoNoLeidas(c.Request.Context(), idUsuario.(string))
+	// Iniciar las bombas PRIMERO para que el cliente esté listo para recibir
+	go client.WritePump()
+	go client.ReadPump(h.hub)
+
+	// Enviar conteo inicial DESPUÉS de que WritePump ya esté escuchando el canal Send
+	count, _ := h.useCase.ObtenerConteoNoLeidas(context.Background(), idUsuario.(string))
 	h.hub.NotificarUsuario(idUsuario.(string), ws.NotificacionWSMessage{
 		Tipo:    "CONTEO",
 		Payload: count,
 	})
-
-	go client.WritePump()
-	go client.ReadPump(h.hub)
 }
 func (h *NotificacionHandler) Ocultar(c *gin.Context) {
 	id := c.Param("id")

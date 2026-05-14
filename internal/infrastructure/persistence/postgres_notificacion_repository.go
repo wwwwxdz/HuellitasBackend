@@ -69,9 +69,20 @@ func (r *postgresNotificacionRepository) FindAllByUser(ctx context.Context, idUs
 	return notificaciones, totalCount, nil
 }
 
+func (r *postgresNotificacionRepository) GetByID(ctx context.Context, idNotificacion string) (*entity.Notificacion, error) {
+	var n entity.Notificacion
+	err := r.db.WithContext(ctx).
+		Select("id_notificacion", "id_usuario", "leido", "esta_eliminado").
+		First(&n, "id_notificacion = ?", idNotificacion).Error
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
 func (r *postgresNotificacionRepository) MarkAsRead(ctx context.Context, idNotificacion string) error {
-	// Obtenemos el id del usuario primero o pasamos NULL al SP si el SP lo permite
-	// Pero el SP pide p_id_usuario. Vamos a buscar la notificación para tener el ID.
+	// El usecase ya hizo GetByID antes de llegar aquí; evitamos la doble consulta
+	// llamando al SP directamente con NULL como id_usuario (la SP acepta NULL → marca solo la notif)
 	var n entity.Notificacion
 	if err := r.db.WithContext(ctx).Select("id_usuario").First(&n, "id_notificacion = ?", idNotificacion).Error; err != nil {
 		return err

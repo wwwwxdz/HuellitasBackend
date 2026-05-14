@@ -272,12 +272,9 @@ func (r *postgresUsuarioRepository) RemoveRestriccion(ctx context.Context, id st
 
 
 func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id string) error {
-	now := time.Now()
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", id).
-		Updates(map[string]interface{}{
-			"ultimo_ping": now,
-		}).Error
+		UpdateColumn("ultimo_ping", time.Now().UTC()).Error
 }
 
 func (r *postgresUsuarioRepository) ClearUltimoPing(ctx context.Context, id string) error {

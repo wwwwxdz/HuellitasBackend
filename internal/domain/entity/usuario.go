@@ -24,7 +24,7 @@ type Usuario struct {
 	BaneadoHasta  *time.Time     `json:"baneado_hasta,omitempty"`
 	Restricciones RestriccionList `gorm:"type:jsonb;default:'[]'" json:"restricciones"`
 	UltimoLogin   *time.Time     `json:"ultimo_login"`
-	UltimoPing    *time.Time  `json:"ultimo_ping"`
+	UltimoPing    *time.Time  `gorm:"column:ultimo_ping" json:"ultimo_ping"`
 	Ubicacion     *Point      `gorm:"type:geography(Point, 4326)" json:"ubicacion,omitempty"`
 	Radio         *float64    `gorm:"type:numeric" json:"radio"`
 	RecoveryCode  string      `gorm:"column:recovery_code;type:varchar(6)" json:"-"`

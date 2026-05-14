@@ -18,6 +18,7 @@ type ReporteMascotaUseCase interface {
 	GetByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota, idUsuarioActual string, rolActual string) error
 	Delete(ctx context.Context, id string, idUsuarioActual string, rolActual string) error
+	DeleteBulk(ctx context.Context, ids []string, idUsuarioActual string, rolActual string) error
 	GetStats(ctx context.Context) (*repository.ReportStats, error)
 	GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error)
 	GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error)
@@ -319,6 +320,21 @@ func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string, idUsuari
 	}
 
 	return uc.repo.Delete(ctx, id)
+}
+
+func (uc *reporteMascotaUseCase) DeleteBulk(ctx context.Context, ids []string, idUsuarioActual string, rolActual string) error {
+	// Verificar permisos para cada uno antes de empezar
+	for _, id := range ids {
+		reporte, err := uc.repo.FindByID(ctx, id)
+		if err != nil {
+			continue // O podrías retornar error si prefieres fallar rápido
+		}
+		if rolActual != "admin" && rolActual != "moderator" && reporte.IDUsuario != idUsuarioActual {
+			return fmt.Errorf("no tienes permiso para eliminar uno de los reportes seleccionados")
+		}
+	}
+
+	return uc.repo.DeleteBulk(ctx, ids)
 }
 
 func (uc *reporteMascotaUseCase) GetStats(ctx context.Context) (*repository.ReportStats, error) {
