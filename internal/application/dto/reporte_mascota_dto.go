@@ -29,6 +29,9 @@ type ReporteMascotaDTO struct {
 	Usuario                   UsuarioPublicoDTO  `json:"usuario"`
 	Chat                      *ChatDTO           `json:"chat,omitempty"`
 	Imagenes                  []ImagenMascotaDTO `json:"imagenes"`
+	TotalComentarios          int                `json:"total_comentarios"`
+	TotalLikes                int                `json:"total_likes"`
+	LikedPorUsuario           bool               `json:"liked_por_usuario"`
 }
 
 type ReporteMascotaSimplificadoDTO struct {

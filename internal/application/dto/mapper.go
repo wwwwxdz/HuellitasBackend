@@ -220,6 +220,9 @@ func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
 		Usuario:                   ToUsuarioPublicoDTO(r.Usuario),
 		Chat:                      ToChatDTO(r.Chat),
 		Imagenes:                  imagenesDTO,
+		TotalComentarios:          r.TotalComentarios,
+		TotalLikes:                r.TotalLikes,
+		LikedPorUsuario:           r.LikedPorUsuario,
 	}
 }
 
