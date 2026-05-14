@@ -21,8 +21,9 @@ BEGIN
         DELETE FROM like_reportes WHERE id_reporte_mascota = p_id_reporte AND id_usuario = p_id_usuario;
         v_existe := false;
     ELSE
-        INSERT INTO like_reportes (id_like_reporte, id_reporte_mascota, id_usuario, creado_en)
-        VALUES (gen_random_uuid(), p_id_reporte, p_id_usuario, NOW());
+        -- No usamos ID autogenerado porque la tabla tiene PK compuesta (id_reporte_mascota, id_usuario)
+        INSERT INTO like_reportes (id_reporte_mascota, id_usuario, creado_en)
+        VALUES (p_id_reporte, p_id_usuario, NOW());
         v_existe := true;
     END IF;
 
@@ -30,7 +31,7 @@ BEGIN
     UPDATE reporte_mascotas SET total_likes = (SELECT COUNT(*)::INT FROM like_reportes WHERE id_reporte_mascota = p_id_reporte)
     WHERE id_reporte_mascota = p_id_reporte;
 
-    RETURN QUERY SELECT (SELECT total_likes FROM reporte_mascotas WHERE id_reporte_mascota = p_id_reporte), v_existe;
+    RETURN QUERY SELECT (SELECT total_likes FROM reporte_mascotas WHERE id_reporte_mascota = p_id_reporte)::INT, v_existe;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -53,8 +54,9 @@ BEGIN
         DELETE FROM like_comentarios WHERE id_comentario = p_id_comentario AND id_usuario = p_id_usuario;
         v_existe := false;
     ELSE
-        INSERT INTO like_comentarios (id_like_comentario, id_comentario, id_usuario, creado_en)
-        VALUES (gen_random_uuid(), p_id_comentario, p_id_usuario, NOW());
+        -- No usamos ID autogenerado porque la tabla tiene PK compuesta (id_comentario, id_usuario)
+        INSERT INTO like_comentarios (id_comentario, id_usuario, creado_en)
+        VALUES (p_id_comentario, p_id_usuario, NOW());
         v_existe := true;
     END IF;
 
