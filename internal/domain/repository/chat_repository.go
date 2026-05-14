@@ -24,7 +24,7 @@ type ChatRepository interface {
 	CrearMensaje(ctx context.Context, m *entity.Mensaje) error
 
 	// GetMensajes devuelve los mensajes de un chat paginados (más recientes primero).
-	GetMensajes(ctx context.Context, idChat string, limit, offset int) ([]entity.Mensaje, int64, error)
+	GetMensajes(ctx context.Context, idChat, idUsuario string, limit, offset int) ([]entity.Mensaje, int64, error)
 
 	// GetMensajeByID devuelve un mensaje específico por su ID con sus relaciones pre-cargadas.
 	GetMensajeByID(ctx context.Context, idMensaje string) (*entity.Mensaje, error)

@@ -7,6 +7,7 @@ import (
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -18,8 +19,44 @@ func NewPostgresReporteMascotaRepository(db *gorm.DB) repository.ReporteMascotaR
 	return &postgresReporteMascotaRepository{db: db}
 }
 
-	func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
-	return r.db.WithContext(ctx).Create(reporte).Error
+func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
+	var imagenes []string
+	for _, img := range reporte.Imagenes {
+		imagenes = append(imagenes, img.URL)
+	}
+
+	lat, lng := 0.0, 0.0
+	if reporte.Ubicacion != nil {
+		lat = reporte.Ubicacion.Lat
+		lng = reporte.Ubicacion.Lng
+	}
+
+	var idReporte string
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		reporte.IDUsuario,
+		nilIfEmpty(reporte.IDEspecie),
+		nilIfEmpty(reporte.IDRaza),
+		reporte.Nombre,
+		reporte.Descripcion,
+		reporte.Estado,
+		lat,
+		lng,
+		reporte.Direccion,
+		reporte.Radio,
+		reporte.FechaAvistamiento,
+		reporte.HoraAvistamiento,
+		reporte.Departamento,
+		reporte.Provincia,
+		reporte.Distrito,
+		reporte.Caracteristicas,
+		pq.Array(imagenes),
+	).Scan(&idReporte).Error
+
+	if err == nil {
+		reporte.IDReporteMascota = idReporte
+	}
+	return err
 }
 
 func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error) {
@@ -150,50 +187,42 @@ func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id stri
 }
 
 func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *entity.ReporteMascota) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1. Actualizar campos básicos del reporte
-		if err := tx.Model(reporte).
-			Where("id_reporte_mascota = ?", reporte.IDReporteMascota).
-			Updates(map[string]interface{}{
-				"id_usuario":                 reporte.IDUsuario,
-				"id_especie":                 reporte.IDEspecie,
-				"id_raza":                    reporte.IDRaza,
-				"nombre":                      reporte.Nombre,
-				"caracteristicas":             reporte.Caracteristicas,
-				"descripcion":                 reporte.Descripcion,
-				"estado":                      reporte.Estado,
-				"fecha_avistamiento":          reporte.FechaAvistamiento,
-				"hora_avistamiento":           reporte.HoraAvistamiento,
-				"esta_archivado":              reporte.EstaArchivado,
-				"ubicacion":                   reporte.Ubicacion,
-				"direccion":                   reporte.Direccion,
-				"departamento":                reporte.Departamento,
-				"provincia":                   reporte.Provincia,
-				"distrito":                    reporte.Distrito,
-				"radio":                       reporte.Radio,
-			}).Error; err != nil {
-			return err
-		}
+	var imagenes []string
+	for _, img := range reporte.Imagenes {
+		imagenes = append(imagenes, img.URL)
+	}
 
-		// 2. Si se enviaron imágenes nuevas, sincronizarlas
-		if len(reporte.Imagenes) > 0 {
-			// Borrar imágenes anteriores
-			if err := tx.Where("id_reporte_mascota = ?", reporte.IDReporteMascota).Delete(&entity.ImagenMascota{}).Error; err != nil {
-				return err
-			}
+	lat, lng := 0.0, 0.0
+	if reporte.Ubicacion != nil {
+		lat = reporte.Ubicacion.Lat
+		lng = reporte.Ubicacion.Lng
+	}
 
-			// Insertar nuevas imágenes
-			if err := tx.Create(&reporte.Imagenes).Error; err != nil {
-				return err
-			}
-		}
-
-		return nil
-	})
+	return r.db.WithContext(ctx).Exec(
+		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		reporte.IDReporteMascota,
+		nilIfEmpty(reporte.IDEspecie),
+		nilIfEmpty(reporte.IDRaza),
+		reporte.Nombre,
+		reporte.Descripcion,
+		reporte.Estado,
+		lat,
+		lng,
+		reporte.Direccion,
+		reporte.Radio,
+		reporte.FechaAvistamiento,
+		reporte.HoraAvistamiento,
+		reporte.Departamento,
+		reporte.Provincia,
+		reporte.Distrito,
+		reporte.Caracteristicas,
+		pq.Array(imagenes),
+		reporte.EstaArchivado,
+	).Error
 }
 
 func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string) error {
-	return r.db.WithContext(ctx).Delete(&entity.ReporteMascota{}, "id_reporte_mascota = ?", id).Error
+	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_reporte(?)", id).Error
 }
 
 func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {

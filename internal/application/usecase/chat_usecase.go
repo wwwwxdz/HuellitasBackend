@@ -116,9 +116,6 @@ func (uc *chatUseCase) EnviarMensaje(ctx context.Context, idChat, idRemitente, c
 		return nil, err
 	}
 
-	// Al enviar un nuevo mensaje, el chat debe volver a ser visible para ambos usuarios (si estaba oculto)
-	_ = uc.repo.MostrarChat(ctx, idChat)
-
 	// Recargar con remitente y reporte (si aplica) para la respuesta / broadcast WS
 	m, err = uc.repo.GetMensajeByID(ctx, m.IDMensaje)
 	if err == nil && m != nil {
@@ -169,7 +166,7 @@ func (uc *chatUseCase) GetMensajes(ctx context.Context, idChat, idUsuario string
 		limit = 30
 	}
 
-	return uc.repo.GetMensajes(ctx, idChat, limit, offset)
+	return uc.repo.GetMensajes(ctx, idChat, idUsuario, limit, offset)
 }
 
 func (uc *chatUseCase) MarcarLeidos(ctx context.Context, idChat, idUsuario string) error {

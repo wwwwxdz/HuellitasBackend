@@ -1,327 +1,214 @@
--- Function to get a user's chat list with the last message and participant info.
--- Optimized using DISTINCT ON for better performance.
+-- ==========================================
+-- 1. MÓDULO DE CHATS Y MENSAJES
+-- ==========================================
 
-CREATE OR REPLACE FUNCTION fn_obtener_mis_chats(p_id_usuario UUID)
-RETURNS TABLE (
-    id_chat UUID,
-    id_usuario_uno TEXT,
-    id_usuario_dos TEXT,
-    oculto_por_uno BOOLEAN,
-    oculto_por_dos BOOLEAN,
-    creado_en TIMESTAMPTZ,
-    -- Usuario Uno info
-    u1_nombre TEXT,
-    u1_foto_perfil TEXT,
-    -- Usuario Dos info
-    u2_nombre TEXT,
-    u2_foto_perfil TEXT,
-    -- Ultimo Mensaje info
-    m_id_mensaje UUID,
-    m_contenido TEXT,
-    m_tipo TEXT,
-    m_creado_en TIMESTAMPTZ,
-    m_id_remitente TEXT,
-    m_leido BOOLEAN
-) AS $$
-BEGIN
-    RETURN QUERY
-    WITH mis_chats AS (
-        SELECT c.*
-        FROM chats c
-        WHERE (c.id_usuario_uno = p_id_usuario::text AND c.oculto_por_uno = false)
-           OR (c.id_usuario_dos = p_id_usuario::text AND c.oculto_por_dos = false)
-    ),
-    ultimos_mensajes AS (
-        SELECT DISTINCT ON (m.id_chat) m.*
-        FROM mensajes m
-        JOIN mis_chats mc ON m.id_chat = mc.id_chat
-        ORDER BY m.id_chat, m.creado_en DESC
-    )
-    SELECT 
-        c.id_chat::uuid,
-        c.id_usuario_uno,
-        c.id_usuario_dos,
-        c.oculto_por_uno,
-        c.oculto_por_dos,
-        c.creado_en,
-        u1.nombre,
-        u1.foto_perfil,
-        u2.nombre,
-        u2.foto_perfil,
-        um.id_mensaje,
-        um.contenido,
-        um.tipo,
-        um.creado_en,
-        um.id_remitente,
-        um.leido
-    FROM mis_chats c
-    LEFT JOIN usuarios u1 ON c.id_usuario_uno = u1.id_usuario::text
-    LEFT JOIN usuarios u2 ON c.id_usuario_dos = u2.id_usuario::text
-    LEFT JOIN ultimos_mensajes um ON c.id_chat = um.id_chat
-    ORDER BY COALESCE(um.creado_en, c.creado_en) DESC;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE OR REPLACE FUNCTION fn_obtener_usuarios_para_alerta_mascota(
-    p_latitud NUMERIC,
-    p_longitud NUMERIC,
-    p_id_autor_reporte UUID -- Para no notificarse a sí mismo
+-- ENVIAR MENSAJE: Atómico, activa visibilidad y retorna destinatario para WS
+DROP FUNCTION IF EXISTS fn_enviar_mensaje(uuid, uuid, text, text, uuid);
+CREATE OR REPLACE FUNCTION fn_enviar_mensaje(
+    p_id_chat UUID,
+    p_id_remitente UUID,
+    p_contenido TEXT,
+    p_tipo TEXT DEFAULT 'texto',
+    p_id_reporte UUID DEFAULT NULL
 )
 RETURNS TABLE (
-    id_usuario UUID,
-    nombre TEXT,
-    email TEXT,
-    distancia_metros FLOAT
+    id_mensaje UUID,
+    id_destinatario UUID,
+    creado_en TIMESTAMPTZ
 ) AS $$
+DECLARE
+    v_id_mensaje UUID := gen_random_uuid();
+    v_creado_en TIMESTAMPTZ := NOW();
+    v_destinatario UUID;
 BEGIN
-    RETURN QUERY
-    SELECT 
-        u.id_usuario,
-        u.nombre,
-        u.email,
-        ST_Distance(u.ubicacion, ST_SetSRID(ST_MakePoint(p_longitud, p_latitud), 4326)::geography) as distancia
-    FROM usuarios u
-    WHERE 
-        u.id_usuario <> p_id_autor_reporte
-        AND u.esta_baneado = false
-        AND u.ubicacion IS NOT NULL
-        AND u.radio IS NOT NULL
-        -- Lógica de Geofencing: La mascota está dentro del radio del usuario
-        AND ST_DWithin(
-            u.ubicacion, 
-            ST_SetSRID(ST_MakePoint(p_longitud, p_latitud), 4326)::geography, 
-            u.radio
-        )
-    ORDER BY distancia ASC;
+    SELECT CASE WHEN id_usuario_uno = p_id_remitente THEN id_usuario_dos ELSE id_usuario_uno END INTO v_destinatario
+    FROM chats WHERE id_chat = p_id_chat;
+
+    INSERT INTO mensajes (id_mensaje, id_chat, id_remitente, contenido, tipo, id_reporte_mascota, leido, creado_en)
+    VALUES (v_id_mensaje, p_id_chat, p_id_remitente, p_contenido, p_tipo, p_id_reporte, false, v_creado_en);
+
+    UPDATE chats SET oculto_por_uno = false, oculto_por_dos = false WHERE id_chat = p_id_chat;
+    RETURN QUERY SELECT v_id_mensaje, v_destinatario, v_creado_en;
 END;
 $$ LANGUAGE plpgsql;
 
-
-
-CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
-    p_usuario_actual_id UUID,
-    p_latitud NUMERIC DEFAULT NULL,
-    p_longitud NUMERIC DEFAULT NULL,
-    p_radio_metros NUMERIC DEFAULT NULL,
-    p_search TEXT DEFAULT NULL,
-    p_estado INT DEFAULT NULL,
-    p_id_especie UUID DEFAULT NULL,
-    p_id_raza UUID DEFAULT NULL,
-    p_id_autor UUID DEFAULT NULL,
-    p_limite INT DEFAULT 12,
-    p_offset INT DEFAULT 0
-)
-RETURNS TABLE (
-    id_reporte_mascota UUID,
-    distancia_metros FLOAT,
-    calc_likes BIGINT,
-    calc_comentarios BIGINT,
-    liked_por_usuario BOOLEAN
-) AS $$
-BEGIN
-    RETURN QUERY
-    SELECT 
-        rm.id_reporte_mascota,
-        -- Distancia (solo si se envían coordenadas)
-        CASE 
-            WHEN p_latitud IS NOT NULL AND p_longitud IS NOT NULL 
-            THEN ST_Distance(rm.ubicacion, ST_SetSRID(ST_MakePoint(p_longitud, p_latitud), 4326)::geography)
-            ELSE 0 
-        END as distancia,
-        -- Conteos
-        (SELECT COUNT(*) FROM like_reportes lr WHERE lr.id_reporte_mascota = rm.id_reporte_mascota) as likes,
-        (SELECT COUNT(*) FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as comentarios,
-        -- Like del usuario
-        EXISTS(SELECT 1 FROM like_reportes lu WHERE lu.id_usuario = p_usuario_actual_id AND lu.id_reporte_mascota = rm.id_reporte_mascota) as liked
-    FROM reporte_mascotas rm
-    WHERE 
-        rm.esta_archivado = false
-        -- Filtros Dinámicos
-        AND (p_search IS NULL OR rm.nombre ILIKE '%' || p_search || '%')
-        AND (p_estado IS NULL OR rm.estado = p_estado)
-        AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie)
-        AND (p_id_raza IS NULL OR rm.id_raza = p_id_raza)
-        AND (p_id_autor IS NULL OR rm.id_usuario = p_id_autor)
-        -- Filtro Espacial (solo si hay radio)
-        AND (p_radio_metros IS NULL OR ST_DWithin(rm.ubicacion, ST_SetSRID(ST_MakePoint(p_longitud, p_latitud), 4326)::geography, p_radio_metros))
-    ORDER BY rm.creado_en DESC
-    LIMIT p_limite OFFSET p_offset;
-END;
-$$ LANGUAGE plpgsql;
-
-
-CREATE OR REPLACE FUNCTION fn_obtener_comentarios_reporte(
-    p_id_reporte UUID,
-    p_id_usuario_actual TEXT DEFAULT NULL
-)
-RETURNS TABLE (
-    id_comentario UUID,
-    id_reporte_mascota UUID,
-    id_usuario TEXT,
-    id_comentario_padre UUID,
-    contenido TEXT,
-    creado_en TIMESTAMPTZ,
-    esta_eliminado BOOLEAN,
-    -- Usuario info
-    u_nombre TEXT,
-    u_foto_perfil TEXT,
-    -- Stats
-    total_likes BIGINT,
-    is_liked BOOLEAN,
-    nivel INT
-) AS $$
-BEGIN
-    RETURN QUERY
-    WITH RECURSIVE comentarios_tree AS (
-        -- Caso base: Comentarios principales (padres)
-        SELECT 
-            c.id_comentario, c.id_reporte_mascota, c.id_usuario, 
-            c.id_comentario_padre, c.contenido, c.creado_en, 
-            c.esta_eliminado, 0 as nivel
-        FROM comentario_reportes c
-        WHERE c.id_reporte_mascota = p_id_reporte 
-          AND c.id_comentario_padre IS NULL
-          AND c.esta_eliminado = false
-
-        UNION ALL
-
-        -- Paso recursivo: Respuestas
-        SELECT 
-            c.id_comentario, c.id_reporte_mascota, c.id_usuario, 
-            c.id_comentario_padre, c.contenido, c.creado_en, 
-            c.esta_eliminado, ct.nivel + 1
-        FROM comentario_reportes c
-        INNER JOIN comentarios_tree ct ON c.id_comentario_padre = ct.id_comentario
-        WHERE c.esta_eliminado = false
-    )
-    SELECT 
-        ct.id_comentario,
-        ct.id_reporte_mascota,
-        ct.id_usuario,
-        ct.id_comentario_padre,
-        ct.contenido,
-        ct.creado_en,
-        ct.esta_eliminado,
-        u.nombre,
-        u.foto_perfil,
-        (SELECT COUNT(*) FROM like_comentarios lc WHERE lc.id_comentario = ct.id_comentario) as total_likes,
-        EXISTS(SELECT 1 FROM like_comentarios lu WHERE lu.id_comentario = ct.id_comentario AND lu.id_usuario = p_id_usuario_actual) as is_liked,
-        ct.nivel
-    FROM comentarios_tree ct
-    LEFT JOIN usuarios u ON ct.id_usuario = u.id_usuario::text
-    ORDER BY ct.creado_en DESC, ct.nivel ASC;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE OR REPLACE FUNCTION fn_buscar_usuarios_admin(
-    p_search TEXT DEFAULT NULL,
-    p_rol_slug TEXT DEFAULT NULL,
-    p_estado TEXT DEFAULT NULL, -- ONLINE, OFFLINE, BANEADO, LIMPIO
-    p_start_date TIMESTAMPTZ DEFAULT NULL,
-    p_end_date TIMESTAMPTZ DEFAULT NULL,
-    p_limit INT DEFAULT 10,
+-- OBTENER MENSAJES: Con preloads optimizados y marcado de lectura automático
+DROP FUNCTION IF EXISTS fn_obtener_mensajes_chat(uuid, uuid, int, int);
+CREATE OR REPLACE FUNCTION fn_obtener_mensajes_chat(
+    p_id_chat UUID,
+    p_id_usuario_leyendo UUID,
+    p_limit INT DEFAULT 50,
     p_offset INT DEFAULT 0
 )
 RETURNS TABLE (
     total_count BIGINT,
-    id_usuario UUID,
-    nombre TEXT,
-    email TEXT,
-    telefono TEXT,
-    foto_perfil TEXT,
-    esta_baneado BOOLEAN,
-    creado_en TIMESTAMPTZ,
-    ultimo_ping TIMESTAMPTZ,
-    rol_nombre TEXT,
-    rol_slug TEXT
+    id_mensaje UUID,
+    id_remitente UUID,
+    remitente_nombre TEXT,
+    remitente_foto TEXT,
+    contenido TEXT,
+    tipo TEXT,
+    id_reporte UUID,
+    reporte_nombre TEXT,
+    reporte_foto TEXT,
+    leido BOOLEAN,
+    creado_en TIMESTAMPTZ
 ) AS $$
-DECLARE
-    v_total BIGINT;
-    v_threshold TIMESTAMPTZ := NOW() - INTERVAL '90 seconds';
+DECLARE v_total BIGINT;
 BEGIN
-    -- 1. Calculamos el total con los mismos filtros
-    SELECT COUNT(*) INTO v_total
-    FROM usuarios u
-    LEFT JOIN roles r ON u.id_role = r.id_role
-    WHERE 
-        (p_search IS NULL OR u.nombre ILIKE '%' || p_search || '%' OR u.email ILIKE '%' || p_search || '%')
-        AND (p_rol_slug IS NULL OR r.slug = p_rol_slug)
-        AND (
-            p_estado IS NULL 
-            OR (p_estado = 'BANEADO' AND u.esta_baneado = true)
-            OR (p_estado = 'ONLINE' AND u.ultimo_ping >= v_threshold)
-            OR (p_estado = 'OFFLINE' AND (u.ultimo_ping < v_threshold OR u.ultimo_ping IS NULL))
-        )
-        AND (p_start_date IS NULL OR u.creado_en >= p_start_date)
-        AND (p_end_date IS NULL OR u.creado_en <= p_end_date);
+    UPDATE mensajes SET leido = true 
+    WHERE mensajes.id_chat = p_id_chat AND mensajes.id_remitente <> p_id_usuario_leyendo AND mensajes.leido = false;
 
-    -- 2. Retornamos la data paginada
+    SELECT COUNT(*) INTO v_total FROM mensajes WHERE mensajes.id_chat = p_id_chat;
+
     RETURN QUERY
     SELECT 
-        v_total,
-        u.id_usuario,
-        u.nombre,
-        u.email,
-        u.telefono,
-        u.foto_perfil,
-        u.esta_baneado,
-        u.creado_en,
-        u.ultimo_ping,
-        r.nombre,
-        r.slug
-    FROM usuarios u
-    LEFT JOIN roles r ON u.id_role = r.id_role
-    WHERE 
-        (p_search IS NULL OR u.nombre ILIKE '%' || p_search || '%' OR u.email ILIKE '%' || p_search || '%')
-        AND (p_rol_slug IS NULL OR r.slug = p_rol_slug)
-        AND (
-            p_estado IS NULL 
-            OR (p_estado = 'BANEADO' AND u.esta_baneado = true)
-            OR (p_estado = 'ONLINE' AND u.ultimo_ping >= v_threshold)
-            OR (p_estado = 'OFFLINE' AND (u.ultimo_ping < v_threshold OR u.ultimo_ping IS NULL))
-        )
-        AND (p_start_date IS NULL OR u.creado_en >= p_start_date)
-        AND (p_end_date IS NULL OR u.creado_en <= p_end_date)
-    ORDER BY u.creado_en DESC
+        v_total, m.id_mensaje, m.id_remitente, u.nombre as remitente_nombre, u.foto_perfil as remitente_foto,
+        m.contenido, m.tipo, m.id_reporte_mascota, rm.nombre as reporte_nombre,
+        (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1) as reporte_foto,
+        m.leido, m.creado_en
+    FROM mensajes m
+    JOIN usuarios u ON m.id_remitente = u.id_usuario
+    LEFT JOIN reporte_mascotas rm ON m.id_reporte_mascota = rm.id_reporte_mascota
+    WHERE m.id_chat = p_id_chat
+    ORDER BY m.creado_en DESC
     LIMIT p_limit OFFSET p_offset;
 END;
 $$ LANGUAGE plpgsql;
 
-
-
-
-CREATE OR REPLACE FUNCTION fn_obtener_puntos_mapa(
-    p_lat_min FLOAT,
-    p_lat_max FLOAT,
-    p_lng_min FLOAT,
-    p_lng_max FLOAT,
-    p_estado INT DEFAULT NULL,
-    p_id_especie UUID DEFAULT NULL
-)
+-- LISTA DE CHATS: Versión con conteo de no leídos y estado online
+DROP FUNCTION IF EXISTS fn_obtener_mis_chats_v2(uuid);
+CREATE OR REPLACE FUNCTION fn_obtener_mis_chats_v2(p_id_usuario UUID)
 RETURNS TABLE (
-    id_reporte_mascota UUID,
-    nombre TEXT,
-    estado INT,
-    latitud FLOAT,
-    longitud FLOAT,
-    id_especie UUID,
-    foto_principal TEXT
+    id_chat UUID,
+    amigo_id UUID,
+    amigo_nombre TEXT,
+    amigo_foto TEXT,
+    amigo_online BOOLEAN,
+    ultimo_mensaje_texto TEXT,
+    ultimo_mensaje_hora TIMESTAMPTZ,
+    enviado_por_mi BOOLEAN,
+    mensajes_sin_leer INT
 ) AS $$
 BEGIN
     RETURN QUERY
     SELECT 
-        rm.id_reporte_mascota,
-        rm.nombre,
-        rm.estado,
-        ST_Y(rm.ubicacion::geometry) as latitud,
-        ST_X(rm.ubicacion::geometry) as longitud,
-        rm.id_especie,
-        (SELECT im.url FROM imagen_mascotas im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1) as foto
-    FROM reporte_mascotas rm
-    WHERE 
-        rm.esta_archivado = false
-        AND (p_estado IS NULL OR rm.estado = p_estado)
-        AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie)
-        AND rm.ubicacion && ST_MakeEnvelope(p_lng_min, p_lat_min, p_lng_max, p_lat_max, 4326);
+        c.id_chat, u.id_usuario as amigo_id, u.nombre as amigo_nombre, u.foto_perfil as amigo_foto,
+        (u.ultimo_ping > NOW() - INTERVAL '5 minutes') as amigo_online,
+        m.contenido, m.creado_en, (m.id_remitente = p_id_usuario),
+        (SELECT COUNT(*)::INT FROM mensajes ms WHERE ms.id_chat = c.id_chat AND ms.id_remitente <> p_id_usuario AND ms.leido = false) as sin_leer
+    FROM chats c
+    JOIN usuarios u ON (CASE WHEN c.id_usuario_uno = p_id_usuario THEN c.id_usuario_dos = u.id_usuario ELSE c.id_usuario_uno = u.id_usuario END)
+    LEFT JOIN LATERAL (SELECT ms.contenido, ms.creado_en, ms.id_remitente FROM mensajes ms WHERE ms.id_chat = c.id_chat ORDER BY ms.creado_en DESC LIMIT 1) m ON true
+    WHERE (c.id_usuario_uno = p_id_usuario OR c.id_usuario_dos = p_id_usuario)
+    AND ((c.id_usuario_uno = p_id_usuario AND c.oculto_por_uno = false) OR (c.id_usuario_dos = p_id_usuario AND c.oculto_por_dos = false))
+    ORDER BY COALESCE(m.creado_en, c.creado_en) DESC;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ==========================================
+-- 2. MÓDULO DE AMISTAD Y BÚSQUEDA
+-- ==========================================
+
+-- AMIGOS: Lista con estado de conexión
+CREATE OR REPLACE FUNCTION fn_obtener_amigos_usuario(p_id_usuario UUID)
+RETURNS TABLE (id_amistad UUID, id_amigo UUID, nombre TEXT, foto_perfil TEXT, es_online BOOLEAN, ultima_conexion TIMESTAMPTZ) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT a.id_amistad, u.id_usuario as id_amigo, u.nombre, u.foto_perfil, (u.ultimo_ping > NOW() - INTERVAL '5 minutes'), u.ultimo_ping
+    FROM amistad a JOIN usuarios u ON (CASE WHEN a.id_solicitante = p_id_usuario THEN a.id_receptor = u.id_usuario ELSE a.id_solicitante = u.id_usuario END)
+    WHERE (a.id_solicitante = p_id_usuario OR a.id_receptor = p_id_usuario) AND a.estado = 'aceptada'
+    ORDER BY (u.ultimo_ping > NOW() - INTERVAL '5 minutes') DESC, u.ultimo_ping DESC;
+END;
+$$ LANGUAGE plpgsql;
+
+-- BÚSQUEDA: Usuarios cercanos (Geolocalización)
+CREATE OR REPLACE FUNCTION fn_buscar_usuarios_cercanos(p_id_usuario_buscando UUID, p_search TEXT, p_limit INT DEFAULT 10)
+RETURNS TABLE (id_usuario UUID, nombre TEXT, foto_perfil TEXT, distancia_km FLOAT, ya_son_amigos BOOLEAN) AS $$
+DECLARE v_mi_ubicacion GEOGRAPHY;
+BEGIN
+    SELECT u.ubicacion INTO v_mi_ubicacion FROM usuarios u WHERE u.id_usuario = p_id_usuario_buscando;
+    RETURN QUERY
+    SELECT u.id_usuario, u.nombre, u.foto_perfil, ST_Distance(u.ubicacion, v_mi_ubicacion) / 1000.0 as distancia,
+           EXISTS (SELECT 1 FROM amistad a WHERE (a.id_solicitante = p_id_usuario_buscando AND a.id_receptor = u.id_usuario) OR (a.id_solicitante = u.id_usuario AND a.id_receptor = p_id_usuario_buscando)) as amigos
+    FROM usuarios u WHERE u.id_usuario <> p_id_usuario_buscando AND (p_search IS NULL OR u.nombre ILIKE '%' || p_search || '%') AND u.ubicacion IS NOT NULL
+    ORDER BY distancia ASC LIMIT p_limit;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ==========================================
+-- 3. MÓDULO DE NOTIFICACIONES
+-- ==========================================
+
+DROP FUNCTION IF EXISTS fn_obtener_notificaciones_usuario(uuid, integer, integer);
+CREATE OR REPLACE FUNCTION fn_obtener_notificaciones_usuario(p_id_usuario UUID, p_limit INT DEFAULT 20, p_offset INT DEFAULT 0)
+RETURNS TABLE (total_count BIGINT, total_unreads BIGINT, id_notificacion UUID, tipo TEXT, mensaje TEXT, entidad_tipo TEXT, id_entidad UUID, leido BOOLEAN, creado_en TIMESTAMPTZ, actor_nombre TEXT, actor_foto TEXT) AS $$
+DECLARE v_total_unreads BIGINT; v_total_count BIGINT;
+BEGIN
+    SELECT COUNT(*) INTO v_total_unreads FROM notificacions WHERE notificacions.id_usuario = p_id_usuario AND notificacions.leido = false AND notificacions.esta_eliminado = false;
+    SELECT COUNT(*) INTO v_total_count FROM notificacions WHERE notificacions.id_usuario = p_id_usuario AND notificacions.esta_eliminado = false;
+    RETURN QUERY
+    SELECT v_total_count, v_total_unreads, n.id_notificacion, n.tipo, n.mensaje, n.entidad_tipo, n.id_entidad, n.leido, n.creado_en, u.nombre, u.foto_perfil
+    FROM notificacions n LEFT JOIN usuarios u ON n.id_actor = u.id_usuario WHERE n.id_usuario = p_id_usuario AND n.esta_eliminado = false
+    ORDER BY n.creado_en DESC LIMIT p_limit OFFSET p_offset;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ==========================================
+-- 4. MÓDULO DE REPORTES Y MAPA
+-- ==========================================
+
+CREATE OR REPLACE FUNCTION fn_crear_reporte(p_id_usuario UUID, p_id_especie UUID, p_id_raza UUID, p_nombre TEXT, p_descripcion TEXT, p_estado INT, p_lat FLOAT, p_lng FLOAT, p_direccion TEXT, p_radio FLOAT, p_fecha_avistamiento TEXT, p_hora_avistamiento TEXT, p_departamento TEXT, p_provincia TEXT, p_distrito TEXT, p_caracteristicas JSONB, p_imagenes TEXT[])
+RETURNS UUID AS $$
+DECLARE v_id_reporte UUID := gen_random_uuid();
+BEGIN
+    INSERT INTO reporte_mascotas (id_reporte_mascota, id_usuario, id_especie, id_raza, nombre, descripcion, estado, ubicacion, latitud, longitud, direccion, radio, fecha_avistamiento, hora_avistamiento, departamento, provincia, distrito, caracteristicas, creado_en, actualizado_en)
+    VALUES (v_id_reporte, p_id_usuario, p_id_especie, p_id_raza, p_nombre, p_descripcion, p_estado, ST_SetSRID(ST_Point(p_lng, p_lat), 4326), p_lat, p_lng, p_direccion, p_radio, p_fecha_avistamiento, p_hora_avistamiento, p_departamento, p_provincia, p_distrito, p_caracteristicas, NOW(), NOW());
+    IF p_imagenes IS NOT NULL THEN
+        INSERT INTO imagen_mascota (id_imagen_mascota, id_reporte_mascota, url, es_principal, creado_en)
+        SELECT gen_random_uuid(), v_id_reporte, img_url, (ordinality = 1), NOW() FROM unnest(p_imagenes) WITH ORDINALITY AS img_url;
+    END IF;
+    RETURN v_id_reporte;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION fn_actualizar_reporte(p_id_reporte UUID, p_id_especie UUID, p_id_raza UUID, p_nombre TEXT, p_descripcion TEXT, p_estado INT, p_lat FLOAT, p_lng FLOAT, p_direccion TEXT, p_radio FLOAT, p_fecha_avistamiento TEXT, p_hora_avistamiento TEXT, p_departamento TEXT, p_provincia TEXT, p_distrito TEXT, p_caracteristicas JSONB, p_imagenes TEXT[], p_esta_archivado BOOLEAN)
+RETURNS VOID AS $$
+BEGIN
+    UPDATE reporte_mascotas SET id_especie = p_id_especie, id_raza = p_id_raza, nombre = p_nombre, descripcion = p_descripcion, estado = p_estado, ubicacion = ST_SetSRID(ST_Point(p_lng, p_lat), 4326), latitud = p_lat, longitud = p_lng, direccion = p_direccion, radio = p_radio, fecha_avistamiento = p_fecha_avistamiento, hora_avistamiento = p_hora_avistamiento, departamento = p_departamento, provincia = p_provincia, distrito = p_distrito, caracteristicas = p_caracteristicas, esta_archivado = p_esta_archivado, actualizado_en = NOW() WHERE id_reporte_mascota = p_id_reporte;
+    IF p_imagenes IS NOT NULL AND array_length(p_imagenes, 1) > 0 THEN
+        DELETE FROM imagen_mascota WHERE id_reporte_mascota = p_id_reporte;
+        INSERT INTO imagen_mascota (id_imagen_mascota, id_reporte_mascota, url, es_principal, creado_en)
+        SELECT gen_random_uuid(), p_id_reporte, img_url, (ordinality = 1), NOW() FROM unnest(p_imagenes) WITH ORDINALITY AS img_url;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION fn_obtener_puntos_mapa(p_lat_min FLOAT, p_lat_max FLOAT, p_lng_min FLOAT, p_lng_max FLOAT, p_estado INT DEFAULT NULL, p_id_especie UUID DEFAULT NULL)
+RETURNS TABLE (id_reporte_mascota UUID, nombre TEXT, estado INT, latitud FLOAT, longitud FLOAT, id_especie UUID, foto_principal TEXT) AS $$
+BEGIN
+    RETURN QUERY SELECT rm.id_reporte_mascota, rm.nombre, rm.estado, ST_Y(rm.ubicacion::geometry) as latitud, ST_X(rm.ubicacion::geometry) as longitud, rm.id_especie, (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1)
+    FROM reporte_mascotas rm WHERE rm.esta_archivado = false AND (p_estado IS NULL OR rm.estado = p_estado) AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie) AND rm.ubicacion && ST_MakeEnvelope(p_lng_min, p_lat_min, p_lng_max, p_lat_max, 4326);
+END;
+$$ LANGUAGE plpgsql;
+
+-- ==========================================
+-- 5. MÓDULO DE COMENTARIOS
+-- ==========================================
+
+DROP FUNCTION IF EXISTS fn_obtener_comentarios_reporte(uuid, uuid);
+CREATE OR REPLACE FUNCTION fn_obtener_comentarios_reporte(p_id_reporte UUID, p_id_usuario_actual UUID DEFAULT NULL)
+RETURNS TABLE (id_comentario UUID, id_reporte_mascota UUID, id_usuario UUID, id_comentario_padre UUID, contenido TEXT, creado_en TIMESTAMPTZ, esta_eliminado BOOLEAN, u_nombre TEXT, u_foto_perfil TEXT, total_likes BIGINT, is_liked BOOLEAN, nivel INT) AS $$
+BEGIN
+    RETURN QUERY
+    WITH RECURSIVE comentarios_tree AS (
+        SELECT c.id_comentario, c.id_reporte_mascota, c.id_usuario, c.id_comentario_padre, c.contenido, c.creado_en, c.esta_eliminado, 0 as nivel
+        FROM comentario_reportes c WHERE c.id_reporte_mascota = p_id_reporte AND c.id_comentario_padre IS NULL AND c.esta_eliminado = false
+        UNION ALL
+        SELECT c.id_comentario, c.id_reporte_mascota, c.id_usuario, c.id_comentario_padre, c.contenido, c.creado_en, c.esta_eliminado, ct.nivel + 1
+        FROM comentario_reportes c INNER JOIN comentarios_tree ct ON c.id_comentario_padre = ct.id_comentario WHERE c.esta_eliminado = false
+    )
+    SELECT ct.id_comentario, ct.id_reporte_mascota, ct.id_usuario, ct.id_comentario_padre, ct.contenido, ct.creado_en, ct.esta_eliminado, u.nombre, u.foto_perfil, (SELECT COUNT(*) FROM like_comentarios lc WHERE lc.id_comentario = ct.id_comentario), EXISTS(SELECT 1 FROM like_comentarios lu WHERE lu.id_comentario = ct.id_comentario AND lu.id_usuario = p_id_usuario_actual), ct.nivel
+    FROM comentarios_tree ct LEFT JOIN usuarios u ON ct.id_usuario = u.id_usuario ORDER BY ct.creado_en DESC, ct.nivel ASC;
 END;
 $$ LANGUAGE plpgsql;

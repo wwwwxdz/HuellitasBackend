@@ -139,35 +139,97 @@ func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario stri
 }
 
 func (r *postgresChatRepository) CrearMensaje(ctx context.Context, m *entity.Mensaje) error {
-	id := uuid.New().String()
-	m.IDMensaje = id
-	m.CreadoEn = time.Now()
-	return r.db.WithContext(ctx).Create(m).Error
+	var result struct {
+		IDMensaje string    `gorm:"column:id_mensaje"`
+		CreadoEn  time.Time `gorm:"column:creado_en"`
+	}
+
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT id_mensaje, creado_en FROM fn_enviar_mensaje(?, ?, ?, ?, ?)",
+		m.IDChat,
+		m.IDRemitente,
+		m.Contenido,
+		m.Tipo,
+		m.IDReporteMascota,
+	).Scan(&result).Error
+
+	if err == nil {
+		m.IDMensaje = result.IDMensaje
+		m.CreadoEn = result.CreadoEn
+	}
+	return err
 }
 
-func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat string, limit, offset int) ([]entity.Mensaje, int64, error) {
-	var mensajes []entity.Mensaje
-	var total int64
+func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat, idUsuario string, limit, offset int) ([]entity.Mensaje, int64, error) {
+	type msgSPResult struct {
+		TotalCount     int64     `gorm:"column:total_count"`
+		IDMensaje      string    `gorm:"column:id_mensaje"`
+		IDRemitente    string    `gorm:"column:id_remitente"`
+		RemitenteNom   string    `gorm:"column:remitente_nombre"`
+		RemitenteFoto  string    `gorm:"column:remitente_foto"`
+		Contenido      string    `gorm:"column:contenido"`
+		Tipo           string    `gorm:"column:tipo"`
+		IDReporte      *string   `gorm:"column:id_reporte"`
+		ReporteNom     *string   `gorm:"column:reporte_nombre"`
+		ReporteFoto    *string   `gorm:"column:reporte_foto"`
+		Leido          bool      `gorm:"column:leido"`
+		CreadoEn       time.Time `gorm:"column:creado_en"`
+	}
 
-	r.db.WithContext(ctx).Model(&entity.Mensaje{}).Where("id_chat = ?", idChat).Count(&total)
+	var results []msgSPResult
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_mensajes_chat(?, ?, ?, ?)",
+		idChat,
+		idUsuario,
+		limit,
+		offset,
+	).Scan(&results).Error
 
-	err := r.db.WithContext(ctx).
-		Preload("Remitente").
-		Preload("ReporteMascota").
-		Preload("ReporteMascota.Imagenes").
-		Preload("ReporteMascota.Usuario").
-		Where("id_chat = ?", idChat).
-		Order("creado_en DESC").
-		Limit(limit).
-		Offset(offset).
-		Find(&mensajes).Error
+	if err != nil {
+		return nil, 0, err
+	}
 
-	// Invertir para que lleguen en orden cronológico (más antiguo primero)
+	if len(results) == 0 {
+		return []entity.Mensaje{}, 0, nil
+	}
+
+	mensajes := make([]entity.Mensaje, len(results))
+	total := results[0].TotalCount
+
+	for i, res := range results {
+		msg := entity.Mensaje{
+			IDMensaje:   res.IDMensaje,
+			IDChat:      idChat,
+			IDRemitente: res.IDRemitente,
+			Contenido:   res.Contenido,
+			Tipo:        res.Tipo,
+			Leido:       res.Leido,
+			CreadoEn:    res.CreadoEn,
+			Remitente: entity.Usuario{
+				IDUsuario:  res.IDRemitente,
+				Nombre:     res.RemitenteNom,
+				FotoPerfil: res.RemitenteFoto,
+			},
+		}
+
+		if res.IDReporte != nil {
+			msg.IDReporteMascota = res.IDReporte
+			msg.ReporteMascota = &entity.ReporteMascota{
+				IDReporteMascota: *res.IDReporte,
+				Nombre:           *res.ReporteNom,
+				Imagenes: []entity.ImagenMascota{
+					{URL: *res.ReporteFoto},
+				},
+			}
+		}
+		mensajes[i] = msg
+	}
+
 	for i, j := 0, len(mensajes)-1; i < j; i, j = i+1, j-1 {
 		mensajes[i], mensajes[j] = mensajes[j], mensajes[i]
 	}
 
-	return mensajes, total, err
+	return mensajes, total, nil
 }
 
 func (r *postgresChatRepository) MarcarLeidos(ctx context.Context, idChat, idUsuario string) error {
@@ -193,7 +255,6 @@ func (r *postgresChatRepository) GetMensajeByID(ctx context.Context, idMensaje s
 }
 
 func (r *postgresChatRepository) OcultarChat(ctx context.Context, idChat, idUsuario string) error {
-	// Actualizar solo el flag correspondiente al usuario
 	return r.db.WithContext(ctx).Model(&entity.Chat{}).
 		Where("id_chat = ? AND id_usuario_uno = ?", idChat, idUsuario).
 		Update("oculto_por_uno", true).
@@ -202,7 +263,6 @@ func (r *postgresChatRepository) OcultarChat(ctx context.Context, idChat, idUsua
 }
 
 func (r *postgresChatRepository) MostrarChat(ctx context.Context, idChat string) error {
-	// Hacer visible para ambos
 	return r.db.WithContext(ctx).Model(&entity.Chat{}).
 		Where("id_chat = ?", idChat).
 		Updates(map[string]interface{}{
