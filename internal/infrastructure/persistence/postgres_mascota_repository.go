@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"mascotas/internal/domain/entity"
@@ -74,35 +75,17 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	}
 	offset := (page - 1) * limit
 
-	// 2. Contar total de registros (Query simplificada para paginación)
-	countQuery := r.db.WithContext(ctx).Table("reporte_mascotas").Where("esta_archivado = false")
-	if filtros.Search != "" {
-		countQuery = countQuery.Where("nombre ILIKE ?", "%"+filtros.Search+"%")
-	}
-	if filtros.Estado != 0 {
-		countQuery = countQuery.Where("estado = ?", filtros.Estado)
-	}
-	if filtros.IDEspecie != "" && isUUID(filtros.IDEspecie) {
-		countQuery = countQuery.Where("id_especie = ?", filtros.IDEspecie)
-	}
-	countQuery.Count(&total)
-
-	if total == 0 {
-		return []entity.ReporteMascota{}, 0, nil
-	}
-
-	// 3. Estructura interna para el SP
+	// 2. Ejecución del Stored Procedure
 	type SPResult struct {
 		IDReporteMascota string  `gorm:"column:id_reporte_mascota"`
 		DistanciaMetros  float64 `gorm:"column:distancia_metros"`
 		CalcLikes        int     `gorm:"column:calc_likes"`
 		CalcComentarios  int     `gorm:"column:calc_comentarios"`
 		LikedPorUsuario  bool    `gorm:"column:liked_por_usuario"`
+		TotalCount       int64   `gorm:"column:total_count"`
 	}
 
 	var spResultados []SPResult
-
-	// 4. Ejecución del Stored Procedure
 	err := r.db.WithContext(ctx).Raw(
 		"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		nilIfEmpty(filtros.IDUsuarioActual),
@@ -123,8 +106,10 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	}
 
 	if len(spResultados) == 0 {
-		return []entity.ReporteMascota{}, total, nil
+		return []entity.ReporteMascota{}, 0, nil
 	}
+
+	total = spResultados[0].TotalCount
 
 	// 5. Preparar IDs y mapeo de metadatos
 	var ids []string
@@ -167,6 +152,41 @@ func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repos
 			COUNT(*) FILTER (WHERE estado = 4) as reunidos`).
 		Scan(&stats).Error
 	return &stats, err
+}
+
+func (r *postgresReporteMascotaRepository) GetDashboardStats(ctx context.Context) (*repository.AdminDashboardStats, error) {
+	var result struct {
+		TotalUsuarios      int64  `gorm:"column:total_usuarios"`
+		UsuariosActivos24h int64  `gorm:"column:usuarios_activos_24h"`
+		TotalReportes      int64  `gorm:"column:total_reportes"`
+		ReportesHoy        int64  `gorm:"column:reportes_hoy"`
+		MascotasReunidas   int64  `gorm:"column:mascotas_reunidas"`
+		EspeciesPopulares  []byte `gorm:"column:especies_populares"`
+		ReportesPorEstado  []byte `gorm:"column:reportes_por_estado"`
+	}
+
+	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_resumen_dashboard()").Scan(&result).Error
+	if err != nil {
+		return nil, err
+	}
+
+	stats := &repository.AdminDashboardStats{
+		TotalUsuarios:      result.TotalUsuarios,
+		UsuariosActivos24h: result.UsuariosActivos24h,
+		TotalReportes:      result.TotalReportes,
+		ReportesHoy:        result.ReportesHoy,
+		MascotasReunidas:   result.MascotasReunidas,
+	}
+
+	// Decodificar JSONB
+	if len(result.EspeciesPopulares) > 0 {
+		_ = json.Unmarshal(result.EspeciesPopulares, &stats.EspeciesPopulares)
+	}
+	if len(result.ReportesPorEstado) > 0 {
+		_ = json.Unmarshal(result.ReportesPorEstado, &stats.ReportesPorEstado)
+	}
+
+	return stats, nil
 }
 
 func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {

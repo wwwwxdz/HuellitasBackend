@@ -17,54 +17,22 @@ func NewPostgresLikeRepository(db *gorm.DB) repository.LikeRepository {
 
 // Toggle da o quita el like. Devuelve si quedó con like y el total actual.
 func (r *postgresLikeRepository) Toggle(ctx context.Context, idUsuario, idReporte string) (bool, int64, error) {
-	var liked bool
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var count int64
-		tx.Model(&entity.LikeReporte{}).
-			Where("id_usuario = ? AND id_reporte_mascota = ?", idUsuario, idReporte).
-			Count(&count)
+	var result struct {
+		NuevoTotal  int64 `gorm:"column:nuevo_total"`
+		EstaLikeado bool  `gorm:"column:esta_likeado"`
+	}
 
-		if count == 0 {
-			// No existe → dar like
-			like := entity.LikeReporte{
-				IDUsuario:        idUsuario,
-				IDReporteMascota: idReporte,
-			}
-			if err := tx.Create(&like).Error; err != nil {
-				return err
-			}
-			liked = true
-		} else {
-			// Existe → quitar like
-			if err := tx.Where("id_usuario = ? AND id_reporte_mascota = ?", idUsuario, idReporte).
-				Delete(&entity.LikeReporte{}).Error; err != nil {
-				return err
-			}
-			liked = false
-		}
-
-		// Actualizar contador físico en el reporte basado en el conteo real
-		var actualTotal int64
-		if err := tx.Model(&entity.LikeReporte{}).
-			Where("id_reporte_mascota = ?", idReporte).
-			Count(&actualTotal).Error; err != nil {
-			return err
-		}
-
-		if err := tx.Model(&entity.ReporteMascota{}).
-			Where("id_reporte_mascota = ?", idReporte).
-			Update("total_likes", actualTotal).Error; err != nil {
-			return err
-		}
-		return nil
-	})
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_toggle_like_reporte(?, ?)",
+		idReporte,
+		idUsuario,
+	).Scan(&result).Error
 
 	if err != nil {
 		return false, 0, err
 	}
 
-	total, _ := r.Count(ctx, idReporte)
-	return liked, total, nil
+	return result.EstaLikeado, result.NuevoTotal, nil
 }
 
 func (r *postgresLikeRepository) Count(ctx context.Context, idReporte string) (int64, error) {

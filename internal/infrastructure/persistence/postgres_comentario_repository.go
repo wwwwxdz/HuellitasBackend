@@ -18,40 +18,74 @@ func NewPostgresComentarioRepository(db *gorm.DB) repository.ComentarioRepositor
 }
 
 func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *entity.ComentarioReporte) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1. Crear el comentario
-		if err := tx.Create(comentario).Error; err != nil {
-			return err
-		}
+	var result struct {
+		IDComentario  string    `gorm:"column:id_comentario"`
+		CreadoEn      time.Time `gorm:"column:creado_en"`
+		UsuarioNombre string    `gorm:"column:usuario_nombre"`
+		UsuarioFoto   string    `gorm:"column:usuario_foto"`
+	}
 
-		// 2. Actualizar contador físico en el reporte basado en el conteo real
-		var actualTotal int64
-		if err := tx.Model(&entity.ComentarioReporte{}).
-			Where("id_reporte_mascota = ? AND esta_eliminado = false", comentario.IDReporteMascota).
-			Count(&actualTotal).Error; err != nil {
-			return err
-		}
+	// Extraer URLs de imágenes
+	var imgs []string
+	for _, img := range comentario.Imagenes {
+		imgs = append(imgs, img.URL)
+	}
 
-		return tx.Model(&entity.ReporteMascota{}).
-			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
-			Update("total_comentarios", actualTotal).Error
-	})
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_crear_comentario(?, ?, ?, ?, ?)",
+		comentario.IDReporteMascota,
+		comentario.IDUsuario,
+		comentario.IDComentarioPadre,
+		comentario.Contenido,
+		fmtArray(imgs),
+	).Scan(&result).Error
+
+	if err != nil {
+		return err
+	}
+
+	comentario.IDComentario = result.IDComentario
+	comentario.CreadoEn = result.CreadoEn
+	comentario.Usuario = entity.Usuario{
+		IDUsuario:  comentario.IDUsuario,
+		Nombre:     result.UsuarioNombre,
+		FotoPerfil: result.UsuarioFoto,
+	}
+	return nil
+}
+
+func fmtArray(s []string) string {
+	if len(s) == 0 {
+		return "{}"
+	}
+	return "{" + joinStrings(s, ",") + "}"
+}
+
+func joinStrings(s []string, sep string) string {
+	if len(s) == 0 {
+		return ""
+	}
+	res := s[0]
+	for i := 1; i < len(s); i++ {
+		res += sep + s[i]
+	}
+	return res
 }
 
 func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idReporte, idUsuario string) ([]entity.ComentarioReporte, error) {
 	type comentarioSPResult struct {
+		TotalCount        int64     `gorm:"column:total_count"`
 		IDComentario      string    `gorm:"column:id_comentario"`
-		IDReporteMascota  string    `gorm:"column:id_reporte_mascota"`
 		IDUsuario         string    `gorm:"column:id_usuario"`
 		IDComentarioPadre *string   `gorm:"column:id_comentario_padre"`
+		UsuarioNombre     string    `gorm:"column:usuario_nombre"`
+		UsuarioFoto       string    `gorm:"column:usuario_foto"`
 		Contenido         string    `gorm:"column:contenido"`
 		CreadoEn          time.Time `gorm:"column:creado_en"`
-		EstaEliminado     bool      `gorm:"column:esta_eliminado"`
-		UNombre           string    `gorm:"column:u_nombre"`
-		UFotoPerfil       string    `gorm:"column:u_foto_perfil"`
-		TotalLikes        int       `gorm:"column:total_likes"`
-		IsLiked           bool      `gorm:"column:is_liked"`
-		Nivel             int       `gorm:"column:nivel"`
+		CalcLikes         int       `gorm:"column:calc_likes"`
+		CalcRespuestas    int       `gorm:"column:calc_respuestas"`
+		LikedPorUsuario   bool      `gorm:"column:liked_por_usuario"`
+		Imagenes          []byte    `gorm:"column:imagenes"` // Postgres ARRAY comes as byte slice if using Raw
 	}
 
 	var results []comentarioSPResult
@@ -68,18 +102,17 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 	for _, res := range results {
 		comentario := &entity.ComentarioReporte{
 			IDComentario:      res.IDComentario,
-			IDReporteMascota:  res.IDReporteMascota,
+			IDReporteMascota:  idReporte,
 			IDUsuario:         res.IDUsuario,
 			IDComentarioPadre: res.IDComentarioPadre,
 			Contenido:         res.Contenido,
 			CreadoEn:          res.CreadoEn,
-			EstaEliminado:     res.EstaEliminado,
-			TotalLikes:        res.TotalLikes,
-			IsLiked:           res.IsLiked,
+			TotalLikes:        res.CalcLikes,
+			IsLiked:           res.LikedPorUsuario,
 			Usuario: entity.Usuario{
 				IDUsuario:  res.IDUsuario,
-				Nombre:     res.UNombre,
-				FotoPerfil: res.UFotoPerfil,
+				Nombre:     res.UsuarioNombre,
+				FotoPerfil: res.UsuarioFoto,
 			},
 			Respuestas: []entity.ComentarioReporte{},
 		}
@@ -99,7 +132,6 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 	}
 
 	// Necesitamos actualizar las raíces con sus respuestas pobladas
-	// (En la segunda pasada agregamos a los punteros en el mapa, pero raices tiene copias iniciales)
 	finalRaices := make([]entity.ComentarioReporte, 0)
 	for _, res := range results {
 		if res.IDComentarioPadre == nil {
@@ -134,56 +166,9 @@ func (r *postgresComentarioRepository) DecrementarLikes(ctx context.Context, idC
 }
 
 func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario, idUsuario string) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var comentario entity.ComentarioReporte
-		if err := tx.Select("id_reporte_mascota").First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
-			return err
-		}
-
-		// Eliminación lógica — solo el autor puede eliminar
-		if err := tx.Model(&entity.ComentarioReporte{}).
-			Where("id_comentario = ? AND id_usuario = ?", idComentario, idUsuario).
-			Update("esta_eliminado", true).Error; err != nil {
-			return err
-		}
-
-		// Actualizar contador físico basado en conteo real
-		var actualTotal int64
-		if err := tx.Model(&entity.ComentarioReporte{}).
-			Where("id_reporte_mascota = ? AND esta_eliminado = false", comentario.IDReporteMascota).
-			Count(&actualTotal).Error; err != nil {
-			return err
-		}
-
-		return tx.Model(&entity.ReporteMascota{}).
-			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
-			Update("total_comentarios", actualTotal).Error
-	})
+	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_comentario(?, ?)", idComentario, idUsuario).Error
 }
 
 func (r *postgresComentarioRepository) DeleteByModerador(ctx context.Context, idComentario string) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var comentario entity.ComentarioReporte
-		if err := tx.Select("id_reporte_mascota").First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
-			return err
-		}
-
-		if err := tx.Model(&entity.ComentarioReporte{}).
-			Where("id_comentario = ?", idComentario).
-			Update("esta_eliminado", true).Error; err != nil {
-			return err
-		}
-
-		// Actualizar contador físico basado en conteo real
-		var actualTotal int64
-		if err := tx.Model(&entity.ComentarioReporte{}).
-			Where("id_reporte_mascota = ? AND esta_eliminado = false", comentario.IDReporteMascota).
-			Count(&actualTotal).Error; err != nil {
-			return err
-		}
-
-		return tx.Model(&entity.ReporteMascota{}).
-			Where("id_reporte_mascota = ?", comentario.IDReporteMascota).
-			Update("total_comentarios", actualTotal).Error
-	})
+	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_comentario(?, NULL)", idComentario).Error
 }

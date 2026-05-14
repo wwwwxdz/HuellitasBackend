@@ -20,6 +20,7 @@ type ReporteMascotaUseCase interface {
 	Delete(ctx context.Context, id string, idUsuarioActual string, rolActual string) error
 	DeleteBulk(ctx context.Context, ids []string, idUsuarioActual string, rolActual string) error
 	GetStats(ctx context.Context) (*repository.ReportStats, error)
+	GetDashboardStats(ctx context.Context) (*repository.AdminDashboardStats, error)
 	GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error)
 	GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error)
 }
@@ -105,6 +106,11 @@ func geocodificarUbicacion(lat, lon float64) string {
 }
 
 func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
+	// Validación obligatoria: Al menos una imagen
+	if len(reporte.Imagenes) == 0 {
+		return fmt.Errorf("el reporte debe contener al menos una imagen para ser publicado")
+	}
+
 	id := uuid.New().String()
 	reporte.IDReporteMascota = id
 
@@ -213,6 +219,11 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 	// 2. Verificar permisos: Dueño o Staff
 	if rolActual != "admin" && rolActual != "moderator" && viejoReporte.IDUsuario != idUsuarioActual {
 		return fmt.Errorf("no tienes permiso para editar este reporte")
+	}
+
+	// 2b. Validación obligatoria: No se puede dejar el reporte sin imágenes
+	if len(reporte.Imagenes) == 0 {
+		return fmt.Errorf("el reporte no puede quedar sin imágenes. Por favor, sube al menos una")
 	}
 
 	// 3. Preservar el usuario original si no viene en la petición
@@ -339,6 +350,10 @@ func (uc *reporteMascotaUseCase) DeleteBulk(ctx context.Context, ids []string, i
 
 func (uc *reporteMascotaUseCase) GetStats(ctx context.Context) (*repository.ReportStats, error) {
 	return uc.repo.GetStats(ctx)
+}
+
+func (uc *reporteMascotaUseCase) GetDashboardStats(ctx context.Context) (*repository.AdminDashboardStats, error) {
+	return uc.repo.GetDashboardStats(ctx)
 }
 
 func (uc *reporteMascotaUseCase) GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error) {

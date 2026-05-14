@@ -34,11 +34,22 @@ type ReportStats struct {
 	Reunidos    int64
 }
 
+type AdminDashboardStats struct {
+	TotalUsuarios      int64
+	UsuariosActivos24h int64
+	TotalReportes      int64
+	ReportesHoy        int64
+	MascotasReunidas   int64
+	EspeciesPopulares  map[string]int64
+	ReportesPorEstado  map[string]int64
+}
+
 type ReporteMascotaRepository interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
 	FindAll(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, int64, error)
 	FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	GetStats(ctx context.Context) (*ReportStats, error)
+	GetDashboardStats(ctx context.Context) (*AdminDashboardStats, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error
 	DeleteBulk(ctx context.Context, ids []string) error

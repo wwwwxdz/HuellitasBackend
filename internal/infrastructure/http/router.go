@@ -180,6 +180,13 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			razas.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Create)
 			razas.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Delete)
 		}
+
+		// Admin
+		admin := api.Group("/admin")
+		admin.Use(middleware.JWTAuth())
+		{
+			admin.GET("/stats", middleware.RequierePermiso(userRepo, "dashboard", "leer"), h.GetAdminStats)
+		}
 	}
 
 	return r

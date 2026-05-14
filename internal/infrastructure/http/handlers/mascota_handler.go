@@ -277,6 +277,16 @@ func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
 	})
 }
 
+func (h *ReporteMascotaHandler) GetAdminStats(c *gin.Context) {
+	stats, err := h.useCase.GetDashboardStats(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, stats)
+}
+
 func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	id := c.Param("id")
 	idUsuario, _ := c.Get("id_usuario")

@@ -6,7 +6,6 @@ import (
 	"mascotas/internal/domain/repository"
 	"time"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -21,41 +20,40 @@ func NewPostgresChatRepository(db *gorm.DB) repository.ChatRepository {
 // CrearOObtener devuelve el chat existente entre dos usuarios o lo crea.
 // Normaliza el orden de los IDs para evitar duplicados (A-B == B-A).
 func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos string) (*entity.Chat, error) {
-	var chat entity.Chat
-
-	err := r.db.WithContext(ctx).
-		Preload("UsuarioUno").
-		Preload("UsuarioDos").
-		Where(
-			"(id_usuario_uno = ? AND id_usuario_dos = ?) OR (id_usuario_uno = ? AND id_usuario_dos = ?)",
-			idUno, idDos, idDos, idUno,
-		).
-		First(&chat).Error
-
-	if err == nil {
-		return &chat, nil
+	var result struct {
+		IDChat       string    `gorm:"column:id_chat"`
+		IDUsuarioUno string    `gorm:"column:id_usuario_uno"`
+		IDUsuarioDos string    `gorm:"column:id_usuario_dos"`
+		CreadoEn     time.Time `gorm:"column:creado_en"`
+		U1Nombre     string    `gorm:"column:u1_nombre"`
+		U1Foto       string    `gorm:"column:u1_foto"`
+		U2Nombre     string    `gorm:"column:u2_nombre"`
+		U2Foto       string    `gorm:"column:u2_foto"`
 	}
 
-	if err != gorm.ErrRecordNotFound {
+	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_o_crear_chat(?, ?)", idUno, idDos).Scan(&result).Error
+	if err != nil {
 		return nil, err
 	}
 
-	// No existe → crear
-	id := uuid.New().String()
-
-	nuevo := entity.Chat{
-		IDChat:       id,
-		IDUsuarioUno: idUno,
-		IDUsuarioDos: idDos,
-		CreadoEn:     time.Now(),
+	chat := &entity.Chat{
+		IDChat:       result.IDChat,
+		IDUsuarioUno: result.IDUsuarioUno,
+		IDUsuarioDos: result.IDUsuarioDos,
+		CreadoEn:     result.CreadoEn,
+		UsuarioUno: entity.Usuario{
+			IDUsuario:  result.IDUsuarioUno,
+			Nombre:     result.U1Nombre,
+			FotoPerfil: result.U1Foto,
+		},
+		UsuarioDos: entity.Usuario{
+			IDUsuario:  result.IDUsuarioDos,
+			Nombre:     result.U2Nombre,
+			FotoPerfil: result.U2Foto,
+		},
 	}
 
-	if err := r.db.WithContext(ctx).Create(&nuevo).Error; err != nil {
-		return nil, err
-	}
-
-	// Recargar con relaciones
-	return r.GetByID(ctx, nuevo.IDChat)
+	return chat, nil
 }
 
 func (r *postgresChatRepository) GetByID(ctx context.Context, idChat string) (*entity.Chat, error) {
@@ -257,11 +255,7 @@ func (r *postgresChatRepository) GetMensajeByID(ctx context.Context, idMensaje s
 }
 
 func (r *postgresChatRepository) OcultarChat(ctx context.Context, idChat, idUsuario string) error {
-	return r.db.WithContext(ctx).Model(&entity.Chat{}).
-		Where("id_chat = ? AND id_usuario_uno = ?", idChat, idUsuario).
-		Update("oculto_por_uno", true).
-		Or("id_chat = ? AND id_usuario_dos = ?", idChat, idUsuario).
-		Update("oculto_por_dos", true).Error
+	return r.db.WithContext(ctx).Exec("SELECT fn_ocultar_chat(?, ?)", idChat, idUsuario).Error
 }
 
 func (r *postgresChatRepository) MostrarChat(ctx context.Context, idChat string) error {
