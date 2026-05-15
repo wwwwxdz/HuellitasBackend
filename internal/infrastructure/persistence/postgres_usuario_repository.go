@@ -311,7 +311,7 @@ func (r *postgresUsuarioRepository) FindUsersByAreaOfInterest(ctx context.Contex
 	var usuarios []entity.Usuario
 	// Usamos el Stored Procedure para una búsqueda espacial optimizada
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT id_usuario, nombre, email, fcm_token FROM fn_obtener_usuarios_para_alerta_mascota(?, ?, ?)",
+		"SELECT id_usuario, nombre, email, fcm_token FROM fn_obtener_usuarios_para_alerta_mascota(?, ?, ?::uuid)",
 		lat, lng, nilIfEmpty(idAutor),
 	).Scan(&usuarios).Error
 	return usuarios, err

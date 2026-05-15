@@ -200,6 +200,11 @@ func (uc *reporteMascotaUseCase) notificarUsuariosCercanos(reporte *entity.Repor
 
 	// 4. Enviar notificaciones
 	for _, u := range usuarios {
+		// SEGURIDAD: Evitar que el autor se notifique a sí mismo
+		if u.IDUsuario == reporte.IDUsuario {
+			continue
+		}
+
 		err := uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   u.IDUsuario,
 			IDActor:     reporte.IDUsuario,
