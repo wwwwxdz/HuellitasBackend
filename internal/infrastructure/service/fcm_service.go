@@ -42,7 +42,8 @@ func (s *FCMService) EnviarNotificacion(ctx context.Context, token, titulo, cuer
 		Android: &messaging.AndroidConfig{
 			Priority: "high",
 			Notification: &messaging.AndroidNotification{
-				Sound: "default",
+				Sound:     "default",
+				ChannelID: "high_importance_channel",
 			},
 		},
 		APNS: &messaging.APNSConfig{
