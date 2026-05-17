@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"mascotas/internal/application/usecase"
+	"mascotas/internal/domain/entity"
 	router_http "mascotas/internal/infrastructure/http"
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/persistence"
@@ -32,11 +33,12 @@ func main() {
 		log.Println("No .env file found, using system environment variables")
 	}
 
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
+	dsnOriginal := os.Getenv("DATABASE_URL")
+	if dsnOriginal == "" {
 		log.Fatal("DATABASE_URL variable not set")
 	}
 
+	dsn := dsnOriginal
 	// Supabase Pooler (Transaction mode) requires prepareThreshold=0.
 	// We also add default_query_exec_mode=simple_protocol to fully disable prepared statements.
 	if !strings.Contains(dsn, "prepareThreshold") {
@@ -60,54 +62,58 @@ func main() {
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
 	if err != nil {
-		log.Fatal("Failed to connect to database:", err)
+		log.Printf("Warning: Failed to connect with custom parameters: %v. Retrying with clean connection string...", err)
+		db, err = gorm.Open(postgres.Open(dsnOriginal), &gorm.Config{
+			PrepareStmt:                              false,
+			DisableForeignKeyConstraintWhenMigrating: true,
+		})
+		if err != nil {
+			log.Fatal("Failed to connect to database after retry:", err)
+		}
 	}
 
 	// Habilitar extensiones espaciales y vectoriales
-	/*
-		if err := db.Exec("CREATE EXTENSION IF NOT EXISTS postgis").Error; err != nil {
-			log.Printf("Warning: no se pudo habilitar la extensión postgis: %v", err)
-		}
-		if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
-			log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
-		}
-	*/
+	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS postgis").Error; err != nil {
+		log.Printf("Warning: no se pudo habilitar la extensión postgis: %v", err)
+	}
+	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
+		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
+	}
 
 	// Migrar el esquema en orden de dependencias (primero tablas sin FK.)
-	/*
-		if err := db.AutoMigrate(
-			// Nivel 0 - Sin dependencias
-			&entity.Role{},
-			&entity.Usuario{},
-			&entity.Especie{}, // Nueva
-			// Nivel 1 - Dependen solo de Usuario o Especie
-			&entity.Raza{},    // Nueva
-			&entity.Chat{},
-			&entity.LimiteComparacionUsuario{},
-			&entity.Notificacion{},
-			&entity.RegistroModeracion{},
-			&entity.SolicitudDesbaneo{},
-			&entity.UsuarioBloqueado{},
-			&entity.Denuncia{},
-			// Nivel 2 - Dependen de Usuario y/o Chat
-			&entity.ReporteMascota{},
-			&entity.IntentoComparacion{},
-			&entity.Mensaje{},
-			// Nivel 3 - Dependen de ReporteMascota
-			&entity.ImagenMascota{},
-			&entity.HistorialReporteMascota{},
-			&entity.ComentarioReporte{},
-			&entity.LikeReporte{},
-			&entity.LikeComentario{},
-			&entity.RegistroUso{},
-			// Nivel 4 - Dependen de IntentoComparacion y/o ReporteMascota
-			&entity.CoincidenciaComparacion{},
-			// Nivel 5 - Dependen de ComentarioReporte
-			&entity.ImagenComentario{},
-		); err != nil {
-			log.Fatal("Failed to run migrations:", err)
-		}
-	*/
+	if err := db.AutoMigrate(
+		// Nivel 0 - Sin dependencias
+		&entity.Role{},
+		&entity.Usuario{},
+		&entity.Especie{}, // Nueva
+		// Nivel 1 - Dependen solo de Usuario o Especie
+		&entity.Raza{},    // Nueva
+		&entity.Chat{},
+		&entity.LimiteComparacionUsuario{},
+		&entity.Notificacion{},
+		&entity.RegistroModeracion{},
+		&entity.SolicitudDesbaneo{},
+		&entity.UsuarioBloqueado{},
+		&entity.Denuncia{},
+		&entity.Amistad{}, // Nueva
+		// Nivel 2 - Dependen de Usuario y/o Chat
+		&entity.ReporteMascota{},
+		&entity.IntentoComparacion{},
+		&entity.Mensaje{},
+		// Nivel 3 - Dependen de ReporteMascota
+		&entity.ImagenMascota{},
+		&entity.HistorialReporteMascota{},
+		&entity.ComentarioReporte{},
+		&entity.LikeReporte{},
+		&entity.LikeComentario{},
+		&entity.RegistroUso{},
+		// Nivel 4 - Dependen de IntentoComparacion y/o ReporteMascota
+		&entity.CoincidenciaComparacion{},
+		// Nivel 5 - Dependen de ComentarioReporte
+		&entity.ImagenComentario{},
+	); err != nil {
+		log.Fatal("Failed to run migrations:", err)
+	}
 
 	// Inicializar dependencias (Inyección de dependencias)
 	especieRepo := persistence.NewPostgresEspecieRepository(db)
