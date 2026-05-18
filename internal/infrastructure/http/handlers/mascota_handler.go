@@ -30,6 +30,11 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 
 	idUsuarioAuth, _ := c.Get("id_usuario")
 
+	direccionFinal := req.Direccion
+	if direccionFinal == "" {
+		direccionFinal = req.Ubicacion
+	}
+
 	reporte := entity.ReporteMascota{
 		IDUsuario:                 idUsuarioAuth.(string),
 		IDEspecie:                 req.IDEspecie,
@@ -40,6 +45,7 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		Radio:                     req.Radio,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
+		Direccion:                 direccionFinal,
 		Departamento:              req.Departamento,
 		Provincia:                 req.Provincia,
 		Distrito:                  req.Distrito,
@@ -175,6 +181,11 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 	rol, _ := c.Get("rol")
 
+	direccionFinal := req.Direccion
+	if direccionFinal == "" {
+		direccionFinal = req.Ubicacion
+	}
+
 	reporte := entity.ReporteMascota{
 		IDReporteMascota:          id,
 		IDUsuario:                 req.IDUsuario,
@@ -186,6 +197,7 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		Radio:                     req.Radio,
 		FechaAvistamiento:         req.FechaAvistamiento,
 		HoraAvistamiento:          req.HoraAvistamiento,
+		Direccion:                 direccionFinal,
 		Departamento:              req.Departamento,
 		Provincia:                 req.Provincia,
 		Distrito:                  req.Distrito,

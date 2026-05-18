@@ -15,6 +15,7 @@ type CreateReporteMascotaRequest struct {
 	FechaAvistamiento         string  `json:"fecha_avistamiento" example:"2024-04-08"`
 	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
 	Ubicacion                 string  `json:"ubicacion" example:"Miraflores, Lima"`
+	Direccion                 string  `json:"direccion"`
 	Departamento              string  `json:"departamento"`
 	Provincia                 string  `json:"provincia"`
 	Distrito                  string  `json:"distrito"`
@@ -37,6 +38,7 @@ type UpdateReporteMascotaRequest struct {
 	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
 	EstaArchivado             *bool   `json:"esta_archivado" example:"false"`
 	Ubicacion                 string  `json:"ubicacion" example:"Miraflores, Lima"`
+	Direccion                 string  `json:"direccion"`
 	Departamento              string  `json:"departamento"`
 	Provincia                 string  `json:"provincia"`
 	Distrito                  string  `json:"distrito"`

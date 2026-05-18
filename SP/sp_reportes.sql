@@ -77,11 +77,11 @@ DECLARE
 BEGIN
     INSERT INTO reporte_mascotas (
         id_reporte_mascota, id_usuario, id_especie, id_raza, nombre, descripcion, estado,
-        latitud, longitud, ubicacion, radio, fecha_avistamiento, hora_avistamiento,
+        latitud, longitud, ubicacion, direccion, radio, fecha_avistamiento, hora_avistamiento,
         departamento, provincia, distrito, caracteristicas, esta_archivado, creado_en
     ) VALUES (
         v_id_reporte, p_id_usuario, p_id_especie, p_id_raza, p_nombre, p_descripcion, p_estado,
-        p_lat, p_lng, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_radio, p_fecha, p_hora,
+        p_lat, p_lng, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_ubicacion, p_radio, p_fecha, p_hora,
         p_depto, p_prov, p_dist, p_caracteristicas, false, NOW()
     );
 
@@ -110,6 +110,7 @@ BEGIN
         id_especie = p_id_especie, id_raza = p_id_raza, nombre = p_nombre, descripcion = p_descripcion,
         estado = p_estado, latitud = p_lat, longitud = p_lng, 
         ubicacion = ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography,
+        direccion = p_ubicacion_txt,
         radio = p_radio, fecha_avistamiento = p_fecha, hora_avistamiento = p_hora,
         departamento = p_depto, provincia = p_prov, distrito = p_dist,
         caracteristicas = p_caracteristicas, esta_archivado = p_archivado, actualizado_en = NOW()
