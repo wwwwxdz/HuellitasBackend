@@ -150,7 +150,7 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
-| id_reporte_mascota | uuid | PK | ID único generado (UUID v4) |
+| id_reporte_mascota | uuid | PK, DEFAULT | ID único generado (`gen_random_uuid()`) |
 | id_usuario | uuid | FK → usuarios, NOT NULL | Autor del reporte |
 | id_especie | uuid | FK → especies, NOT NULL | Tipo de mascota |
 | id_raza | uuid | FK → razas, NOT NULL | Raza de la mascota |
@@ -160,19 +160,20 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido |
 | latitud | numeric | NULL | Coordenada de latitud |
 | longitud | numeric | NULL | Coordenada de longitud |
-| ubicacion | text | NULL | Texto legible geocodificado |
-| departamento | text | DEFAULT '' | Departamento |
-| provincia | text | DEFAULT '' | Provincia |
-| distrito | text | DEFAULT '' | Distrito |
 | radio | numeric | NULL | Radio de búsqueda/avistamiento |
 | fecha_avistamiento | text | NULL | Fecha del suceso |
 | hora_avistamiento | text | NULL | Hora del suceso |
 | esta_archivado | boolean | DEFAULT false | Si fue archivado |
-| total_comentarios | bigint | NULL | Total de comentarios (cache) |
-| total_likes | bigint | NULL | Total de likes (cache) |
+| creado_en | timestamp | NULL | Fecha y hora de creación |
+| actualizado_en | timestamp | NULL | Fecha y hora de última actualización |
+| ubicacion | geography | NULL | Ubicación geoespacial PostGIS (Point, 4326) |
+| departamento | text | DEFAULT '' | Departamento |
+| provincia | text | DEFAULT '' | Provincia |
+| distrito | text | DEFAULT '' | Distrito del reporte |
+| direccion | text | NULL | Texto legible de la dirección geocodificada |
+| total_comentarios | bigint | DEFAULT 0 | Total de comentarios (cache) |
+| total_likes | bigint | DEFAULT 0 | Total de likes (cache) |
 | id_chat | uuid | NULL, FK → chats | Chat asociado |
-| creado_en | timestamp | AUTO | Fecha y hora de creación |
-| actualizado_en | timestamp | AUTO | Fecha y hora de actualización |
 
 ### `imagen_mascota`
 Fotos asociadas a un reporte.

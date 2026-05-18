@@ -42,3 +42,79 @@ BEGIN
         ) as reportes_por_estado;
 END;
 $$ LANGUAGE plpgsql;
+
+-- BÚSQUEDA DE USUARIOS (ADMIN): Con paginación, filtros y conteo total en una sola consulta
+DROP FUNCTION IF EXISTS fn_buscar_usuarios_admin(text, text, text, timestamptz, timestamptz, int, int);
+CREATE OR REPLACE FUNCTION fn_buscar_usuarios_admin(
+    p_search TEXT DEFAULT NULL,
+    p_rol_slug TEXT DEFAULT NULL,
+    p_estado TEXT DEFAULT NULL,
+    p_start_date TIMESTAMPTZ DEFAULT NULL,
+    p_end_date TIMESTAMPTZ DEFAULT NULL,
+    p_limit INT DEFAULT 10,
+    p_offset INT DEFAULT 0
+)
+RETURNS TABLE (
+    total_count BIGINT,
+    id_usuario UUID,
+    nombre TEXT,
+    email TEXT,
+    telefono TEXT,
+    foto_perfil TEXT,
+    esta_baneado BOOLEAN,
+    creado_en TIMESTAMPTZ,
+    ultimo_ping TIMESTAMPTZ,
+    rol_nombre TEXT,
+    rol_slug TEXT
+) AS $$
+DECLARE
+    v_total BIGINT;
+    v_threshold TIMESTAMPTZ := NOW() - INTERVAL '90 seconds';
+BEGIN
+    -- 1. Calculamos el total con los mismos filtros
+    SELECT COUNT(*) INTO v_total
+    FROM usuarios u
+    LEFT JOIN roles r ON u.id_role = r.id_role
+    WHERE 
+        (p_search IS NULL OR u.nombre ILIKE '%' || p_search || '%' OR u.email ILIKE '%' || p_search || '%')
+        AND (p_rol_slug IS NULL OR r.slug = p_rol_slug)
+        AND (
+            p_estado IS NULL 
+            OR (p_estado = 'BANEADO' AND u.esta_baneado = true)
+            OR (p_estado = 'ONLINE' AND u.ultimo_ping >= v_threshold)
+            OR (p_estado = 'OFFLINE' AND (u.ultimo_ping < v_threshold OR u.ultimo_ping IS NULL))
+        )
+        AND (p_start_date IS NULL OR u.creado_en >= p_start_date)
+        AND (p_end_date IS NULL OR u.creado_en <= p_end_date);
+
+    -- 2. Retornamos la data paginada
+    RETURN QUERY
+    SELECT 
+        v_total,
+        u.id_usuario,
+        u.nombre,
+        u.email,
+        u.telefono,
+        u.foto_perfil,
+        u.esta_baneado,
+        u.creado_en,
+        u.ultimo_ping,
+        r.nombre,
+        r.slug
+    FROM usuarios u
+    LEFT JOIN roles r ON u.id_role = r.id_role
+    WHERE 
+        (p_search IS NULL OR u.nombre ILIKE '%' || p_search || '%' OR u.email ILIKE '%' || p_search || '%')
+        AND (p_rol_slug IS NULL OR r.slug = p_rol_slug)
+        AND (
+            p_estado IS NULL 
+            OR (p_estado = 'BANEADO' AND u.esta_baneado = true)
+            OR (p_estado = 'ONLINE' AND u.ultimo_ping >= v_threshold)
+            OR (p_estado = 'OFFLINE' AND (u.ultimo_ping < v_threshold OR u.ultimo_ping IS NULL))
+        )
+        AND (p_start_date IS NULL OR u.creado_en >= p_start_date)
+        AND (p_end_date IS NULL OR u.creado_en <= p_end_date)
+    ORDER BY u.creado_en DESC
+    LIMIT p_limit OFFSET p_offset;
+END;
+$$ LANGUAGE plpgsql;
