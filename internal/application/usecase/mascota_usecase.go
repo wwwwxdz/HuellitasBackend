@@ -46,25 +46,32 @@ func NewReporteMascotaUseCase(
 	}
 }
 
-// geocodificarUbicacion convierte lat/long en una cadena corta legible usando Nominatim.
-// Resultado esperado: "Miraflores, Lima" o "Langa, Huarochirí"
-var geocodingClient = &http.Client{Timeout: 3 * time.Second}
+// GeocodingResult representa los campos de ubicación estructurados obtenidos de Nominatim.
+type GeocodingResult struct {
+	Direccion    string
+	Departamento string
+	Provincia    string
+	Distrito     string
+}
 
-func geocodificarUbicacion(lat, lon float64) string {
-	url := fmt.Sprintf("https://nominatim.openstreetmap.org/reverse?format=json&lat=%f&lon=%f", lat, lon)
+var geocodingClient = &http.Client{Timeout: 5 * time.Second}
+
+func geocodificarUbicacion(lat, lon float64) GeocodingResult {
+	url := fmt.Sprintf("https://nominatim.openstreetmap.org/reverse?format=json&lat=%f&lon=%f&addressdetails=1", lat, lon)
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("User-Agent", "HuellitasApp/1.0")
 	resp, err := geocodingClient.Do(req)
 	if err != nil {
-		return ""
+		return GeocodingResult{}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return ""
+		return GeocodingResult{}
 	}
 
 	var result struct {
-		Address struct {
+		DisplayName string `json:"display_name"`
+		Address     struct {
 			Suburb       string `json:"suburb"`
 			CityDistrict string `json:"city_district"`
 			Town         string `json:"town"`
@@ -76,33 +83,44 @@ func geocodificarUbicacion(lat, lon float64) string {
 		} `json:"address"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return ""
+		return GeocodingResult{}
 	}
 
 	a := result.Address
 
-	// Zona: lo más específico disponible
-	zona := a.Suburb
-	if zona == "" { zona = a.CityDistrict }
-	if zona == "" { zona = a.Town }
-	if zona == "" { zona = a.Village }
-	if zona == "" { zona = a.Municipality }
+	// Departamento: state
+	depto := a.State
 
-	// Ciudad/provincia: lo más cercano disponible
-	ciudad := a.City
-	if ciudad == "" { ciudad = a.County }
-	if ciudad == "" { ciudad = a.State }
+	// Provincia: county o city
+	prov := a.County
+	if prov == "" {
+		prov = a.City
+	}
 
-	if zona != "" && ciudad != "" {
-		return zona + ", " + ciudad
+	// Distrito: lo más específico disponible
+	dist := a.Suburb
+	if dist == "" {
+		dist = a.CityDistrict
 	}
-	if zona != "" {
-		return zona
+	if dist == "" {
+		dist = a.Town
 	}
-	if ciudad != "" {
-		return ciudad
+	if dist == "" {
+		dist = a.Village
 	}
-	return ""
+	if dist == "" {
+		dist = a.Municipality
+	}
+	if dist == "" {
+		dist = a.City
+	}
+
+	return GeocodingResult{
+		Direccion:    result.DisplayName,
+		Departamento: depto,
+		Provincia:    prov,
+		Distrito:     dist,
+	}
 }
 
 func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
@@ -114,8 +132,23 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 	id := uuid.New().String()
 	reporte.IDReporteMascota = id
 
-	if reporte.Direccion == "" && reporte.Ubicacion != nil {
-		reporte.Direccion = geocodificarUbicacion(reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
+	if reporte.Ubicacion != nil {
+		// Si falta alguno de los datos de dirección estructurada, los resolvemos automáticamente
+		if reporte.Direccion == "" || reporte.Departamento == "" || reporte.Provincia == "" || reporte.Distrito == "" {
+			geo := geocodificarUbicacion(reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
+			if reporte.Direccion == "" {
+				reporte.Direccion = geo.Direccion
+			}
+			if reporte.Departamento == "" {
+				reporte.Departamento = geo.Departamento
+			}
+			if reporte.Provincia == "" {
+				reporte.Provincia = geo.Provincia
+			}
+			if reporte.Distrito == "" {
+				reporte.Distrito = geo.Distrito
+			}
+		}
 	}
 
 	for i := range reporte.Imagenes {
@@ -251,8 +284,22 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 	}
 
 	// 4. Actualizar ubicación si es necesario
-	if reporte.Direccion == "" && reporte.Ubicacion != nil {
-		reporte.Direccion = geocodificarUbicacion(reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
+	if reporte.Ubicacion != nil {
+		if reporte.Direccion == "" || reporte.Departamento == "" || reporte.Provincia == "" || reporte.Distrito == "" {
+			geo := geocodificarUbicacion(reporte.Ubicacion.Lat, reporte.Ubicacion.Lng)
+			if reporte.Direccion == "" {
+				reporte.Direccion = geo.Direccion
+			}
+			if reporte.Departamento == "" {
+				reporte.Departamento = geo.Departamento
+			}
+			if reporte.Provincia == "" {
+				reporte.Provincia = geo.Provincia
+			}
+			if reporte.Distrito == "" {
+				reporte.Distrito = geo.Distrito
+			}
+		}
 	}
 
 	for i := range reporte.Imagenes {
