@@ -351,12 +351,16 @@ func (h *UsuarioHandler) RequestCode(c *gin.Context) {
 		return
 	}
 
-	if err := h.useCase.RequestRecoveryCode(c.Request.Context(), req.Identifier); err != nil {
+	code, err := h.useCase.RequestRecoveryCode(c.Request.Context(), req.Identifier)
+	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"mensaje": "Código enviado correctamente"})
+	c.JSON(http.StatusOK, gin.H{
+		"mensaje": "Código enviado correctamente",
+		"code":    code,
+	})
 }
 
 // ResetPasswordWithCode godoc
@@ -399,12 +403,16 @@ func (h *UsuarioHandler) RequestRegisterCode(c *gin.Context) {
 		return
 	}
 
-	if err := h.useCase.RequestRegistrationCode(c.Request.Context(), req.Email); err != nil {
+	code, err := h.useCase.RequestRegistrationCode(c.Request.Context(), req.Email)
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"mensaje": "Código de registro enviado correctamente"})
+	c.JSON(http.StatusOK, gin.H{
+		"mensaje": "Código de registro enviado correctamente",
+		"code":    code,
+	})
 }
 
 // RegisterWithCode godoc

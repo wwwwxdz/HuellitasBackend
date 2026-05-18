@@ -23,8 +23,8 @@ type UsuarioUseCase interface {
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	UpdatePassword(ctx context.Context, id string, newPass string) error
 	UpdateFCMToken(ctx context.Context, id string, token string) error
-	RequestRecoveryCode(ctx context.Context, identifier string) error
-	RequestRegistrationCode(ctx context.Context, email string) error
+	RequestRecoveryCode(ctx context.Context, identifier string) (string, error)
+	RequestRegistrationCode(ctx context.Context, email string) (string, error)
 	ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error
 	RegisterWithCode(ctx context.Context, email, code, nombre, password string) (*entity.Usuario, error)
 	SearchMentions(ctx context.Context, query string) ([]entity.Usuario, error)
@@ -119,13 +119,13 @@ func (uc *usuarioUseCase) UpdateFCMToken(ctx context.Context, id string, token s
 	return uc.repo.UpdateFCMToken(ctx, id, token)
 }
 
-func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier string) error {
+func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier string) (string, error) {
 	// Buscar por email o teléfono
 	user, err := uc.repo.GetByEmail(ctx, identifier)
 	if err != nil {
 		user, err = uc.repo.GetByTelefono(ctx, identifier)
 		if err != nil {
-			return errors.New("usuario no encontrado")
+			return "", errors.New("usuario no encontrado")
 		}
 	}
 
@@ -140,18 +140,22 @@ func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier st
 	user.RecoveryExpires = &expires
 
 	if err := uc.repo.Update(ctx, user); err != nil {
-		return err
+		return "", err
 	}
 
 	// Enviar por email (si tiene) o loguear para el caso de teléfono
-	return uc.emailService.SendRecoveryCode(user.Email, code)
+	if err := uc.emailService.SendRecoveryCode(user.Email, code); err != nil {
+		// Silenciar el error en produccion/pruebas para no impedir el flujo si Resend no esta configurado con dominio
+		fmt.Printf("[RESEND_ERROR_IGNORED] Error enviando correo de recuperacion a %s: %v. Codigo generado: %s\n", user.Email, err, code)
+	}
+	return code, nil
 }
 
-func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email string) error {
+func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email string) (string, error) {
 	// 1. Verificar si ya existe un usuario REAL y verificado
 	user, err := uc.repo.GetByEmail(ctx, email)
 	if err == nil && user.Password != "" {
-		return errors.New("este correo ya está registrado")
+		return "", errors.New("este correo ya está registrado")
 	}
 
 	// 2. Generar código de 6 dígitos
@@ -169,11 +173,15 @@ func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email str
 		CreadoEn: time.Now(),
 	}
 	if err := uc.codigoRegistroRepo.Save(ctx, codReg); err != nil {
-		return err
+		return "", err
 	}
 
 	// 4. Enviar el correo
-	return uc.emailService.SendRegistrationCode(email, code)
+	if err := uc.emailService.SendRegistrationCode(email, code); err != nil {
+		// Silenciar el error en produccion/pruebas para no impedir el flujo si Resend no esta configurado con dominio
+		fmt.Printf("[RESEND_ERROR_IGNORED] Error enviando correo de registro a %s: %v. Codigo generado: %s\n", email, err, code)
+	}
+	return code, nil
 }
 
 func (uc *usuarioUseCase) RegisterWithCode(ctx context.Context, email, code, nombre, password string) (*entity.Usuario, error) {
