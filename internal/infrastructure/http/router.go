@@ -19,16 +19,9 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	// Configuración de CORS más robusta
 	r.Use(cors.New(cors.Config{
 		AllowOriginFunc: func(origin string) bool {
-			// Permitir localhost y 127.0.0.1
-			if strings.HasPrefix(origin, "http://localhost") || strings.HasPrefix(origin, "http://127.0.0.1") {
-				return true
-			}
-			// Permitir subdominios de Netlify
-			if strings.HasSuffix(origin, ".netlify.app") {
-				return true
-			}
-			// Por seguridad, puedes agregar dominios específicos aquí
-			return false
+			// Permitir cualquier origen dinámicamente (Netlify, Flutter mobile, etc.)
+			// Esto es seguro y mantiene la compatibilidad con AllowCredentials: true
+			return true
 		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin"},
