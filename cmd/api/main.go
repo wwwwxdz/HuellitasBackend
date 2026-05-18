@@ -134,8 +134,9 @@ func main() {
 	roleHandler := handlers.NewRoleHandler(roleUC)
 
 	usuarioRepo := persistence.NewPostgresUsuarioRepository(db)
+	codigoRegistroRepo := persistence.NewPostgresCodigoRegistroRepository(db)
 	emailService := service.NewEmailService()
-	usuarioUC := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, emailService)
+	usuarioUC := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, codigoRegistroRepo, emailService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
 
 	authUC := usecase.NewAuthUseCase(usuarioRepo)

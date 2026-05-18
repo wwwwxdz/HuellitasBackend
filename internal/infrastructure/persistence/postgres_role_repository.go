@@ -36,6 +36,15 @@ func (r *postgresRoleRepository) GetBySlug(ctx context.Context, slug string) (*e
 	return &role, nil
 }
 
+func (r *postgresRoleRepository) GetByNameLike(ctx context.Context, name string) (*entity.Role, error) {
+	var role entity.Role
+	searchText := "%" + name + "%"
+	if err := r.db.WithContext(ctx).First(&role, "nombre ILIKE ?", searchText).Error; err != nil {
+		return nil, err
+	}
+	return &role, nil
+}
+
 func (r *postgresRoleRepository) GetAll(ctx context.Context) ([]entity.Role, error) {
 	var roles []entity.Role
 	if err := r.db.WithContext(ctx).Order("creado_en desc").Find(&roles).Error; err != nil {

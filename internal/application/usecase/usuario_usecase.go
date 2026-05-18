@@ -33,13 +33,14 @@ type UsuarioUseCase interface {
 }
 
 type usuarioUseCase struct {
-	repo         repository.UsuarioRepository
-	roleRepo     repository.RoleRepository
-	emailService service.EmailService
+	repo               repository.UsuarioRepository
+	roleRepo           repository.RoleRepository
+	codigoRegistroRepo repository.CodigoRegistroRepository
+	emailService       service.EmailService
 }
 
-func NewUsuarioUseCase(repo repository.UsuarioRepository, roleRepo repository.RoleRepository, emailService service.EmailService) UsuarioUseCase {
-	return &usuarioUseCase{repo, roleRepo, emailService}
+func NewUsuarioUseCase(repo repository.UsuarioRepository, roleRepo repository.RoleRepository, codigoRegistroRepo repository.CodigoRegistroRepository, emailService service.EmailService) UsuarioUseCase {
+	return &usuarioUseCase{repo, roleRepo, codigoRegistroRepo, emailService}
 }
 
 func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario) error {
@@ -48,7 +49,7 @@ func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario)
 
 	// Setear valores por defecto si no vienen especificados
 	if usuario.IDRol == "" {
-		role, err := uc.roleRepo.GetBySlug(ctx, "user")
+		role, err := uc.roleRepo.GetByNameLike(ctx, "user")
 		if err == nil {
 			usuario.IDRol = role.IDRole
 		} else {
@@ -147,7 +148,7 @@ func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier st
 }
 
 func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email string) error {
-	// 1. Verificar si ya existe un usuario REAL (con password)
+	// 1. Verificar si ya existe un usuario REAL y verificado
 	user, err := uc.repo.GetByEmail(ctx, email)
 	if err == nil && user.Password != "" {
 		return errors.New("este correo ya está registrado")
@@ -160,71 +161,86 @@ func (uc *usuarioUseCase) RequestRegistrationCode(ctx context.Context, email str
 
 	expires := time.Now().Add(10 * time.Minute)
 
-	if err != nil {
-		// Crear usuario "fantasma"
-		user = &entity.Usuario{
-			IDUsuario:       uuid.New().String(),
-			Email:           email,
-			Nombre:          "Pendiente de Registro",
-			Telefono:        "",
-			Ciudad:          "",
-			Departamento:    "",
-			Provincia:       "",
-			Distrito:        "",
-			Password:        "", // Sin password no pueden loguear
-			RecoveryCode:    code,
-			RecoveryExpires: &expires,
-			IDRol:           "00000000-0000-0000-0000-000000000003",
-			CreadoEn:        time.Now(),
-			ActualizadoEn:   time.Now(),
-		}
-		if err := uc.repo.Create(ctx, user); err != nil {
-			return err
-		}
-	} else {
-		// Actualizar código en usuario existente (si era un registro previo incompleto)
-		user.RecoveryCode = code
-		user.RecoveryExpires = &expires
-		if err := uc.repo.Update(ctx, user); err != nil {
-			return err
-		}
+	// 3. Guardar el código temporal en la tabla de códigos de registro (Upsert)
+	codReg := &entity.CodigoRegistro{
+		Email:    email,
+		Codigo:   code,
+		ExpiraEn: expires,
+		CreadoEn: time.Now(),
+	}
+	if err := uc.codigoRegistroRepo.Save(ctx, codReg); err != nil {
+		return err
 	}
 
+	// 4. Enviar el correo
 	return uc.emailService.SendRegistrationCode(email, code)
 }
 
 func (uc *usuarioUseCase) RegisterWithCode(ctx context.Context, email, code, nombre, password string) (*entity.Usuario, error) {
-	user, err := uc.repo.GetByEmail(ctx, email)
-	if err != nil {
-		return nil, errors.New("correo no encontrado")
+	// 1. Verificar si ya está registrado (con password)
+	existUser, err := uc.repo.GetByEmail(ctx, email)
+	if err == nil && existUser.Password != "" {
+		return nil, errors.New("este correo ya está registrado")
 	}
 
-	if user.RecoveryCode == "" || user.RecoveryCode != code {
+	// 2. Obtener el código temporal
+	codReg, err := uc.codigoRegistroRepo.GetByEmail(ctx, email)
+	if err != nil {
+		return nil, errors.New("código de registro no solicitado o expirado")
+	}
+
+	// 3. Validar código
+	if codReg.Codigo != code {
 		return nil, errors.New("código de verificación inválido")
 	}
 
-	if user.RecoveryExpires == nil || time.Now().After(*user.RecoveryExpires) {
+	// 4. Validar expiración
+	if time.Now().After(codReg.ExpiraEn) {
 		return nil, errors.New("el código ha expirado")
 	}
 
-	// Hashear nueva contraseña
+	// 5. Hashear contraseña del nuevo usuario
 	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, errors.New("error procesando contraseña")
 	}
 
-	// Limpiar código y completar datos
-	user.RecoveryCode = ""
-	user.RecoveryExpires = nil
-	user.Nombre = nombre
-	user.Password = string(hashed)
-	user.ActualizadoEn = time.Now()
+	// 6. Obtener rol por defecto para usuarios registrados por la app ("user")
+	var idRol string = "00000000-0000-0000-0000-000000000003" // fallback
+	role, errRole := uc.roleRepo.GetByNameLike(ctx, "user")
+	if errRole == nil {
+		idRol = role.IDRole
+	}
 
-	if err := uc.repo.Update(ctx, user); err != nil {
+	// 7. Crear el usuario final directamente en la tabla usuarios (100% verificado)
+	nuevoUsuario := &entity.Usuario{
+		IDUsuario:     uuid.New().String(),
+		Email:         email,
+		Nombre:        nombre,
+		Telefono:      "",
+		Ciudad:        "",
+		Departamento:  "",
+		Provincia:     "",
+		Distrito:      "",
+		Password:      string(hashed),
+		IDRol:         idRol,
+		CreadoEn:      time.Now(),
+		ActualizadoEn: time.Now(),
+	}
+
+	// Si existía un usuario anterior incompleto de otros flujos (sin password), lo eliminamos primero
+	if existUser != nil {
+		_ = uc.repo.Delete(ctx, existUser.IDUsuario)
+	}
+
+	if err := uc.repo.Create(ctx, nuevoUsuario); err != nil {
 		return nil, err
 	}
 
-	return user, nil
+	// 8. Eliminar el código temporal usado de la base de datos
+	_ = uc.codigoRegistroRepo.Delete(ctx, email)
+
+	return nuevoUsuario, nil
 }
 
 func (uc *usuarioUseCase) ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error {
