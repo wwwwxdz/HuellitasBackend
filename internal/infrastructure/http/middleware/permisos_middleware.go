@@ -23,6 +23,16 @@ func RequierePermiso(userRepo repository.UsuarioRepository, vista, accion string
 			return
 		}
 
+		// Si el propio usuario intenta leer o editar su propio perfil, permitimos
+		// el acceso sin requerir permisos administrativos.
+		if vista == "usuarios" && (accion == "leer" || accion == "editar") {
+			targetID := c.Param("id")
+			if targetID != "" && targetID == idUsuario.(string) {
+				c.Next()
+				return
+			}
+		}
+
 		// El método HasPermission centraliza la lógica de Admin, Restricciones y Roles
 		if !usuario.HasPermission(vista, accion) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{

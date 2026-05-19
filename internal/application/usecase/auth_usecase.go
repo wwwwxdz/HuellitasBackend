@@ -71,6 +71,7 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 	// Marcar último login y poner online de inmediato
 	now := time.Now()
 	usuario.UltimoLogin = &now
+	usuario.UltimoPing = &now
 	_ = uc.repo.UpdateUltimoPing(ctx, usuario.IDUsuario)
 
 	return &dto.LoginResponse{

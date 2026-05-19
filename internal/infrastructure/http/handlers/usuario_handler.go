@@ -263,10 +263,13 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.FotoPerfil != nil {
 		usuario.FotoPerfil = *req.FotoPerfil
 	}
-	if req.DNIVerificado != nil {
+	idUsuarioAutenticado, _ := c.Get("id_usuario")
+	esEdicionPropia := idUsuarioAutenticado != nil && idUsuarioAutenticado.(string) == id
+
+	if req.DNIVerificado != nil && !esEdicionPropia {
 		usuario.DNIVerificado = *req.DNIVerificado
 	}
-	if req.EstaBaneado != nil {
+	if req.EstaBaneado != nil && !esEdicionPropia {
 		usuario.EstaBaneado = *req.EstaBaneado
 	}
 	if req.Latitud != nil && req.Longitud != nil {
@@ -275,7 +278,7 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.Radio != nil {
 		usuario.Radio = req.Radio
 	}
-	if req.IDRol != nil {
+	if req.IDRol != nil && !esEdicionPropia {
 		usuario.IDRol = *req.IDRol
 	}
 

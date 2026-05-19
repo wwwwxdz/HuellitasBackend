@@ -108,6 +108,8 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		restricciones[i] = r
 	}
 
+	activo := isUserActive(u.UltimoPing, u.Activo)
+
 	return UsuarioPublicoDTO{
 		IDUsuario:     u.IDUsuario,
 		Nombre:        u.Nombre,
@@ -127,11 +129,24 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		Restricciones: restricciones,
 		FotoPerfil:    u.FotoPerfil,
 		Bio:           u.Bio,
-		Activo:        u.Activo || (u.UltimoPing != nil && time.Now().UTC().Sub(u.UltimoPing.UTC()) < 90*time.Second),
+		Activo:        activo,
 		CreadoEn:      u.CreadoEn.Format("Jan 02, 2006"),
 	}
 }
 
+func isUserActive(ultimoPing *time.Time, explicitActivo bool) bool {
+	if explicitActivo {
+		return true
+	}
+	if ultimoPing == nil {
+		return false
+	}
+	diff := time.Since(*ultimoPing)
+	if diff < 0 {
+		diff = -diff // In case DB time is slightly ahead or timezone mismatched into the future
+	}
+	return diff < 90*time.Second
+}
 
 func ToUsuarioPublicoDTOList(usuarios []entity.Usuario) []UsuarioPublicoDTO {
 	dtos := make([]UsuarioPublicoDTO, len(usuarios))
