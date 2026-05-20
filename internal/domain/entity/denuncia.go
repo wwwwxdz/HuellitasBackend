@@ -32,6 +32,8 @@ type Denuncia struct {
 	Denunciante Usuario `gorm:"foreignKey:IDDenunciante;references:IDUsuario" json:"denunciante,omitempty"`
 
 	// Campos virtuales (no persistidos en DB)
-	ObjetivoNombre string `gorm:"-" json:"objetivo_nombre,omitempty"`
-	ObjetivoImagen string `gorm:"-" json:"objetivo_imagen,omitempty"`
+	ObjetivoNombre        string `gorm:"-" json:"objetivo_nombre,omitempty"`
+	ObjetivoImagen        string `gorm:"-" json:"objetivo_imagen,omitempty"`
+	ObjetivoUsuarioID     string `gorm:"-" json:"objetivo_usuario_id,omitempty"`
+	ObjetivoUsuarioNombre string `gorm:"-" json:"objetivo_usuario_nombre,omitempty"`
 }

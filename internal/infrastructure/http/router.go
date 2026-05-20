@@ -66,6 +66,9 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			// Likes
 			reportes.POST("/:id/likes", middleware.JWTAuth(), lh.Toggle)
 			reportes.GET("/:id/likes", middleware.JWTOptional(), lh.GetLikes)
+			// Compartir (reposts)
+			reportes.POST("/:id/compartir", middleware.JWTAuth(), h.Compartir)
+			reportes.DELETE("/:id/compartir", middleware.JWTAuth(), h.Descompartir)
 		}
 
 		// Likes de comentarios

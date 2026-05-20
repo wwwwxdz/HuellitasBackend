@@ -128,6 +128,7 @@ func main() {
 
 	reporteRepo := persistence.NewPostgresReporteMascotaRepository(db)
 	historialRepo := persistence.NewPostgresHistorialRepository(db)
+	compartirRepo := persistence.NewPostgresCompartirRepository(db)
 
 	roleRepo := persistence.NewPostgresRoleRepository(db)
 	roleUC := usecase.NewRoleUseCase(roleRepo)
@@ -160,7 +161,7 @@ func main() {
 	comentarioUC := usecase.NewComentarioUseCase(comentarioRepo, notifUC, reporteRepo, usuarioRepo)
 	comentarioHandler := handlers.NewComentarioHandler(comentarioUC)
 
-	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC)
+	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	likeRepo := persistence.NewPostgresLikeRepository(db)

@@ -103,9 +103,16 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		baneadoHasta = &s
 	}
 
-	restricciones := make([]any, len(u.Restricciones))
-	for i, r := range u.Restricciones {
-		restricciones[i] = r
+	restricciones := make([]any, 0, len(u.Restricciones))
+	for tipo, det := range u.Restricciones {
+		restricciones = append(restricciones, map[string]any{
+			"tipo":          tipo,
+			"hasta":         det.BaneadoHasta.Format(time.RFC3339),
+			"razon":         det.Motivo,
+			"creado_en":     det.BaneadoEn.Format(time.RFC3339),
+			"activo":        det.Activo,
+			"baneado_por":   det.BaneadoPor,
+		})
 	}
 
 	activo := isUserActive(u.UltimoPing, u.Activo)
@@ -238,6 +245,11 @@ func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
 		TotalComentarios:          r.TotalComentarios,
 		TotalLikes:                r.TotalLikes,
 		LikedPorUsuario:           r.LikedPorUsuario,
+		CompartidoPorID:           r.CompartidoPorID,
+		CompartidoPorNombre:       r.CompartidoPorNombre,
+		CreadoEnFeed:              r.CreadoEnFeed,
+		EstaCompartido:            r.EstaCompartido,
+		TotalCompartidos:          r.TotalCompartidos,
 	}
 }
 
@@ -261,6 +273,11 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		TotalComentarios: r.TotalComentarios,
 		TotalLikes:       r.TotalLikes,
 		LikedPorUsuario:  r.LikedPorUsuario,
+		CompartidoPorID:     r.CompartidoPorID,
+		CompartidoPorNombre: r.CompartidoPorNombre,
+		CreadoEnFeed:        r.CreadoEnFeed,
+		EstaCompartido:      r.EstaCompartido,
+		TotalCompartidos:    r.TotalCompartidos,
 	}
 }
 

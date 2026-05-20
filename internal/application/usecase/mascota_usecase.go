@@ -23,6 +23,8 @@ type ReporteMascotaUseCase interface {
 	GetDashboardStats(ctx context.Context) (*repository.AdminDashboardStats, error)
 	GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error)
 	GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error)
+	Compartir(ctx context.Context, idUsuario, idReporte string) error
+	Descompartir(ctx context.Context, idUsuario, idReporte string) error
 }
 
 type reporteMascotaUseCase struct {
@@ -30,6 +32,7 @@ type reporteMascotaUseCase struct {
 	historialRepo repository.HistorialReporteMascotaRepository
 	usuarioRepo   repository.UsuarioRepository
 	notifUC       NotificacionUseCase
+	compartirRepo repository.CompartirRepository
 }
 
 func NewReporteMascotaUseCase(
@@ -37,12 +40,14 @@ func NewReporteMascotaUseCase(
 	historialRepo repository.HistorialReporteMascotaRepository,
 	usuarioRepo repository.UsuarioRepository,
 	notifUC NotificacionUseCase,
+	compartirRepo repository.CompartirRepository,
 ) ReporteMascotaUseCase {
 	return &reporteMascotaUseCase{
 		repo:          repo,
 		historialRepo: historialRepo,
 		usuarioRepo:   usuarioRepo,
 		notifUC:       notifUC,
+		compartirRepo: compartirRepo,
 	}
 }
 
@@ -427,4 +432,16 @@ func (uc *reporteMascotaUseCase) GetHistorial(ctx context.Context, idReporte str
 }
 func (uc *reporteMascotaUseCase) GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error) {
 	return uc.repo.GetMapPoints(ctx, filtros)
+}
+
+func (uc *reporteMascotaUseCase) Compartir(ctx context.Context, idUsuario, idReporte string) error {
+	// Verificar que el reporte existe
+	if _, err := uc.repo.FindByID(ctx, idReporte); err != nil {
+		return fmt.Errorf("el reporte no existe")
+	}
+	return uc.compartirRepo.Compartir(ctx, idUsuario, idReporte)
+}
+
+func (uc *reporteMascotaUseCase) Descompartir(ctx context.Context, idUsuario, idReporte string) error {
+	return uc.compartirRepo.Descompartir(ctx, idUsuario, idReporte)
 }

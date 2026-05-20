@@ -55,7 +55,7 @@ func (uc *moderacionUseCase) EjecutarAccion(ctx context.Context, idModerador str
 	}
 
 	// Ejecutar el efecto real de la acción
-	if err := uc.aplicarEfecto(ctx, req.Accion, req.IDObjetivo, req.BaneadoHasta, req.TipoRestriccion, req.Razon); err != nil {
+	if err := uc.aplicarEfecto(ctx, req.Accion, req.IDObjetivo, req.BaneadoHasta, req.TipoRestriccion, req.Razon, idModerador); err != nil {
 		return nil, err
 	}
 
@@ -107,7 +107,7 @@ func (uc *moderacionUseCase) GetByID(ctx context.Context, id string) (*entity.Re
 }
 
 // aplicarEfecto ejecuta el cambio real en la entidad objetivo.
-func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjetivo string, hasta *time.Time, tipoRestriccion, razon string) error {
+func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjetivo string, hasta *time.Time, tipoRestriccion, razon, idModerador string) error {
 	switch accion {
 	case entity.AccionBanearUsuario:
 		return uc.usuarioRepo.UpdateBaneadoStatus(ctx, idObjetivo, true, hasta)
@@ -123,10 +123,11 @@ func (uc *moderacionUseCase) aplicarEfecto(ctx context.Context, accion, idObjeti
 			return errors.New("la fecha de fin es requerida para restricciones")
 		}
 		return uc.usuarioRepo.AddRestriccion(ctx, idObjetivo, entity.Restriccion{
-			Tipo:     tipoRestriccion,
-			Hasta:    *hasta,
-			Razon:    razon,
-			CreadoEn: time.Now(),
+			Tipo:       tipoRestriccion,
+			Hasta:      *hasta,
+			Razon:      razon,
+			CreadoEn:   time.Now(),
+			BaneadoPor: idModerador,
 		})
 	}
 	return nil

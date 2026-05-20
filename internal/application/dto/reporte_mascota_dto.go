@@ -32,6 +32,11 @@ type ReporteMascotaDTO struct {
 	TotalComentarios          int                `json:"total_comentarios"`
 	TotalLikes                int                `json:"total_likes"`
 	LikedPorUsuario           bool               `json:"liked_por_usuario"`
+	CompartidoPorID     *string            `json:"compartido_por_id,omitempty"`
+	CompartidoPorNombre *string            `json:"compartido_por_nombre,omitempty"`
+	CreadoEnFeed        time.Time          `json:"creado_en_feed,omitempty"`
+	EstaCompartido      bool               `json:"esta_compartido"`
+	TotalCompartidos    int                `json:"total_compartidos"`
 }
 
 type ReporteMascotaSimplificadoDTO struct {
@@ -52,4 +57,9 @@ type ReporteMascotaSimplificadoDTO struct {
 	TotalComentarios  int               `json:"total_comentarios"`
 	TotalLikes        int               `json:"total_likes"`
 	LikedPorUsuario   bool              `json:"liked_por_usuario"`
+	CompartidoPorID     *string            `json:"compartido_por_id,omitempty"`
+	CompartidoPorNombre *string            `json:"compartido_por_nombre,omitempty"`
+	CreadoEnFeed        time.Time          `json:"creado_en_feed,omitempty"`
+	EstaCompartido      bool               `json:"esta_compartido"`
+	TotalCompartidos    int                `json:"total_compartidos"`
 }

@@ -108,6 +108,8 @@ func (uc *denunciaUseCase) enriquecerDenuncia(ctx context.Context, d *entity.Den
 		if err == nil {
 			d.ObjetivoNombre = u.Nombre
 			d.ObjetivoImagen = u.FotoPerfil
+			d.ObjetivoUsuarioID = u.IDUsuario
+			d.ObjetivoUsuarioNombre = u.Nombre
 		}
 	case entity.DenunciaObjetivoReporte:
 		r, err := uc.reporteRepo.FindByID(ctx, d.IDObjetivo)
@@ -116,12 +118,37 @@ func (uc *denunciaUseCase) enriquecerDenuncia(ctx context.Context, d *entity.Den
 			if len(r.Imagenes) > 0 {
 				d.ObjetivoImagen = r.Imagenes[0].URL
 			}
+			d.ObjetivoUsuarioID = r.IDUsuario
+			d.ObjetivoUsuarioNombre = r.Usuario.Nombre
+			if d.ObjetivoUsuarioNombre == "" {
+				u, err := uc.usuarioRepo.GetByID(ctx, r.IDUsuario)
+				if err == nil {
+					d.ObjetivoUsuarioNombre = u.Nombre
+				}
+			}
+		} else {
+			// Si d.IDObjetivo no es un reporte, podría ser el ID del creador del reporte directamente
+			u, errU := uc.usuarioRepo.GetByID(ctx, d.IDObjetivo)
+			if errU == nil {
+				d.ObjetivoUsuarioID = u.IDUsuario
+				d.ObjetivoUsuarioNombre = u.Nombre
+				d.ObjetivoNombre = "Reporte de " + u.Nombre
+				d.ObjetivoImagen = u.FotoPerfil
+			}
 		}
 	case entity.DenunciaObjetivoComentario:
 		c, err := uc.comentarioRepo.FindByID(ctx, d.IDObjetivo)
 		if err == nil {
 			d.ObjetivoNombre = "Comentario de " + c.Usuario.Nombre
 			d.ObjetivoImagen = c.Usuario.FotoPerfil
+			d.ObjetivoUsuarioID = c.IDUsuario
+			d.ObjetivoUsuarioNombre = c.Usuario.Nombre
+			if d.ObjetivoUsuarioNombre == "" {
+				u, err := uc.usuarioRepo.GetByID(ctx, c.IDUsuario)
+				if err == nil {
+					d.ObjetivoUsuarioNombre = u.Nombre
+				}
+			}
 		}
 	}
 }

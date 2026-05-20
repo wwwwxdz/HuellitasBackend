@@ -392,3 +392,35 @@ func (h *ReporteMascotaHandler) GetMapPoints(c *gin.Context) {
 		"data": reportes,
 	})
 }
+
+func (h *ReporteMascotaHandler) Compartir(c *gin.Context) {
+	idReporte := c.Param("id")
+	idUsuarioAuth, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autorizado"})
+		return
+	}
+
+	if err := h.useCase.Compartir(c.Request.Context(), idUsuarioAuth.(string), idReporte); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Reporte compartido correctamente"})
+}
+
+func (h *ReporteMascotaHandler) Descompartir(c *gin.Context) {
+	idReporte := c.Param("id")
+	idUsuarioAuth, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autorizado"})
+		return
+	}
+
+	if err := h.useCase.Descompartir(c.Request.Context(), idUsuarioAuth.(string), idReporte); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Compartido eliminado correctamente"})
+}

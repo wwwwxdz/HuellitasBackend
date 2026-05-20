@@ -4,6 +4,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -47,11 +48,14 @@ func CheckRestricciones(userRepo repository.UsuarioRepository) gin.HandlerFunc {
 			return
 		}
 
-		if usuario.Restricciones.IsRestricted(tipoRequerido) {
+		if det, restricted := usuario.Restricciones.GetActiveRestriccion(tipoRequerido); restricted {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-				"error": "acción restringida",
-				"message": "Tienes una restricción temporal para realizar esta acción debido a reportes previos.",
-				"tipo": tipoRequerido,
+				"error":         "acción restringida",
+				"message":       "Tienes una restricción temporal para realizar esta acción debido a reportes previos.",
+				"tipo":          tipoRequerido,
+				"motivo":        det.Motivo,
+				"baneado_hasta": det.BaneadoHasta.Format(time.RFC3339),
+				"baneado_en":    det.BaneadoEn.Format(time.RFC3339),
 			})
 			return
 		}

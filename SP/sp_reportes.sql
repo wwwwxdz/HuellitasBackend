@@ -3,7 +3,7 @@
 -- ==========================================
 
 -- FEED DE MASCOTAS: Con filtrado geoespacial, búsqueda y metadatos de interacción
-DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, int, int);
+DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas;
 CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
     p_id_usuario_actual UUID,
     p_lat FLOAT DEFAULT NULL,
@@ -23,44 +23,89 @@ RETURNS TABLE (
     calc_likes INT,
     calc_comentarios INT,
     liked_por_usuario BOOLEAN,
+    compartido_por_id UUID,
+    compartido_por_nombre TEXT,
+    creado_en_feed TIMESTAMP WITH TIME ZONE,
     total_count BIGINT
 ) AS $$
 BEGIN
     RETURN QUERY
+    WITH items_feed AS (
+        -- 1. Reportes originales
+        SELECT 
+            rm.id_reporte_mascota,
+            rm.creado_en as creado_en_feed,
+            NULL::UUID as compartido_por_id,
+            NULL::TEXT as compartido_por_nombre,
+            rm.id_usuario as id_autor_original,
+            rm.esta_archivado,
+            rm.nombre,
+            rm.descripcion,
+            rm.estado,
+            rm.id_especie,
+            rm.id_raza,
+            rm.ubicacion
+        FROM reporte_mascotas rm
+        
+        UNION ALL
+        
+        -- 2. Reportes compartidos (reposts)
+        SELECT 
+            rm.id_reporte_mascota,
+            c.creado_en as creado_en_feed,
+            c.id_usuario as compartido_por_id,
+            u.nombre as compartido_por_nombre,
+            rm.id_usuario as id_autor_original,
+            rm.esta_archivado,
+            rm.nombre,
+            rm.descripcion,
+            rm.estado,
+            rm.id_especie,
+            rm.id_raza,
+            rm.ubicacion
+        FROM compartido_reportes c
+        JOIN reporte_mascotas rm ON rm.id_reporte_mascota = c.id_reporte_mascota
+        JOIN usuarios u ON u.id_usuario = c.id_usuario
+    )
     SELECT 
-        rm.id_reporte_mascota,
+        f.id_reporte_mascota,
         CASE 
             WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL THEN 
-                ST_Distance(rm.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography)
+                ST_Distance(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography)
             ELSE 0.0
         END as distancia_metros,
-        (SELECT COUNT(*)::INT FROM like_reportes lr WHERE lr.id_reporte_mascota = rm.id_reporte_mascota) as calc_likes,
-        (SELECT COUNT(*)::INT FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios,
+        (SELECT COUNT(*)::INT FROM like_reportes lr WHERE lr.id_reporte_mascota = f.id_reporte_mascota) as calc_likes,
+        (SELECT COUNT(*)::INT FROM comentario_reportes cr WHERE cr.id_reporte_mascota = f.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios,
         CASE 
             WHEN p_id_usuario_actual IS NOT NULL THEN 
-                EXISTS(SELECT 1 FROM like_reportes lr WHERE lr.id_reporte_mascota = rm.id_reporte_mascota AND lr.id_usuario = p_id_usuario_actual)
+                EXISTS(SELECT 1 FROM like_reportes lr WHERE lr.id_reporte_mascota = f.id_reporte_mascota AND lr.id_usuario = p_id_usuario_actual)
             ELSE false
         END as liked_por_usuario,
+        f.compartido_por_id,
+        f.compartido_por_nombre,
+        f.creado_en_feed,
         COUNT(*) OVER() as total_count
-    FROM reporte_mascotas rm
-    WHERE rm.esta_archivado = false
-    AND (p_search IS NULL OR rm.nombre ILIKE '%' || p_search || '%' OR rm.descripcion ILIKE '%' || p_search || '%')
-    AND (p_estado IS NULL OR p_estado = 0 OR rm.estado = p_estado)
-    AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie)
-    AND (p_id_raza IS NULL OR rm.id_raza = p_id_raza)
-    AND (p_id_autor IS NULL OR rm.id_usuario = p_id_autor)
+    FROM items_feed f
+    WHERE f.esta_archivado = false
+    -- Si es perfil de usuario (p_id_autor), se muestran sus posts creados y los que compartió
+    AND (p_id_autor IS NULL OR f.id_autor_original = p_id_autor OR f.compartido_por_id = p_id_autor)
+    AND (p_search IS NULL OR f.nombre ILIKE '%' || p_search || '%' OR f.descripcion ILIKE '%' || p_search || '%')
+    AND (p_estado IS NULL OR p_estado = 0 OR f.estado = p_estado)
+    AND (p_id_especie IS NULL OR f.id_especie = p_id_especie)
+    AND (p_id_raza IS NULL OR f.id_raza = p_id_raza)
     AND (
         (p_lat IS NULL OR p_lng IS NULL OR p_radio_metros IS NULL) 
         OR 
-        ST_DWithin(rm.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_radio_metros)
+        ST_DWithin(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_radio_metros)
     )
     ORDER BY 
         CASE WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND p_radio_metros IS NOT NULL THEN 2 ELSE 1 END,
         distancia_metros ASC,
-        rm.creado_en DESC
+        creado_en_feed DESC
     LIMIT p_limit OFFSET p_offset;
 END;
 $$ LANGUAGE plpgsql;
+
 
 -- CREAR REPORTE: Atómico con PostGIS e imágenes
 DROP FUNCTION IF EXISTS fn_crear_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[]);

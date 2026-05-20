@@ -7,6 +7,7 @@ import (
 	"math"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"time"
 
 	"github.com/lib/pq"
 	"gorm.io/gorm"
@@ -77,12 +78,15 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 
 	// 2. Ejecución del Stored Procedure
 	type SPResult struct {
-		IDReporteMascota string  `gorm:"column:id_reporte_mascota"`
-		DistanciaMetros  float64 `gorm:"column:distancia_metros"`
-		CalcLikes        int     `gorm:"column:calc_likes"`
-		CalcComentarios  int     `gorm:"column:calc_comentarios"`
-		LikedPorUsuario  bool    `gorm:"column:liked_por_usuario"`
-		TotalCount       int64   `gorm:"column:total_count"`
+		IDReporteMascota    string    `gorm:"column:id_reporte_mascota"`
+		DistanciaMetros     float64   `gorm:"column:distancia_metros"`
+		CalcLikes           int       `gorm:"column:calc_likes"`
+		CalcComentarios     int       `gorm:"column:calc_comentarios"`
+		LikedPorUsuario     bool      `gorm:"column:liked_por_usuario"`
+		CompartidoPorID     *string   `gorm:"column:compartido_por_id"`
+		CompartidoPorNombre *string   `gorm:"column:compartido_por_nombre"`
+		CreadoEnFeed        time.Time `gorm:"column:creado_en_feed"`
+		TotalCount          int64     `gorm:"column:total_count"`
 	}
 
 	var spResultados []SPResult
@@ -111,33 +115,81 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 
 	total = spResultados[0].TotalCount
 
-	// 5. Preparar IDs y mapeo de metadatos
+	// 5. Preparar IDs únicos para precargar
 	var ids []string
-	metadataMap := make(map[string]SPResult)
+	idSet := make(map[string]bool)
 	for _, res := range spResultados {
-		ids = append(ids, res.IDReporteMascota)
-		metadataMap[res.IDReporteMascota] = res
+		if !idSet[res.IDReporteMascota] {
+			idSet[res.IDReporteMascota] = true
+			ids = append(ids, res.IDReporteMascota)
+		}
 	}
 
 	// 6. Preload de objetos completos (usando los IDs del SP)
+	var dbReportes []entity.ReporteMascota
 	if err := r.db.WithContext(ctx).
 		Preload("Imagenes").
 		Preload("Usuario").
 		Preload("Especie").
 		Preload("Raza").
 		Where("id_reporte_mascota IN ?", ids).
-		Order("creado_en DESC").
-		Find(&reportes).Error; err != nil {
+		Find(&dbReportes).Error; err != nil {
 		return nil, 0, err
 	}
 
-	// 7. Sincronizar conteos y estados calculados por el SP
-	for i := range reportes {
-		if meta, ok := metadataMap[reportes[i].IDReporteMascota]; ok {
-			reportes[i].TotalLikes = meta.CalcLikes
-			reportes[i].TotalComentarios = meta.CalcComentarios
-			reportes[i].LikedPorUsuario = meta.LikedPorUsuario
+	// Crear mapa para acceso rápido
+	reporteMap := make(map[string]entity.ReporteMascota)
+	for _, rep := range dbReportes {
+		reporteMap[rep.IDReporteMascota] = rep
+	}
+
+	// Consultar si están compartidos por el usuario actual y los totales
+	estaCompartidoMap := make(map[string]bool)
+	totalesCompartidosMap := make(map[string]int)
+
+	if len(ids) > 0 {
+		type CompartidoStats struct {
+			IDReporteMascota string `gorm:"column:id_reporte_mascota"`
+			Total            int64  `gorm:"column:total"`
+			Mine             bool   `gorm:"column:mine"`
 		}
+		var stats []CompartidoStats
+		mineQuery := "false"
+		if filtros.IDUsuarioActual != "" {
+			mineQuery = "COUNT(*) FILTER (WHERE id_usuario = '" + filtros.IDUsuarioActual + "') > 0"
+		}
+
+		r.db.WithContext(ctx).Table("compartido_reportes").
+			Select("id_reporte_mascota, COUNT(*) as total, " + mineQuery + " as mine").
+			Where("id_reporte_mascota IN ?", ids).
+			Group("id_reporte_mascota").
+			Scan(&stats)
+
+		for _, s := range stats {
+			totalesCompartidosMap[s.IDReporteMascota] = int(s.Total)
+			estaCompartidoMap[s.IDReporteMascota] = s.Mine
+		}
+	}
+
+	// 7. Reconstruir lista en el orden exacto del SP
+	reportes = make([]entity.ReporteMascota, 0, len(spResultados))
+	for _, res := range spResultados {
+		rep, ok := reporteMap[res.IDReporteMascota]
+		if !ok {
+			continue
+		}
+		// Clonar reporte para evitar mutación del mapa si aparece múltiples veces
+		clon := rep
+		clon.TotalLikes = res.CalcLikes
+		clon.TotalComentarios = res.CalcComentarios
+		clon.LikedPorUsuario = res.LikedPorUsuario
+		clon.CompartidoPorID = res.CompartidoPorID
+		clon.CompartidoPorNombre = res.CompartidoPorNombre
+		clon.CreadoEnFeed = res.CreadoEnFeed
+		clon.EstaCompartido = estaCompartidoMap[res.IDReporteMascota]
+		clon.TotalCompartidos = totalesCompartidosMap[res.IDReporteMascota]
+
+		reportes = append(reportes, clon)
 	}
 
 	return reportes, total, nil

@@ -237,17 +237,17 @@ func (r *postgresUsuarioRepository) AddRestriccion(ctx context.Context, id strin
 		return err
 	}
 
-	// Evitar duplicados del mismo tipo, actualizar si ya existe
-	found := false
-	for i, res := range usuario.Restricciones {
-		if res.Tipo == restriccion.Tipo {
-			usuario.Restricciones[i] = restriccion
-			found = true
-			break
-		}
+	if usuario.Restricciones == nil {
+		usuario.Restricciones = make(entity.RestriccionesMap)
 	}
-	if !found {
-		usuario.Restricciones = append(usuario.Restricciones, restriccion)
+
+	// Guardar en el nuevo formato mapa con clave Tipo
+	usuario.Restricciones[restriccion.Tipo] = entity.RestriccionDetalle{
+		Activo:       true,
+		Motivo:       restriccion.Razon,
+		BaneadoEn:    restriccion.CreadoEn,
+		BaneadoHasta: restriccion.Hasta,
+		BaneadoPor:   restriccion.BaneadoPor,
 	}
 
 	return r.db.WithContext(ctx).Model(&usuario).Update("restricciones", usuario.Restricciones).Error
@@ -259,14 +259,15 @@ func (r *postgresUsuarioRepository) RemoveRestriccion(ctx context.Context, id st
 		return err
 	}
 
-	newRestricciones := entity.RestriccionList{}
-	for _, res := range usuario.Restricciones {
-		if res.Tipo != tipo {
-			newRestricciones = append(newRestricciones, res)
+	if usuario.Restricciones != nil {
+		// Levantar castigo antes de tiempo: "activo": false en el JSONB, manteniendo el historial del incidente
+		if det, ok := usuario.Restricciones[tipo]; ok {
+			det.Activo = false
+			usuario.Restricciones[tipo] = det
 		}
 	}
 
-	return r.db.WithContext(ctx).Model(&usuario).Update("restricciones", newRestricciones).Error
+	return r.db.WithContext(ctx).Model(&usuario).Update("restricciones", usuario.Restricciones).Error
 }
 
 

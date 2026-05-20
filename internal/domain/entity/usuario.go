@@ -22,7 +22,7 @@ type Usuario struct {
 	Permisos      PermisoList `gorm:"type:jsonb;default:'[]'" json:"permisos"` // Permisos adicionales/específicos del usuario
 	EstaBaneado   bool           `gorm:"default:false" json:"esta_baneado"`
 	BaneadoHasta  *time.Time     `json:"baneado_hasta,omitempty"`
-	Restricciones RestriccionList `gorm:"type:jsonb;default:'[]'" json:"restricciones"`
+	Restricciones RestriccionesMap `gorm:"type:jsonb;default:'{}'" json:"restricciones"`
 	UltimoLogin   *time.Time     `json:"ultimo_login"`
 	UltimoPing    *time.Time  `gorm:"column:ultimo_ping" json:"ultimo_ping"`
 	Ubicacion     *Point      `gorm:"type:geography(Point, 4326)" json:"ubicacion,omitempty"`

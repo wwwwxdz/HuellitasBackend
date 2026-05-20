@@ -55,6 +55,11 @@ type ReporteMascota struct {
 
 	// Campos virtuales calculados (no columnas de DB)
 	LikedPorUsuario  bool            `gorm:"-" json:"liked_por_usuario"`
+	CompartidoPorID     *string   `gorm:"-" json:"compartido_por_id,omitempty"`
+	CompartidoPorNombre *string   `gorm:"-" json:"compartido_por_nombre,omitempty"`
+	CreadoEnFeed        time.Time `gorm:"-" json:"creado_en_feed,omitempty"`
+	EstaCompartido      bool      `gorm:"-" json:"esta_compartido"`
+	TotalCompartidos    int       `gorm:"-" json:"total_compartidos"`
 }
 
 // TableName fuerza el nombre exacto de la tabla en Supabase
