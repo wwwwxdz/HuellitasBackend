@@ -26,14 +26,23 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 		IDUsuarioDos string    `gorm:"column:id_usuario_dos"`
 		CreadoEn     time.Time `gorm:"column:creado_en"`
 		U1Nombre     string    `gorm:"column:u1_nombre"`
-		U1Foto       string    `gorm:"column:u1_foto"`
+		U1Foto       *string   `gorm:"column:u1_foto"`
 		U2Nombre     string    `gorm:"column:u2_nombre"`
-		U2Foto       string    `gorm:"column:u2_foto"`
+		U2Foto       *string   `gorm:"column:u2_foto"`
 	}
 
 	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_o_crear_chat(?, ?)", idUno, idDos).Scan(&result).Error
 	if err != nil {
 		return nil, err
+	}
+
+	u1Foto := ""
+	if result.U1Foto != nil {
+		u1Foto = *result.U1Foto
+	}
+	u2Foto := ""
+	if result.U2Foto != nil {
+		u2Foto = *result.U2Foto
 	}
 
 	chat := &entity.Chat{
@@ -44,12 +53,12 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 		UsuarioUno: entity.Usuario{
 			IDUsuario:  result.IDUsuarioUno,
 			Nombre:     result.U1Nombre,
-			FotoPerfil: result.U1Foto,
+			FotoPerfil: u1Foto,
 		},
 		UsuarioDos: entity.Usuario{
 			IDUsuario:  result.IDUsuarioDos,
 			Nombre:     result.U2Nombre,
-			FotoPerfil: result.U2Foto,
+			FotoPerfil: u2Foto,
 		},
 	}
 
@@ -86,7 +95,7 @@ func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario stri
 		IDChat              string     `gorm:"column:id_chat"`
 		AmigoID             string     `gorm:"column:amigo_id"`
 		AmigoNombre         string     `gorm:"column:amigo_nombre"`
-		AmigoFoto           string     `gorm:"column:amigo_foto"`
+		AmigoFoto           *string    `gorm:"column:amigo_foto"`
 		AmigoOnline         bool       `gorm:"column:amigo_online"`
 		UltimoMensajeTexto  *string    `gorm:"column:ultimo_mensaje_texto"`
 		UltimoMensajeHora   *time.Time `gorm:"column:ultimo_mensaje_hora"`
@@ -105,6 +114,11 @@ func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario stri
 		// En v2, 'amigo' es siempre la otra persona
 		idUno, idDos := idUsuario, res.AmigoID
 		
+		amigoFoto := ""
+		if res.AmigoFoto != nil {
+			amigoFoto = *res.AmigoFoto
+		}
+
 		chats[i] = entity.Chat{
 			IDChat:       res.IDChat,
 			IDUsuarioUno: idUno,
@@ -115,7 +129,7 @@ func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario stri
 			UsuarioDos: entity.Usuario{
 				IDUsuario:  res.AmigoID,
 				Nombre:     res.AmigoNombre,
-				FotoPerfil: res.AmigoFoto,
+				FotoPerfil: amigoFoto,
 				Activo:     res.AmigoOnline,
 			},
 		}
@@ -159,18 +173,18 @@ func (r *postgresChatRepository) CrearMensaje(ctx context.Context, m *entity.Men
 
 func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat, idUsuario string, limit, offset int) ([]entity.Mensaje, int64, error) {
 	type msgSPResult struct {
-		TotalCount     int64     `gorm:"column:total_count"`
-		IDMensaje      string    `gorm:"column:id_mensaje"`
-		IDRemitente    string    `gorm:"column:id_remitente"`
-		RemitenteNom   string    `gorm:"column:remitente_nombre"`
-		RemitenteFoto  string    `gorm:"column:remitente_foto"`
-		Contenido      string    `gorm:"column:contenido"`
-		Tipo           string    `gorm:"column:tipo"`
-		IDReporte      *string   `gorm:"column:id_reporte"`
-		ReporteNom     *string   `gorm:"column:reporte_nombre"`
-		ReporteFoto    *string   `gorm:"column:reporte_foto"`
-		Leido          bool      `gorm:"column:leido"`
-		CreadoEn       time.Time `gorm:"column:creado_en"`
+		TotalCount     int64      `gorm:"column:total_count"`
+		IDMensaje      string     `gorm:"column:id_mensaje"`
+		IDRemitente    string     `gorm:"column:id_remitente"`
+		RemitenteNom   string     `gorm:"column:remitente_nombre"`
+		RemitenteFoto  *string    `gorm:"column:remitente_foto"`
+		Contenido      string     `gorm:"column:contenido"`
+		Tipo           string     `gorm:"column:tipo"`
+		IDReporte      *string    `gorm:"column:id_reporte"`
+		ReporteNom     *string    `gorm:"column:reporte_nombre"`
+		ReporteFoto    *string    `gorm:"column:reporte_foto"`
+		Leido          bool       `gorm:"column:leido"`
+		CreadoEn       time.Time  `gorm:"column:creado_en"`
 		RemitentePing  *time.Time `gorm:"column:remitente_ultimo_ping"`
 	}
 
@@ -195,6 +209,11 @@ func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat, idUsua
 	total := results[0].TotalCount
 
 	for i, res := range results {
+		remitenteFoto := ""
+		if res.RemitenteFoto != nil {
+			remitenteFoto = *res.RemitenteFoto
+		}
+
 		msg := entity.Mensaje{
 			IDMensaje:   res.IDMensaje,
 			IDChat:      idChat,
@@ -206,7 +225,7 @@ func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat, idUsua
 			Remitente: entity.Usuario{
 				IDUsuario:  res.IDRemitente,
 				Nombre:     res.RemitenteNom,
-				FotoPerfil: res.RemitenteFoto,
+				FotoPerfil: remitenteFoto,
 				UltimoPing: res.RemitentePing,
 				Activo:     res.RemitentePing != nil && res.RemitentePing.After(time.Now().Add(-2*time.Minute)),
 			},
