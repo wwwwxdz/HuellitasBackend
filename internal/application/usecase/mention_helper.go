@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"regexp"
+	"strings"
 )
 
 // Soportamos letras, números, guiones, puntos, espacios y tildes. 
@@ -25,6 +26,7 @@ func ExtraerMenciones(texto string) []string {
 			nombre = match[2] // Mención simple
 		}
 
+		nombre = strings.TrimSpace(nombre)
 		if nombre != "" && !vistos[nombre] {
 			nombres = append(nombres, nombre)
 			vistos[nombre] = true
@@ -32,3 +34,4 @@ func ExtraerMenciones(texto string) []string {
 	}
 	return nombres
 }
+

@@ -35,11 +35,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// Buscar si existe alguna notificación de MENCION para guille
+	// Buscar las últimas 10 notificaciones
 	var notifs []Notificacion
-	db.Where("id_usuario = ? AND tipo = ?", "16f69210-fc96-43cb-9fec-af446c2a8af0", "MENCION").Find(&notifs)
-	fmt.Printf("Notificaciones de MENCION encontradas para guille: %d\n", len(notifs))
+	db.Order("creado_en DESC").Limit(10).Find(&notifs)
+	fmt.Printf("Últimas 10 notificaciones en el sistema:\n")
 	for _, n := range notifs {
-		fmt.Printf("  - ID: %s, Mensaje: %q, Actor: %s, IDEntidad: %s\n", n.IDNotificacion, n.Mensaje, n.IDActor, n.IDEntidad)
+		fmt.Printf("  - ID: %s, Tipo: %q, Mensaje: %q, Actor: %s, UsuarioDestino: %s, IDEntidad: %s\n", n.IDNotificacion, n.Tipo, n.Mensaje, n.IDActor, n.IDUsuario, n.IDEntidad)
 	}
 }

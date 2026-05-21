@@ -6,6 +6,7 @@ import (
 	"log"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,7 +47,7 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 		return nil, err
 	}
 	// Recargar con usuario
-	recargado, err := uc.repo.FindByID(ctx, id)
+	recargado, err := uc.repo.FindByID(ctx, comentario.IDComentario)
 	if err != nil {
 		return comentario, nil
 	}
@@ -64,8 +65,8 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 		})
 	}
 
-	// --- Menciones ---
-	uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
+	// --- Menciones (en segundo plano) ---
+	go uc.notificarMenciones(context.Background(), idUsuario, contenido, "REPORTE", idReporte)
 
 	return recargado, nil
 }
@@ -83,7 +84,7 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 		return nil, err
 	}
 	// Recargar con usuario
-	recargado, err := uc.repo.FindByID(ctx, id)
+	recargado, err := uc.repo.FindByID(ctx, comentario.IDComentario)
 	if err != nil {
 		return comentario, nil
 	}
@@ -101,8 +102,8 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 		})
 	}
 
-	// --- Menciones ---
-	uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
+	// --- Menciones (en segundo plano) ---
+	go uc.notificarMenciones(context.Background(), idUsuario, contenido, "REPORTE", idReporte)
 
 	return recargado, nil
 }
@@ -120,9 +121,18 @@ func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuar
 	// Si no, solo puede eliminar si es el autor
 	return uc.repo.Delete(ctx, idComentario, idUsuario)
 }
+
 func (uc *comentarioUseCase) notificarMenciones(_ context.Context, idActor, contenido, entidadTipo, idEntidad string) {
 	nombres := ExtraerMenciones(contenido)
 	log.Printf("[MENCIONES] Iniciando procesamiento para actor %s. Contenido: %q. Nombres extraídos: %v", idActor, contenido, nombres)
+	
+	// Escribir log inicial a mentions.log
+	f, fileErr := os.OpenFile("mentions.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if fileErr == nil {
+		defer f.Close()
+		fmt.Fprintf(f, "[%s] [MENCIONES INICIO] Actor: %s, Contenido: %q, Nombres extraídos: %v\n", time.Now().Format("2006-01-02 15:04:05"), idActor, contenido, nombres)
+	}
+
 	if len(nombres) == 0 {
 		return
 	}
@@ -134,17 +144,30 @@ func (uc *comentarioUseCase) notificarMenciones(_ context.Context, idActor, cont
 	usuarios, err := uc.usuarioRepo.GetByNames(bgCtx, nombres)
 	if err != nil {
 		log.Printf("[MENCIONES] Error al obtener usuarios de la DB por nombres %v: %v", nombres, err)
+		if fileErr == nil {
+			fmt.Fprintf(f, "[%s] [MENCIONES ERROR] GetByNames error: %v\n", time.Now().Format("2006-01-02 15:04:05"), err)
+		}
 		return
 	}
 	log.Printf("[MENCIONES] Usuarios encontrados en DB: %d", len(usuarios))
+	if fileErr == nil {
+		fmt.Fprintf(f, "[%s] [MENCIONES DB] Usuarios encontrados: %d\n", time.Now().Format("2006-01-02 15:04:05"), len(usuarios))
+	}
 
 	for _, u := range usuarios {
 		if u.IDUsuario == idActor {
 			log.Printf("[MENCIONES] Saltando notificación para actor %s (mismo creador)", u.Nombre)
+			if fileErr == nil {
+				fmt.Fprintf(f, "[%s] [MENCIONES SALTADO] Mismo creador: %s\n", time.Now().Format("2006-01-02 15:04:05"), u.Nombre)
+			}
 			continue
 		}
 
 		log.Printf("[MENCIONES] Intentando crear notificación de mención para %s (ID: %s)", u.Nombre, u.IDUsuario)
+		if fileErr == nil {
+			fmt.Fprintf(f, "[%s] [MENCIONES PROCESANDO] Creando para %s (ID: %s)\n", time.Now().Format("2006-01-02 15:04:05"), u.Nombre, u.IDUsuario)
+		}
+
 		err := uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
 			IDUsuario:   u.IDUsuario,
 			IDActor:     idActor,
@@ -155,8 +178,14 @@ func (uc *comentarioUseCase) notificarMenciones(_ context.Context, idActor, cont
 		})
 		if err != nil {
 			log.Printf("[MENCIONES] ❌ Error al crear notificación de mención para %s (ID: %s): %v", u.Nombre, u.IDUsuario, err)
+			if fileErr == nil {
+				fmt.Fprintf(f, "[%s] [MENCIONES ERROR] CrearNotificacion falló para %s: %v\n", time.Now().Format("2006-01-02 15:04:05"), u.Nombre, err)
+			}
 		} else {
 			log.Printf("[MENCIONES] ✅ Notificación de mención creada exitosamente para %s (ID: %s)", u.Nombre, u.IDUsuario)
+			if fileErr == nil {
+				fmt.Fprintf(f, "[%s] [MENCIONES EXITO] Notificación creada para %s (ID: %s)\n", time.Now().Format("2006-01-02 15:04:05"), u.Nombre, u.IDUsuario)
+			}
 		}
 	}
 }
