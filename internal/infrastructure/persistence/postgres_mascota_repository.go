@@ -90,20 +90,36 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	}
 
 	var spResultados []SPResult
-	err := r.db.WithContext(ctx).Raw(
-		"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		nilIfEmpty(filtros.IDUsuarioActual),
-		nilIfZero(filtros.Latitud),
-		nilIfZero(filtros.Longitud),
-		nilIfZero(filtros.Radio*1000), // Radio en metros
-		nilIfEmpty(filtros.Search),
-		nilIfZeroInt(filtros.Estado),
-		nilIfEmpty(filtros.IDEspecie),
-		nilIfEmpty(filtros.IDRaza),
-		nilIfEmpty(filtros.IDUsuario), // Autor del reporte
-		limit,
-		offset,
-	).Scan(&spResultados).Error
+	var err error
+
+	if filtros.IDUsuarioLike != "" {
+		err = r.db.WithContext(ctx).Raw(
+			"SELECT * FROM fn_obtener_reportes_gustados(?, ?, ?, ?, ?, ?)",
+			nilIfEmpty(filtros.IDUsuarioLike),
+			nilIfEmpty(filtros.IDUsuarioActual),
+			nilIfEmpty(filtros.StartDate),
+			nilIfEmpty(filtros.EndDate),
+			limit,
+			offset,
+		).Scan(&spResultados).Error
+	} else {
+		err = r.db.WithContext(ctx).Raw(
+			"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			nilIfEmpty(filtros.IDUsuarioActual),
+			nilIfZero(filtros.Latitud),
+			nilIfZero(filtros.Longitud),
+			nilIfZero(filtros.Radio*1000), // Radio en metros
+			nilIfEmpty(filtros.Search),
+			nilIfZeroInt(filtros.Estado),
+			nilIfEmpty(filtros.IDEspecie),
+			nilIfEmpty(filtros.IDRaza),
+			nilIfEmpty(filtros.IDUsuario), // Autor del reporte
+			nilIfEmpty(filtros.StartDate),
+			nilIfEmpty(filtros.EndDate),
+			limit,
+			offset,
+		).Scan(&spResultados).Error
+	}
 
 	if err != nil {
 		return nil, 0, fmt.Errorf("error al ejecutar SP: %w", err)
@@ -375,13 +391,15 @@ func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, fil
 
 	var results []mapSPResult
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT * FROM fn_obtener_puntos_mapa(?, ?, ?, ?, ?, ?)",
+		"SELECT * FROM fn_obtener_puntos_mapa(?, ?, ?, ?, ?, ?, ?, ?)",
 		filtros.Latitud-latDelta,
 		filtros.Latitud+latDelta,
 		filtros.Longitud-lngDelta,
 		filtros.Longitud+lngDelta,
 		nilIfZeroInt(filtros.Estado),
 		nilIfEmpty(filtros.IDEspecie),
+		nilIfEmpty(filtros.StartDate),
+		nilIfEmpty(filtros.EndDate),
 	).Scan(&results).Error
 
 	if err != nil {

@@ -3,6 +3,9 @@
 -- ==========================================
 
 -- FEED DE MASCOTAS: Con filtrado geoespacial, búsqueda y metadatos de interacción
+-- FEED DE MASCOTAS: Con filtrado geoespacial, búsqueda, fechas y metadatos de interacción
+DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, int, int);
+DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, date, date, int, int);
 DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas;
 CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
     p_id_usuario_actual UUID,
@@ -14,6 +17,8 @@ CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
     p_id_especie UUID DEFAULT NULL,
     p_id_raza UUID DEFAULT NULL,
     p_id_autor UUID DEFAULT NULL,
+    p_start_date DATE DEFAULT NULL,
+    p_end_date DATE DEFAULT NULL,
     p_limit INT DEFAULT 12,
     p_offset INT DEFAULT 0
 )
@@ -93,6 +98,8 @@ BEGIN
     AND (p_estado IS NULL OR p_estado = 0 OR f.estado = p_estado)
     AND (p_id_especie IS NULL OR f.id_especie = p_id_especie)
     AND (p_id_raza IS NULL OR f.id_raza = p_id_raza)
+    AND (p_start_date IS NULL OR f.creado_en_feed::DATE >= p_start_date)
+    AND (p_end_date IS NULL OR f.creado_en_feed::DATE <= p_end_date)
     AND (
         (p_lat IS NULL OR p_lng IS NULL OR p_radio_metros IS NULL) 
         OR 
@@ -192,9 +199,12 @@ $$ LANGUAGE plpgsql;
 
 -- PUNTOS DEL MAPA
 DROP FUNCTION IF EXISTS fn_obtener_puntos_mapa(float, float, float, float, int, uuid);
+DROP FUNCTION IF EXISTS fn_obtener_puntos_mapa(float, float, float, float, int, uuid, date, date);
+DROP FUNCTION IF EXISTS fn_obtener_puntos_mapa;
 CREATE OR REPLACE FUNCTION fn_obtener_puntos_mapa(
     p_min_lat FLOAT, p_max_lat FLOAT, p_min_lng FLOAT, p_max_lng FLOAT,
-    p_estado INT DEFAULT NULL, p_id_especie UUID DEFAULT NULL
+    p_estado INT DEFAULT NULL, p_id_especie UUID DEFAULT NULL,
+    p_start_date DATE DEFAULT NULL, p_end_date DATE DEFAULT NULL
 )
 RETURNS TABLE (
     id_reporte_mascota UUID, nombre TEXT, estado INT, latitud FLOAT, longitud FLOAT, id_especie UUID, foto_principal TEXT
@@ -209,6 +219,58 @@ BEGIN
     AND ST_Y(rm.ubicacion::geometry) BETWEEN p_min_lat AND p_max_lat
     AND ST_X(rm.ubicacion::geometry) BETWEEN p_min_lng AND p_max_lng
     AND (p_estado IS NULL OR p_estado = 0 OR rm.estado = p_estado)
-    AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie);
+    AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie)
+    AND (p_start_date IS NULL OR rm.creado_en::DATE >= p_start_date)
+    AND (p_end_date IS NULL OR rm.creado_en::DATE <= p_end_date);
+END;
+$$ LANGUAGE plpgsql;
+
+-- OBTENER REPORTES GUSTADOS: Filtrado por los likes dados por un usuario específico
+DROP FUNCTION IF EXISTS fn_obtener_reportes_gustados(uuid, uuid, int, int);
+DROP FUNCTION IF EXISTS fn_obtener_reportes_gustados(uuid, uuid, date, date, int, int);
+DROP FUNCTION IF EXISTS fn_obtener_reportes_gustados;
+CREATE OR REPLACE FUNCTION fn_obtener_reportes_gustados(
+    p_id_usuario_like UUID,
+    p_id_usuario_actual UUID,
+    p_start_date DATE DEFAULT NULL,
+    p_end_date DATE DEFAULT NULL,
+    p_limit INT DEFAULT 12,
+    p_offset INT DEFAULT 0
+)
+RETURNS TABLE (
+    id_reporte_mascota UUID,
+    distancia_metros FLOAT,
+    calc_likes INT,
+    calc_comentarios INT,
+    liked_por_usuario BOOLEAN,
+    compartido_por_id UUID,
+    compartido_por_nombre TEXT,
+    creado_en_feed TIMESTAMP WITH TIME ZONE,
+    total_count BIGINT
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT 
+        rm.id_reporte_mascota,
+        0.0::FLOAT as distancia_metros,
+        (SELECT COUNT(*)::INT FROM like_reportes lr_c WHERE lr_c.id_reporte_mascota = rm.id_reporte_mascota) as calc_likes,
+        (SELECT COUNT(*)::INT FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios,
+        CASE 
+            WHEN p_id_usuario_actual IS NOT NULL THEN 
+                EXISTS(SELECT 1 FROM like_reportes lr2 WHERE lr2.id_reporte_mascota = rm.id_reporte_mascota AND lr2.id_usuario = p_id_usuario_actual)
+            ELSE true
+        END as liked_por_usuario,
+        NULL::UUID as compartido_por_id,
+        NULL::TEXT as compartido_por_nombre,
+        lr.creado_en as creado_en_feed,
+        COUNT(*) OVER() as total_count
+    FROM like_reportes lr
+    JOIN reporte_mascotas rm ON rm.id_reporte_mascota = lr.id_reporte_mascota
+    WHERE lr.id_usuario = p_id_usuario_like 
+    AND rm.esta_archivado = false
+    AND (p_start_date IS NULL OR lr.creado_en::DATE >= p_start_date)
+    AND (p_end_date IS NULL OR lr.creado_en::DATE <= p_end_date)
+    ORDER BY lr.creado_en DESC
+    LIMIT p_limit OFFSET p_offset;
 END;
 $$ LANGUAGE plpgsql;

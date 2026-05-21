@@ -380,6 +380,8 @@ func (h *ReporteMascotaHandler) GetMapPoints(c *gin.Context) {
 		Radio:     radio,
 		Estado:    estado,
 		IDEspecie: c.Query("id_especie"),
+		StartDate: c.Query("start_date"),
+		EndDate:   c.Query("end_date"),
 	}
 
 	reportes, err := h.useCase.GetMapPoints(c.Request.Context(), filtros)

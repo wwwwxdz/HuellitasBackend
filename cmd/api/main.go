@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"path/filepath"
 
 	"mascotas/internal/application/usecase"
 	// "mascotas/internal/domain/entity"
@@ -78,6 +79,25 @@ func main() {
 	}
 	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS vector").Error; err != nil {
 		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
+	}
+
+	// Ejecutar scripts SQL de funciones/stored procedures de la carpeta SP
+	sqlFiles, err := filepath.Glob("SP/*.sql")
+	if err != nil {
+		log.Printf("Warning: error al buscar archivos SQL en SP/: %v", err)
+	} else {
+		for _, file := range sqlFiles {
+			content, err := os.ReadFile(file)
+			if err != nil {
+				log.Printf("Warning: no se pudo leer el archivo %s: %v", file, err)
+				continue
+			}
+			if err := db.Exec(string(content)).Error; err != nil {
+				log.Printf("Warning: error al ejecutar el script %s: %v", file, err)
+			} else {
+				log.Printf("Stored Procedure/Función cargada con éxito: %s", file)
+			}
+		}
 	}
 
 	// Migrar el esquema en orden de dependencias (primero tablas sin FK.)

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"log"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"time"
@@ -64,7 +65,7 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 	}
 
 	// --- Menciones ---
-	go uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
+	uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
 
 	return recargado, nil
 }
@@ -101,7 +102,7 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 	}
 
 	// --- Menciones ---
-	go uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
+	uc.notificarMenciones(ctx, idUsuario, contenido, "REPORTE", idReporte)
 
 	return recargado, nil
 }
@@ -121,6 +122,7 @@ func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuar
 }
 func (uc *comentarioUseCase) notificarMenciones(_ context.Context, idActor, contenido, entidadTipo, idEntidad string) {
 	nombres := ExtraerMenciones(contenido)
+	log.Printf("[MENCIONES] Iniciando procesamiento para actor %s. Contenido: %q. Nombres extraídos: %v", idActor, contenido, nombres)
 	if len(nombres) == 0 {
 		return
 	}
@@ -131,15 +133,19 @@ func (uc *comentarioUseCase) notificarMenciones(_ context.Context, idActor, cont
 
 	usuarios, err := uc.usuarioRepo.GetByNames(bgCtx, nombres)
 	if err != nil {
+		log.Printf("[MENCIONES] Error al obtener usuarios de la DB por nombres %v: %v", nombres, err)
 		return
 	}
+	log.Printf("[MENCIONES] Usuarios encontrados en DB: %d", len(usuarios))
 
 	for _, u := range usuarios {
 		if u.IDUsuario == idActor {
+			log.Printf("[MENCIONES] Saltando notificación para actor %s (mismo creador)", u.Nombre)
 			continue
 		}
 
-		_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
+		log.Printf("[MENCIONES] Intentando crear notificación de mención para %s (ID: %s)", u.Nombre, u.IDUsuario)
+		err := uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
 			IDUsuario:   u.IDUsuario,
 			IDActor:     idActor,
 			Tipo:        "MENCION",
@@ -147,5 +153,10 @@ func (uc *comentarioUseCase) notificarMenciones(_ context.Context, idActor, cont
 			EntidadTipo: entidadTipo,
 			IDEntidad:   idEntidad,
 		})
+		if err != nil {
+			log.Printf("[MENCIONES] ❌ Error al crear notificación de mención para %s (ID: %s): %v", u.Nombre, u.IDUsuario, err)
+		} else {
+			log.Printf("[MENCIONES] ✅ Notificación de mención creada exitosamente para %s (ID: %s)", u.Nombre, u.IDUsuario)
+		}
 	}
 }
