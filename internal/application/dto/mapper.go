@@ -138,6 +138,9 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		Bio:           u.Bio,
 		Activo:        activo,
 		CreadoEn:      u.CreadoEn.Format("Jan 02, 2006"),
+		ReportesCreados:   &u.ReportesCreados,
+		DenunciasHechas:   &u.DenunciasHechas,
+		DenunciasRecibidas: &u.DenunciasRecibidas,
 	}
 }
 
@@ -357,6 +360,7 @@ func ToRegistroModeracionDTO(r entity.RegistroModeracion) RegistroModeracionDTO 
 		Accion:              r.Accion,
 		TipoObjetivo:        r.TipoObjetivo,
 		IDObjetivo:          r.IDObjetivo,
+		NombreObjetivo:      r.NombreObjetivo,
 		Razon:               r.Razon,
 		TipoRestriccion:     r.TipoRestriccion,
 		DiasBaneado:         r.DiasBaneado,
@@ -392,6 +396,8 @@ func ToDenunciaDTO(d entity.Denuncia) DenunciaDTO {
 		Estado:        d.Estado,
 		ObjetivoNombre: d.ObjetivoNombre,
 		ObjetivoImagen: d.ObjetivoImagen,
+		ObjetivoUsuarioID:     d.ObjetivoUsuarioID,
+		ObjetivoUsuarioNombre: d.ObjetivoUsuarioNombre,
 		CreadoEn:      d.CreadoEn,
 		RevisadoEn:    d.RevisadoEn,
 	}

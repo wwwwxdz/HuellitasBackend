@@ -26,10 +26,13 @@ type UsuarioPublicoDTO struct {
 	Activo        bool         `json:"activo"`
 	Latitud       *float64     `json:"latitud,omitempty"`
 	Longitud      *float64     `json:"longitud,omitempty"`
-	Radio         *float64     `json:"radio,omitempty"`
-	IDRol         string       `json:"id_role"`
-	Role          *RoleDTO     `json:"role,omitempty"`
-	CreadoEn      string       `json:"creado_en,omitempty"`
+	Radio              *float64     `json:"radio,omitempty"`
+	IDRol              string       `json:"id_role"`
+	Role               *RoleDTO     `json:"role,omitempty"`
+	CreadoEn           string       `json:"creado_en,omitempty"`
+	ReportesCreados    *int64       `json:"reportes_creados,omitempty"`
+	DenunciasHechas    *int64       `json:"denuncias_hechas,omitempty"`
+	DenunciasRecibidas *int64       `json:"denuncias_recibidas,omitempty"`
 }
 
 type CreateUsuarioRequest struct {

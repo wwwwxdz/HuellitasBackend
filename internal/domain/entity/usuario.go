@@ -33,6 +33,9 @@ type Usuario struct {
 	CreadoEn      time.Time   `json:"creado_en"`
 	ActualizadoEn time.Time   `json:"actualizado_en"`
 	Activo        bool        `gorm:"-" json:"activo"` // Campo virtual calculado
+	ReportesCreados    int64       `gorm:"-" json:"reportes_creados"`
+	DenunciasHechas    int64       `gorm:"-" json:"denuncias_hechas"`
+	DenunciasRecibidas  int64       `gorm:"-" json:"denuncias_recibidas"`
 }
 
 func (u *Usuario) HasPermission(vista, accion string) bool {

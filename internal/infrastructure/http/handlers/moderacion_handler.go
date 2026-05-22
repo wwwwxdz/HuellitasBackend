@@ -157,3 +157,25 @@ func (h *ModeracionHandler) GetByID(c *gin.Context) {
 
 	c.JSON(http.StatusOK, dto.ToRegistroModeracionDTO(*registro))
 }
+
+// EliminarAccion godoc
+// @Summary      Eliminar registro de moderación
+// @Description  Elimina físicamente un registro del audit log de moderación por su ID
+// @Tags         moderacion
+// @Produce      json
+// @Param        id  path      string  true  "ID del registro"
+// @Success      200 {object}  map[string]string
+// @Failure      400 {object}  map[string]string
+// @Security     BearerAuth
+// @Router       /api/v1/moderacion/acciones/{id} [delete]
+func (h *ModeracionHandler) EliminarAccion(c *gin.Context) {
+	id := c.Param("id")
+
+	if err := h.useCase.EliminarAccion(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "registro eliminado correctamente"})
+}
+

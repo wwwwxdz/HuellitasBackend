@@ -19,4 +19,5 @@ type ModeracionRepository interface {
 	GetByID(ctx context.Context, id string) (*entity.RegistroModeracion, error)
 	GetAll(ctx context.Context, filtros ModeracionFiltros) ([]entity.RegistroModeracion, int64, error)
 	Revertir(ctx context.Context, id string, idRevertidor string) error
+	Delete(ctx context.Context, id string) error
 }

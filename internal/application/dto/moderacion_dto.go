@@ -10,6 +10,7 @@ type RegistroModeracionDTO struct {
 	Accion              string             `json:"accion"`
 	TipoObjetivo        string             `json:"tipo_objetivo"`
 	IDObjetivo          string             `json:"id_objetivo"`
+	NombreObjetivo      string             `json:"nombre_objetivo,omitempty"`
 	Razon               string             `json:"razon"`
 	TipoRestriccion     string             `json:"tipo_restriccion,omitempty"`
 	DiasBaneado         *int               `json:"dias_baneado,omitempty"`

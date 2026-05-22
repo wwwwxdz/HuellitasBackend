@@ -132,7 +132,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		{
 			chats.POST("", middleware.CheckRestricciones(userRepo), chh.ObtenerOCrearChat)
 			chats.GET("", chh.GetMisChats)
-			chats.GET("/:id/mensajes", chh.GetMensajes)
+			chats.GET("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.GetMensajes)
 			chats.POST("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.EnviarMensaje)
 			chats.PUT("/:id/leidos", chh.MarcarLeidos)
 			chats.DELETE("/:id", chh.OcultarChat)
@@ -148,6 +148,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			moderacion.GET("/acciones", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), mh.GetAll)
 			moderacion.GET("/acciones/:id", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), mh.GetByID)
 			moderacion.PUT("/acciones/:id/revertir", middleware.RequierePermiso(userRepo, "mod_contenido", "revertir"), mh.RevertirAccion)
+			moderacion.DELETE("/acciones/:id", middleware.RequierePermiso(userRepo, "mod_contenido", "eliminar"), mh.EliminarAccion)
 		}
 
 		// Denuncias — cualquier usuario autenticado puede crear, solo staff puede leer/gestionar

@@ -15,6 +15,7 @@ type ModeracionUseCase interface {
 	RevertirAccion(ctx context.Context, idRegistro string, idRevertidor string) error
 	GetAll(ctx context.Context, filtros repository.ModeracionFiltros) ([]entity.RegistroModeracion, int64, error)
 	GetByID(ctx context.Context, id string) (*entity.RegistroModeracion, error)
+	EliminarAccion(ctx context.Context, id string) error
 }
 
 type EjecutarAccionInput struct {
@@ -78,7 +79,12 @@ func (uc *moderacionUseCase) EjecutarAccion(ctx context.Context, idModerador str
 	}
 
 	// Recargar con relaciones
-	return uc.repo.GetByID(ctx, id)
+	reg, err := uc.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	uc.resolverNombreObjetivo(ctx, reg)
+	return reg, nil
 }
 
 func (uc *moderacionUseCase) RevertirAccion(ctx context.Context, idRegistro string, idRevertidor string) error {
@@ -99,11 +105,59 @@ func (uc *moderacionUseCase) RevertirAccion(ctx context.Context, idRegistro stri
 }
 
 func (uc *moderacionUseCase) GetAll(ctx context.Context, filtros repository.ModeracionFiltros) ([]entity.RegistroModeracion, int64, error) {
-	return uc.repo.GetAll(ctx, filtros)
+	registros, total, err := uc.repo.GetAll(ctx, filtros)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range registros {
+		uc.resolverNombreObjetivo(ctx, &registros[i])
+	}
+	return registros, total, nil
 }
 
 func (uc *moderacionUseCase) GetByID(ctx context.Context, id string) (*entity.RegistroModeracion, error) {
-	return uc.repo.GetByID(ctx, id)
+	reg, err := uc.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	uc.resolverNombreObjetivo(ctx, reg)
+	return reg, nil
+}
+
+func (uc *moderacionUseCase) EliminarAccion(ctx context.Context, id string) error {
+	return uc.repo.Delete(ctx, id)
+}
+
+func (uc *moderacionUseCase) resolverNombreObjetivo(ctx context.Context, r *entity.RegistroModeracion) {
+	if r == nil {
+		return
+	}
+	switch r.TipoObjetivo {
+	case entity.ObjetivoUsuario:
+		u, err := uc.usuarioRepo.GetByID(ctx, r.IDObjetivo)
+		if err == nil && u != nil {
+			r.NombreObjetivo = u.Nombre
+		}
+	case entity.ObjetivoReporte:
+		rep, err := uc.reporteRepo.FindByID(ctx, r.IDObjetivo)
+		if err == nil && rep != nil {
+			if rep.Nombre != "" {
+				r.NombreObjetivo = rep.Nombre
+			} else {
+				r.NombreObjetivo = "Mascota sin nombre"
+			}
+		}
+	case entity.ObjetivoComentario:
+		c, err := uc.comentarioRepo.FindByID(ctx, r.IDObjetivo)
+		if err == nil && c != nil {
+			runes := []rune(c.Contenido)
+			if len(runes) > 30 {
+				r.NombreObjetivo = string(runes[:30]) + "..."
+			} else {
+				r.NombreObjetivo = c.Contenido
+			}
+		}
+	}
 }
 
 // aplicarEfecto ejecuta el cambio real en la entidad objetivo.

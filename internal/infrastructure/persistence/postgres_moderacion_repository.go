@@ -85,3 +85,8 @@ func (r *postgresModeracionRepository) Revertir(ctx context.Context, id string, 
 			"revertido_en":          ahora,
 		}).Error
 }
+
+func (r *postgresModeracionRepository) Delete(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Delete(&entity.RegistroModeracion{}, "id_moderacion = ?", id).Error
+}
+

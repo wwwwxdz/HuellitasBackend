@@ -103,9 +103,16 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 	idChat := c.Param("id")
 
-	// Validar si el usuario tiene restricciones activas para chatear
+	// Validar si el usuario tiene restricciones activas para chatear o está baneado
 	usuario, err := h.userRepo.GetByID(c.Request.Context(), idUsuario.(string))
 	if err == nil {
+		if usuario.EstaBaneado {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":  "usuario baneado",
+				"reason": "Tu acceso está restringido. Solo puedes enviar una apelación.",
+			})
+			return
+		}
 		if det, restricted := usuario.Restricciones.GetActiveRestriccion("chat"); restricted {
 			c.JSON(http.StatusForbidden, gin.H{
 				"error":         "acción restringida",
@@ -149,6 +156,18 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 			// Validar restricciones de chat en tiempo real al enviar mensajes por WebSocket
 			usuario, err := h.userRepo.GetByID(c.Request.Context(), idRemitente)
 			if err == nil {
+				if usuario.EstaBaneado {
+					errorPayload, _ := json.Marshal(gin.H{
+						"error":  "usuario baneado",
+						"reason": "Tu acceso está restringido. Solo puedes enviar una apelación.",
+					})
+					h.hub.SendToUser(idChat, ws.WSMessage{
+						Tipo:    "error",
+						IDChat:  idChat,
+						Payload: errorPayload,
+					}, idRemitente)
+					return
+				}
 				if det, restricted := usuario.Restricciones.GetActiveRestriccion("chat"); restricted {
 					errorPayload, _ := json.Marshal(gin.H{
 						"error":         "acción restringida",

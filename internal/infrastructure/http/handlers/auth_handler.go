@@ -34,6 +34,13 @@ func (h *AuthHandler) Me(c *gin.Context) {
 
 	resp, err := h.useCase.Me(c.Request.Context(), idUsuario.(string))
 	if err != nil {
+		if err.Error() == "usuario baneado" {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":  "usuario baneado",
+				"reason": "Tu acceso está restringido. Solo puedes enviar una apelación.",
+			})
+			return
+		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}

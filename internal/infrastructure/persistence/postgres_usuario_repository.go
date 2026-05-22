@@ -57,6 +57,28 @@ func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*en
 	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "id_usuario = ?", id).Error; err != nil {
 		return nil, err
 	}
+
+	var reportesCount int64
+	if err := r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_usuario = ?", id).Count(&reportesCount).Error; err == nil {
+		usuario.ReportesCreados = reportesCount
+	}
+
+	var denunciasHechasCount int64
+	if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where("id_denunciante = ?", id).Count(&denunciasHechasCount).Error; err == nil {
+		usuario.DenunciasHechas = denunciasHechasCount
+	}
+
+	var denunciasRecibidasCount int64
+	if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where(
+		"(tipo_objetivo = 'perfil' AND id_objetivo = ?) OR "+
+			"(tipo_objetivo = 'reporte' AND id_objetivo IN (SELECT id_reporte_mascota FROM reporte_mascotas WHERE id_usuario = ?)) OR "+
+			"(tipo_objetivo = 'comentario' AND id_objetivo IN (SELECT id_comentario FROM comentario_reportes WHERE id_usuario = ?))",
+		id, id, id,
+	).Count(&denunciasRecibidasCount).Error; err == nil {
+		usuario.DenunciasRecibidas = denunciasRecibidasCount
+	}
+
+	r.checkAndReleaseBan(ctx, &usuario)
 	return &usuario, nil
 }
 
@@ -65,6 +87,7 @@ func (r *postgresUsuarioRepository) GetByEmail(ctx context.Context, email string
 	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "email = ?", email).Error; err != nil {
 		return nil, err
 	}
+	r.checkAndReleaseBan(ctx, &usuario)
 	return &usuario, nil
 }
 
@@ -73,6 +96,7 @@ func (r *postgresUsuarioRepository) GetByTelefono(ctx context.Context, telefono 
 	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "telefono = ?", telefono).Error; err != nil {
 		return nil, err
 	}
+	r.checkAndReleaseBan(ctx, &usuario)
 	return &usuario, nil
 }
 
@@ -347,5 +371,23 @@ func (r *postgresUsuarioRepository) GetByNames(ctx context.Context, names []stri
 		Where("LOWER(nombre) IN ?", lowerNames).
 		Find(&usuarios).Error
 	return usuarios, err
+}
+
+func (r *postgresUsuarioRepository) checkAndReleaseBan(ctx context.Context, usuario *entity.Usuario) {
+	if usuario == nil {
+		return
+	}
+	if usuario.EstaBaneado && usuario.BaneadoHasta != nil && usuario.BaneadoHasta.Before(time.Now()) {
+		err := r.db.WithContext(ctx).Model(&entity.Usuario{}).
+			Where("id_usuario = ?", usuario.IDUsuario).
+			Updates(map[string]interface{}{
+				"esta_baneado":  false,
+				"baneado_hasta": nil,
+			}).Error
+		if err == nil {
+			usuario.EstaBaneado = false
+			usuario.BaneadoHasta = nil
+		}
+	}
 }
 

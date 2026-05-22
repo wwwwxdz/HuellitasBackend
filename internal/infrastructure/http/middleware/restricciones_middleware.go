@@ -22,8 +22,8 @@ func CheckRestricciones(userRepo repository.UsuarioRepository) gin.HandlerFunc {
 		method := c.Request.Method
 		var tipoRequerido string
 
+		cleanPath := strings.TrimSuffix(path, "/")
 		if method == http.MethodPost {
-			cleanPath := strings.TrimSuffix(path, "/")
 			if strings.Contains(cleanPath, "/comentarios") {
 				tipoRequerido = "comentario"
 			} else if strings.Contains(cleanPath, "/chats") {
@@ -33,6 +33,10 @@ func CheckRestricciones(userRepo repository.UsuarioRepository) gin.HandlerFunc {
 				if cleanPath == "/api/v1/reportes" {
 					tipoRequerido = "publicacion"
 				}
+			}
+		} else if method == http.MethodGet {
+			if strings.Contains(cleanPath, "/chats/") && strings.HasSuffix(cleanPath, "/mensajes") {
+				tipoRequerido = "chat"
 			}
 		}
 
@@ -45,6 +49,14 @@ func CheckRestricciones(userRepo repository.UsuarioRepository) gin.HandlerFunc {
 		usuario, err := userRepo.GetByID(c.Request.Context(), idUsuario.(string))
 		if err != nil {
 			c.Next()
+			return
+		}
+
+		if usuario.EstaBaneado {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error":  "usuario baneado",
+				"reason": "Tu acceso está restringido. Solo puedes enviar una apelación.",
+			})
 			return
 		}
 

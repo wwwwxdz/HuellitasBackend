@@ -25,6 +25,7 @@ type RegistroModeracion struct {
 	Accion              string     `gorm:"not null" json:"accion"`        // eliminar_publicacion | banear_usuario | eliminar_comentario | desbanear_usuario
 	TipoObjetivo        string     `gorm:"not null" json:"tipo_objetivo"` // reporte | comentario | usuario
 	IDObjetivo          string     `gorm:"type:uuid;not null" json:"id_objetivo"`
+	NombreObjetivo      string     `gorm:"-" json:"nombre_objetivo,omitempty"`
 	Razon               string     `gorm:"not null" json:"razon"`
 	TipoRestriccion     string     `json:"tipo_restriccion,omitempty"` // comentario | publicacion | perfil
 	DiasBaneado         *int       `gorm:"column:dias_baneado" json:"dias_baneado,omitempty"`
