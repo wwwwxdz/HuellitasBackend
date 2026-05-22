@@ -11,6 +11,7 @@ const (
 	EstadoPerdido    = 2
 	EstadoAvistado   = 3
 	EstadoReunido    = 4
+	EstadoAdopcion   = 5
 )
 
 // ReporteMascota representa el reporte de una mascota perdida, encontrada o avistada.
@@ -22,7 +23,7 @@ type ReporteMascota struct {
 	IDRaza            string          `gorm:"column:id_raza;type:uuid;not null" json:"id_raza"`
 	Nombre            string          `gorm:"column:nombre" json:"nombre"`
 	Descripcion       string          `gorm:"column:descripcion" json:"descripcion"`
-	Estado            int             `gorm:"column:estado;default:2" json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido
+	Estado            int             `gorm:"column:estado;default:2" json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
 	Latitud           float64         `gorm:"column:latitud;type:numeric" json:"latitud"`
 	Longitud          float64         `gorm:"column:longitud;type:numeric" json:"longitud"`
 	Radio             float64         `gorm:"column:radio;type:numeric" json:"radio"`

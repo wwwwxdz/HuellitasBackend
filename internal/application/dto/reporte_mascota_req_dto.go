@@ -4,7 +4,7 @@ package dto
 type CreateReporteMascotaRequest struct {
 	IDUsuario                 string  `json:"id_usuario" binding:"required"`
 	IDEspecie                 string  `json:"id_especie" binding:"required"`
-	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3 4" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido
+	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3 4 5" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
 	IDRaza                    string  `json:"id_raza" binding:"required"`
 	Nombre                    string                 `json:"nombre" example:"Fido"`
 	Caracteristicas           map[string]interface{} `json:"caracteristicas" binding:"required"`
@@ -30,7 +30,7 @@ type UpdateReporteMascotaRequest struct {
 	Nombre                    string                 `json:"nombre" example:"Fido"`
 	Caracteristicas           map[string]interface{} `json:"caracteristicas"`
 	Descripcion               string                 `json:"descripcion" example:"Se alcanzó a ver por el mercado"`
-	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido
+	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
 	Latitud                   float64 `json:"latitud" example:"-12.046374"`
 	Longitud                  float64 `json:"longitud" example:"-77.042793"`
 	Radio                     float64 `json:"radio" example:"500.0"`

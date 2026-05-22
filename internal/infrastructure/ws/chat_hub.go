@@ -114,6 +114,25 @@ func (h *ChatHub) BroadcastAll(idChat string, msg WSMessage) {
 	}
 }
 
+func (h *ChatHub) SendToUser(idChat string, msg WSMessage, idUsuario string) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	for c := range h.rooms[idChat] {
+		if c.IDUsuario == idUsuario {
+			select {
+			case c.Send <- data:
+			default:
+			}
+		}
+	}
+}
+
 func (c *Client) WritePump() {
 	ticker := time.NewTicker(30 * time.Second)
 	defer func() {

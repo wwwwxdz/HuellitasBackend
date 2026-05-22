@@ -286,6 +286,7 @@ func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
 		"encontrados": stats.Encontrados,
 		"avistados":   stats.Avistados,
 		"reunidos":    stats.Reunidos,
+		"adopciones":  stats.Adopciones,
 	})
 }
 
@@ -391,7 +392,7 @@ func (h *ReporteMascotaHandler) GetMapPoints(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"data": reportes,
+		"data": dto.ToReporteMascotaPuntoMapaDTOList(reportes),
 	})
 }
 

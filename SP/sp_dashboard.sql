@@ -36,7 +36,8 @@ BEGIN
                 'perdidos', COUNT(*) FILTER (WHERE estado = 2),
                 'encontrados', COUNT(*) FILTER (WHERE estado = 1),
                 'avistados', COUNT(*) FILTER (WHERE estado = 3),
-                'reunidos', COUNT(*) FILTER (WHERE estado = 4)
+                'reunidos', COUNT(*) FILTER (WHERE estado = 4),
+                'adopciones', COUNT(*) FILTER (WHERE estado = 5)
             )
             FROM reporte_mascotas
         ) as reportes_por_estado;

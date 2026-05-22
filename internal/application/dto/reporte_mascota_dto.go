@@ -13,7 +13,7 @@ type ReporteMascotaDTO struct {
 	Nombre                    string             `json:"nombre"`
 	Caracteristicas           interface{}        `json:"caracteristicas"`
 	Descripcion               string             `json:"descripcion"`
-	Estado                    int                `json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido
+	Estado                    int                `json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
 	Latitud                   float64            `json:"latitud"`
 	Longitud                  float64            `json:"longitud"`
 	FechaAvistamiento         string             `json:"fecha_avistamiento"`
@@ -63,3 +63,14 @@ type ReporteMascotaSimplificadoDTO struct {
 	EstaCompartido      bool               `json:"esta_compartido"`
 	TotalCompartidos    int                `json:"total_compartidos"`
 }
+
+type ReporteMascotaPuntoMapaDTO struct {
+	IDReporteMascota string  `json:"id_reporte_mascota"`
+	Nombre           string  `json:"nombre"`
+	Estado           int     `json:"estado"`
+	Latitud          float64 `json:"latitud"`
+	Longitud         float64 `json:"longitud"`
+	IDEspecie        string  `json:"id_especie"`
+	FotoPrincipal    string  `json:"foto_principal"`
+}
+

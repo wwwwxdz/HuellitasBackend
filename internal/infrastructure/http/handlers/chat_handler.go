@@ -5,23 +5,27 @@ import (
 	"log"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
+	"mascotas/internal/domain/repository"
 	"mascotas/internal/infrastructure/ws"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
 // ChatHandler maneja los endpoints REST y WebSocket de chat.
 type ChatHandler struct {
-	useCase usecase.ChatUseCase
-	hub     *ws.ChatHub
+	useCase  usecase.ChatUseCase
+	userRepo repository.UsuarioRepository
+	hub      *ws.ChatHub
 }
 
-func NewChatHandler(uc usecase.ChatUseCase) *ChatHandler {
+func NewChatHandler(uc usecase.ChatUseCase, userRepo repository.UsuarioRepository) *ChatHandler {
 	return &ChatHandler{
-		useCase: uc,
-		hub:     ws.GetChatHub(),
+		useCase:  uc,
+		userRepo: userRepo,
+		hub:      ws.GetChatHub(),
 	}
 }
 
@@ -98,6 +102,23 @@ func (h *ChatHandler) OcultarChat(c *gin.Context) {
 func (h *ChatHandler) ConectarWS(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 	idChat := c.Param("id")
+
+	// Validar si el usuario tiene restricciones activas para chatear
+	usuario, err := h.userRepo.GetByID(c.Request.Context(), idUsuario.(string))
+	if err == nil {
+		if det, restricted := usuario.Restricciones.GetActiveRestriccion("chat"); restricted {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":         "acción restringida",
+				"message":       "Tienes una restricción temporal para chatear debido a reportes previos.",
+				"tipo":          "chat",
+				"motivo":        det.Motivo,
+				"baneado_hasta": det.BaneadoHasta.Format(time.RFC3339),
+				"baneado_en":    det.BaneadoEn.Format(time.RFC3339),
+			})
+			return
+		}
+	}
+
 	if _, err := h.useCase.GetByID(c.Request.Context(), idChat, idUsuario.(string)); err != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
@@ -125,6 +146,27 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 	go cl.WritePump()
 	cl.ReadPump(h.hub,
 		func(idChat, idRemitente, contenido string) {
+			// Validar restricciones de chat en tiempo real al enviar mensajes por WebSocket
+			usuario, err := h.userRepo.GetByID(c.Request.Context(), idRemitente)
+			if err == nil {
+				if det, restricted := usuario.Restricciones.GetActiveRestriccion("chat"); restricted {
+					errorPayload, _ := json.Marshal(gin.H{
+						"error":         "acción restringida",
+						"message":       "Tienes una restricción temporal para chatear debido a reportes previos.",
+						"tipo":          "chat",
+						"motivo":        det.Motivo,
+						"baneado_hasta": det.BaneadoHasta.Format(time.RFC3339),
+						"baneado_en":    det.BaneadoEn.Format(time.RFC3339),
+					})
+					h.hub.SendToUser(idChat, ws.WSMessage{
+						Tipo:    "error",
+						IDChat:  idChat,
+						Payload: errorPayload,
+					}, idRemitente)
+					return
+				}
+			}
+
 			m, err := h.useCase.EnviarMensaje(c.Request.Context(), idChat, idRemitente, contenido, "texto", nil)
 			if err != nil { return }
 			mensajeDTO := dto.ToMensajeDTO(*m)

@@ -7,6 +7,7 @@ const (
 	DenunciaObjetivoReporte    = "reporte"
 	DenunciaObjetivoComentario = "comentario"
 	DenunciaObjetivoPerfil     = "perfil"
+	DenunciaObjetivoChat       = "chat"
 )
 
 // Estados de la denuncia

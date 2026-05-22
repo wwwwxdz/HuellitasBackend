@@ -217,7 +217,8 @@ func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repos
 			COUNT(*) FILTER (WHERE estado = 1) as encontrados,
 			COUNT(*) FILTER (WHERE estado = 2) as perdidos,
 			COUNT(*) FILTER (WHERE estado = 3) as avistados,
-			COUNT(*) FILTER (WHERE estado = 4) as reunidos`).
+			COUNT(*) FILTER (WHERE estado = 4) as reunidos,
+			COUNT(*) FILTER (WHERE estado = 5) as adopciones`).
 		Scan(&stats).Error
 	return &stats, err
 }

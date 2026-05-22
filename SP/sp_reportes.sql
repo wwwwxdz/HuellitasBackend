@@ -95,7 +95,13 @@ BEGIN
     -- Si es perfil de usuario (p_id_autor), se muestran sus posts creados y los que compartió
     AND (p_id_autor IS NULL OR f.id_autor_original = p_id_autor OR f.compartido_por_id = p_id_autor)
     AND (p_search IS NULL OR f.nombre ILIKE '%' || p_search || '%' OR f.descripcion ILIKE '%' || p_search || '%')
-    AND (p_estado IS NULL OR p_estado = 0 OR f.estado = p_estado)
+    AND (
+        p_estado IS NULL 
+        OR p_estado = 0 
+        OR f.estado = p_estado 
+        OR (p_estado = 2 AND f.estado = 3) 
+        OR (p_estado = 3 AND f.estado = 2)
+    )
     AND (p_id_especie IS NULL OR f.id_especie = p_id_especie)
     AND (p_id_raza IS NULL OR f.id_raza = p_id_raza)
     AND (p_start_date IS NULL OR f.creado_en_feed::DATE >= p_start_date)
@@ -212,13 +218,19 @@ RETURNS TABLE (
 BEGIN
     RETURN QUERY
     SELECT 
-        rm.id_reporte_mascota, rm.nombre, rm.estado, ST_Y(rm.ubicacion::geometry), ST_X(rm.ubicacion::geometry), rm.id_especie,
+        rm.id_reporte_mascota, rm.nombre, rm.estado::INT, ST_Y(rm.ubicacion::geometry), ST_X(rm.ubicacion::geometry), rm.id_especie,
         (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1)
     FROM reporte_mascotas rm
     WHERE rm.esta_archivado = false
     AND ST_Y(rm.ubicacion::geometry) BETWEEN p_min_lat AND p_max_lat
     AND ST_X(rm.ubicacion::geometry) BETWEEN p_min_lng AND p_max_lng
-    AND (p_estado IS NULL OR p_estado = 0 OR rm.estado = p_estado)
+    AND (
+        p_estado IS NULL 
+        OR p_estado = 0 
+        OR rm.estado = p_estado 
+        OR (p_estado = 2 AND rm.estado = 3) 
+        OR (p_estado = 3 AND rm.estado = 2)
+    )
     AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie)
     AND (p_start_date IS NULL OR rm.creado_en::DATE >= p_start_date)
     AND (p_end_date IS NULL OR rm.creado_en::DATE <= p_end_date);

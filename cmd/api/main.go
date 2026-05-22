@@ -202,14 +202,14 @@ func main() {
 
 	chatRepo := persistence.NewPostgresChatRepository(db)
 	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo, notifUC)
-	chatHandler := handlers.NewChatHandler(chatUC)
+	chatHandler := handlers.NewChatHandler(chatUC, usuarioRepo)
 
 	moderacionRepo := persistence.NewPostgresModeracionRepository(db)
 	moderacionUC := usecase.NewModeracionUseCase(moderacionRepo, usuarioRepo, comentarioRepo, reporteRepo)
 	moderacionHandler := handlers.NewModeracionHandler(moderacionUC)
 
 	denunciaRepo := persistence.NewPostgresDenunciaRepository(db)
-	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo)
+	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo, chatRepo)
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	geoProvider := service.NewNominatimService("HuellitasApp/1.0 (contacto: admin@huellitas.com)")

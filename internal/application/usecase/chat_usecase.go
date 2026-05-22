@@ -62,6 +62,11 @@ func (uc *chatUseCase) GetByID(ctx context.Context, idChat, idUsuario string) (*
 	}
 
 	if chat.IDUsuarioUno != idUsuario && chat.IDUsuarioDos != idUsuario {
+		// Permitir acceso si el usuario es moderador o admin con permisos de mod_contenido
+		user, errU := uc.usuarioRepo.GetByID(ctx, idUsuario)
+		if errU == nil && user != nil && user.HasPermission("mod_contenido", "leer") {
+			return chat, nil
+		}
 		return nil, errors.New("no tienes acceso a este chat")
 	}
 

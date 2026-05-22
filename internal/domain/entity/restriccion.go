@@ -65,7 +65,7 @@ func (r *RestriccionesMap) Scan(value interface{}) error {
 		for _, ant := range antiguaList {
 			// Adaptar al nuevo formato
 			(*r)[ant.Tipo] = RestriccionDetalle{
-				Activo:       ant.Hasta.After(time.Now()),
+				Activo:       ant.Hasta.UTC().After(time.Now().UTC()),
 				Motivo:       ant.Razon,
 				BaneadoEn:    ant.CreadoEn,
 				BaneadoHasta: ant.Hasta,
@@ -104,7 +104,7 @@ func (r RestriccionesMap) GetActiveRestriccion(tipo string) (*RestriccionDetalle
 	if !ok {
 		return nil, false
 	}
-	if det.Activo && det.BaneadoHasta.After(time.Now()) {
+	if det.Activo && det.BaneadoHasta.UTC().After(time.Now().UTC()) {
 		return &det, true
 	}
 	return nil, false

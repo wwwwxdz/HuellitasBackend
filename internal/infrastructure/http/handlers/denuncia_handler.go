@@ -20,7 +20,7 @@ func NewDenunciaHandler(uc usecase.DenunciaUseCase) *DenunciaHandler {
 
 // Crear godoc
 // @Summary      Crear una denuncia
-// @Description  Permite a cualquier usuario autenticado denunciar un reporte, comentario o perfil
+// @Description  Permite a cualquier usuario autenticado denunciar un reporte, comentario, perfil o chat
 // @Tags         denuncias
 // @Accept       json
 // @Produce      json
@@ -66,7 +66,7 @@ func (h *DenunciaHandler) Crear(c *gin.Context) {
 // @Produce      json
 // @Param        page          query  int     false  "Página (default 1)"
 // @Param        limit         query  int     false  "Resultados por página (default 20)"
-// @Param        tipo_objetivo query  string  false  "Filtrar por tipo: reporte | comentario | perfil"
+// @Param        tipo_objetivo query  string  false  "Filtrar por tipo: reporte | comentario | perfil | chat"
 // @Param        id_objetivo   query  string  false  "Filtrar por ID del objetivo"
 // @Param        estado        query  string  false  "Filtrar por estado: pendiente | revisada | descartada"
 // @Success      200  {object}  dto.DenunciaListResponse

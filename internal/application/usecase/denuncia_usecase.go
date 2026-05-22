@@ -27,6 +27,7 @@ type denunciaUseCase struct {
 	usuarioRepo    repository.UsuarioRepository
 	reporteRepo    repository.ReporteMascotaRepository
 	comentarioRepo repository.ComentarioRepository
+	chatRepo       repository.ChatRepository
 }
 
 func NewDenunciaUseCase(
@@ -34,12 +35,14 @@ func NewDenunciaUseCase(
 	usuarioRepo repository.UsuarioRepository,
 	reporteRepo repository.ReporteMascotaRepository,
 	comentarioRepo repository.ComentarioRepository,
+	chatRepo repository.ChatRepository,
 ) DenunciaUseCase {
 	return &denunciaUseCase{
 		repo:           repo,
 		usuarioRepo:    usuarioRepo,
 		reporteRepo:    reporteRepo,
 		comentarioRepo: comentarioRepo,
+		chatRepo:       chatRepo,
 	}
 }
 
@@ -148,6 +151,21 @@ func (uc *denunciaUseCase) enriquecerDenuncia(ctx context.Context, d *entity.Den
 				if err == nil {
 					d.ObjetivoUsuarioNombre = u.Nombre
 				}
+			}
+		}
+	case entity.DenunciaObjetivoChat:
+		chat, err := uc.chatRepo.GetByID(ctx, d.IDObjetivo)
+		if err == nil && chat != nil {
+			idDenunciado := chat.IDUsuarioUno
+			if chat.IDUsuarioUno == d.IDDenunciante {
+				idDenunciado = chat.IDUsuarioDos
+			}
+			u, errU := uc.usuarioRepo.GetByID(ctx, idDenunciado)
+			if errU == nil && u != nil {
+				d.ObjetivoNombre = "Chat con " + u.Nombre
+				d.ObjetivoImagen = u.FotoPerfil
+				d.ObjetivoUsuarioID = u.IDUsuario
+				d.ObjetivoUsuarioNombre = u.Nombre
 			}
 		}
 	}

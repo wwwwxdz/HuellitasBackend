@@ -52,6 +52,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		{
 			reportes.POST("", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "reportes", "crear"), h.Create)
 			reportes.GET("", middleware.JWTOptional(), h.GetAll)
+			reportes.GET("/mapa", middleware.JWTOptional(), h.GetMapPoints)
 			reportes.GET("/stats", h.GetStats)
 			reportes.GET("/:id", h.GetByID)
 			reportes.GET("/:id/historial", h.GetHistorial)

@@ -404,3 +404,28 @@ func ToDenunciaDTOList(denuncias []entity.Denuncia) []DenunciaDTO {
 	}
 	return dtos
 }
+
+func ToReporteMascotaPuntoMapaDTO(r entity.ReporteMascota) ReporteMascotaPuntoMapaDTO {
+	var foto string
+	if len(r.Imagenes) > 0 {
+		foto = r.Imagenes[0].URL
+	}
+	return ReporteMascotaPuntoMapaDTO{
+		IDReporteMascota: r.IDReporteMascota,
+		Nombre:           r.Nombre,
+		Estado:           r.Estado,
+		Latitud:          func() float64 { if r.Ubicacion != nil { return r.Ubicacion.Lat }; return 0 }(),
+		Longitud:         func() float64 { if r.Ubicacion != nil { return r.Ubicacion.Lng }; return 0 }(),
+		IDEspecie:        r.IDEspecie,
+		FotoPrincipal:    foto,
+	}
+}
+
+func ToReporteMascotaPuntoMapaDTOList(reportes []entity.ReporteMascota) []ReporteMascotaPuntoMapaDTO {
+	dtos := make([]ReporteMascotaPuntoMapaDTO, len(reportes))
+	for i, r := range reportes {
+		dtos[i] = ToReporteMascotaPuntoMapaDTO(r)
+	}
+	return dtos
+}
+

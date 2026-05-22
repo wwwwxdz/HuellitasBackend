@@ -7,7 +7,7 @@ import (
 
 type ReporteFiltros struct {
 	Search          string  // busca en nombre
-	Estado          int     // 1=encontrado 2=perdido 3=avistado 4=reunido (0=todos)
+	Estado          int     // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion (0=todos)
 	Ubicacion       string  // busca en ubicacion
 	Departamento    string  // busca en departamento
 	Provincia       string  // busca en provincia
@@ -32,6 +32,7 @@ type ReportStats struct {
 	Encontrados int64
 	Avistados   int64
 	Reunidos    int64
+	Adopciones  int64
 }
 
 type AdminDashboardStats struct {
