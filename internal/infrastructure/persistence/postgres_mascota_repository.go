@@ -311,11 +311,15 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 }
 
 func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string) error {
-	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_reporte(?)", id).Error
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("eliminado", 1).Error
 }
 
 func (r *postgresReporteMascotaRepository) DeleteBulk(ctx context.Context, ids []string) error {
-	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_reportes_bulk(?)", pq.Array(ids)).Error
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota IN ?", ids).
+		Update("eliminado", 1).Error
 }
 
 func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {

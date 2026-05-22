@@ -61,6 +61,15 @@ func (r *postgresModeracionRepository) GetAll(ctx context.Context, filtros repos
 	if filtros.Revertido != nil {
 		query = query.Where("revertido = ?", *filtros.Revertido)
 	}
+	if filtros.Search != "" {
+		query = query.Where("razon ILIKE ? OR accion ILIKE ? OR tipo_objetivo ILIKE ?", "%"+filtros.Search+"%", "%"+filtros.Search+"%", "%"+filtros.Search+"%")
+	}
+	if filtros.FechaInicio != nil {
+		query = query.Where("creado_en >= ?", filtros.FechaInicio)
+	}
+	if filtros.FechaFin != nil {
+		query = query.Where("creado_en <= ?", filtros.FechaFin)
+	}
 
 	query.Count(&total)
 

@@ -6,6 +6,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -109,10 +110,30 @@ func (h *ModeracionHandler) GetAll(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 
+	var fechaInicio, fechaFin *time.Time
+	if fiStr := c.Query("fecha_inicio"); fiStr != "" {
+		if t, err := time.Parse(time.RFC3339, fiStr); err == nil {
+			fechaInicio = &t
+		} else if t, err := time.Parse("2006-01-02", fiStr); err == nil {
+			fechaInicio = &t
+		}
+	}
+	if ffStr := c.Query("fecha_fin"); ffStr != "" {
+		if t, err := time.Parse(time.RFC3339, ffStr); err == nil {
+			fechaFin = &t
+		} else if t, err := time.Parse("2006-01-02", ffStr); err == nil {
+			tEnd := t.Add(24*time.Hour - time.Second)
+			fechaFin = &tEnd
+		}
+	}
+
 	filtros := repository.ModeracionFiltros{
 		IDModerador:  c.Query("id_moderador"),
 		Accion:       c.Query("accion"),
 		TipoObjetivo: c.Query("tipo_objetivo"),
+		Search:       c.Query("search"),
+		FechaInicio:  fechaInicio,
+		FechaFin:     fechaFin,
 		Page:         page,
 		Limit:        limit,
 	}

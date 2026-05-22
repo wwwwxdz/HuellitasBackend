@@ -10,5 +10,5 @@ type CrearDenunciaRequest struct {
 
 // UpdateEstadoDenunciaRequest es el body para que un moderador/admin actualice el estado de una denuncia.
 type UpdateEstadoDenunciaRequest struct {
-	Estado string `json:"estado" binding:"required,oneof=revisada descartada" example:"revisada"`
+	Estado string `json:"estado" binding:"required,oneof=revisada descartada castigada" example:"revisada"`
 }

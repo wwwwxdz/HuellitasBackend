@@ -6,6 +6,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -78,10 +79,30 @@ func (h *DenunciaHandler) GetAll(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 
+	var fechaInicio, fechaFin *time.Time
+	if fiStr := c.Query("fecha_inicio"); fiStr != "" {
+		if t, err := time.Parse(time.RFC3339, fiStr); err == nil {
+			fechaInicio = &t
+		} else if t, err := time.Parse("2006-01-02", fiStr); err == nil {
+			fechaInicio = &t
+		}
+	}
+	if ffStr := c.Query("fecha_fin"); ffStr != "" {
+		if t, err := time.Parse(time.RFC3339, ffStr); err == nil {
+			fechaFin = &t
+		} else if t, err := time.Parse("2006-01-02", ffStr); err == nil {
+			tEnd := t.Add(24*time.Hour - time.Second)
+			fechaFin = &tEnd
+		}
+	}
+
 	filtros := repository.DenunciaFiltros{
 		TipoObjetivo: c.Query("tipo_objetivo"),
 		IDObjetivo:   c.Query("id_objetivo"),
 		Estado:       c.Query("estado"),
+		Search:       c.Query("search"),
+		FechaInicio:  fechaInicio,
+		FechaFin:     fechaFin,
 		Page:         page,
 		Limit:        limit,
 	}

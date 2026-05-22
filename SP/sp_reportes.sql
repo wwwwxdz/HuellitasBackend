@@ -51,6 +51,7 @@ BEGIN
             rm.id_raza,
             rm.ubicacion
         FROM reporte_mascotas rm
+        WHERE rm.eliminado = 0
         
         UNION ALL
         
@@ -71,6 +72,7 @@ BEGIN
         FROM compartido_reportes c
         JOIN reporte_mascotas rm ON rm.id_reporte_mascota = c.id_reporte_mascota
         JOIN usuarios u ON u.id_usuario = c.id_usuario
+        WHERE rm.eliminado = 0
     )
     SELECT 
         f.id_reporte_mascota,
@@ -222,6 +224,7 @@ BEGIN
         (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1)
     FROM reporte_mascotas rm
     WHERE rm.esta_archivado = false
+    AND rm.eliminado = 0
     AND ST_Y(rm.ubicacion::geometry) BETWEEN p_min_lat AND p_max_lat
     AND ST_X(rm.ubicacion::geometry) BETWEEN p_min_lng AND p_max_lng
     AND (
@@ -280,6 +283,7 @@ BEGIN
     JOIN reporte_mascotas rm ON rm.id_reporte_mascota = lr.id_reporte_mascota
     WHERE lr.id_usuario = p_id_usuario_like 
     AND rm.esta_archivado = false
+    AND rm.eliminado = 0
     AND (p_start_date IS NULL OR lr.creado_en::DATE >= p_start_date)
     AND (p_end_date IS NULL OR lr.creado_en::DATE <= p_end_date)
     ORDER BY lr.creado_en DESC

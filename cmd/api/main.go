@@ -209,7 +209,7 @@ func main() {
 	moderacionHandler := handlers.NewModeracionHandler(moderacionUC)
 
 	denunciaRepo := persistence.NewPostgresDenunciaRepository(db)
-	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo, chatRepo)
+	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo, chatRepo, notifUC)
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	geoProvider := service.NewNominatimService("HuellitasApp/1.0 (contacto: admin@huellitas.com)")

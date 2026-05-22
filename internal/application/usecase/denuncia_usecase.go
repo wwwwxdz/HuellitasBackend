@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 )
@@ -28,6 +29,7 @@ type denunciaUseCase struct {
 	reporteRepo    repository.ReporteMascotaRepository
 	comentarioRepo repository.ComentarioRepository
 	chatRepo       repository.ChatRepository
+	notifUC        NotificacionUseCase
 }
 
 func NewDenunciaUseCase(
@@ -36,6 +38,7 @@ func NewDenunciaUseCase(
 	reporteRepo repository.ReporteMascotaRepository,
 	comentarioRepo repository.ComentarioRepository,
 	chatRepo repository.ChatRepository,
+	notifUC NotificacionUseCase,
 ) DenunciaUseCase {
 	return &denunciaUseCase{
 		repo:           repo,
@@ -43,6 +46,7 @@ func NewDenunciaUseCase(
 		reporteRepo:    reporteRepo,
 		comentarioRepo: comentarioRepo,
 		chatRepo:       chatRepo,
+		notifUC:        notifUC,
 	}
 }
 
@@ -97,11 +101,36 @@ func (uc *denunciaUseCase) GetByID(ctx context.Context, id string) (*entity.Denu
 }
 
 func (uc *denunciaUseCase) UpdateEstado(ctx context.Context, id string, estado string) error {
-	_, err := uc.repo.GetByID(ctx, id)
+	d, err := uc.repo.GetByID(ctx, id)
 	if err != nil {
 		return errors.New("denuncia no encontrada")
 	}
-	return uc.repo.UpdateEstado(ctx, id, estado)
+	
+	if err := uc.repo.UpdateEstado(ctx, id, estado); err != nil {
+		return err
+	}
+
+	// Si se marca como revisada, notificar al denunciante
+	if estado == entity.DenunciaRevisada {
+		uc.enriquecerDenuncia(ctx, d)
+		nombreDenunciado := d.ObjetivoUsuarioNombre
+		if nombreDenunciado == "" {
+			nombreDenunciado = "el usuario reportado"
+		}
+		
+		mensaje := fmt.Sprintf("Tu reporte hacia %s ha sido revisado por nuestro equipo de moderación.", nombreDenunciado)
+		
+		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			IDUsuario:   d.IDDenunciante,
+			IDActor:     "",
+			Tipo:        "MODERACION",
+			Mensaje:     mensaje,
+			EntidadTipo: "DENUNCIA",
+			IDEntidad:   d.IDDenuncia,
+		})
+	}
+
+	return nil
 }
 
 func (uc *denunciaUseCase) enriquecerDenuncia(ctx context.Context, d *entity.Denuncia) {

@@ -13,6 +13,7 @@ const (
 // Estados de la denuncia
 const (
 	DenunciaPendiente  = "pendiente"
+	DenunciaCastigada  = "castigada"
 	DenunciaRevisada   = "revisada"
 	DenunciaDescartada = "descartada"
 )

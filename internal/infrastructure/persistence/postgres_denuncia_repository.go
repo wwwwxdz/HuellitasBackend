@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
@@ -54,10 +55,23 @@ func (r *postgresDenunciaRepository) GetAll(ctx context.Context, filtros reposit
 		query = query.Where("id_objetivo = ?", filtros.IDObjetivo)
 	}
 	if filtros.Estado != "" {
-		query = query.Where("estado = ?", filtros.Estado)
+		if filtros.Estado == "pendiente" {
+			query = query.Where("estado IN ?", []string{"pendiente", "castigada"})
+		} else {
+			query = query.Where("estado = ?", filtros.Estado)
+		}
 	}
 	if filtros.IDDenunciante != "" {
 		query = query.Where("id_denunciante = ?", filtros.IDDenunciante)
+	}
+	if filtros.Search != "" {
+		query = query.Where("motivo ILIKE ? OR descripcion ILIKE ?", "%"+filtros.Search+"%", "%"+filtros.Search+"%")
+	}
+	if filtros.FechaInicio != nil {
+		query = query.Where("creado_en >= ?", filtros.FechaInicio)
+	}
+	if filtros.FechaFin != nil {
+		query = query.Where("creado_en <= ?", filtros.FechaFin)
 	}
 
 	query.Count(&total)
@@ -73,11 +87,11 @@ func (r *postgresDenunciaRepository) GetAll(ctx context.Context, filtros reposit
 }
 
 func (r *postgresDenunciaRepository) ExisteDenuncia(ctx context.Context, idDenunciante, tipoObjetivo, idObjetivo string) (bool, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).
-		Where("id_denunciante = ? AND tipo_objetivo = ? AND id_objetivo = ?", idDenunciante, tipoObjetivo, idObjetivo).
-		Count(&count).Error
-	return count > 0, err
+	var existe bool
+	err := r.db.WithContext(ctx).
+		Raw("SELECT fn_existe_denuncia_reciente(?, ?, ?)", idDenunciante, tipoObjetivo, idObjetivo).
+		Scan(&existe).Error
+	return existe, err
 }
 
 func (r *postgresDenunciaRepository) UpdateEstado(ctx context.Context, id string, estado string) error {

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 	"mascotas/internal/domain/entity"
 )
 
@@ -10,6 +11,9 @@ type ModeracionFiltros struct {
 	Accion       string
 	TipoObjetivo string
 	Revertido    *bool
+	Search       string
+	FechaInicio   *time.Time
+	FechaFin      *time.Time
 	Page         int
 	Limit        int
 }

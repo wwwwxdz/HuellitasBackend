@@ -2,16 +2,20 @@ package repository
 
 import (
 	"context"
+	"time"
 	"mascotas/internal/domain/entity"
 )
 
 type DenunciaFiltros struct {
-	TipoObjetivo string
-	IDObjetivo   string
-	Estado       string
+	TipoObjetivo  string
+	IDObjetivo    string
+	Estado        string
 	IDDenunciante string
-	Page         int
-	Limit        int
+	Search        string
+	FechaInicio   *time.Time
+	FechaFin      *time.Time
+	Page          int
+	Limit         int
 }
 
 type DenunciaRepository interface {
