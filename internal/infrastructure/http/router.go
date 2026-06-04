@@ -1,6 +1,9 @@
 package http
 
 import (
+	"os"
+	"strings"
+
 	"mascotas/internal/domain/repository"
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/http/middleware"
@@ -15,13 +18,25 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
-	// Configuración de CORS más robusta
+	// Configuración de CORS dinámica y escalable por variables de entorno
+	allowedOriginsEnv := os.Getenv("ALLOWED_ORIGINS")
+	var allowedOrigins []string
+	if allowedOriginsEnv != "" {
+		allowedOrigins = strings.Split(allowedOriginsEnv, ",")
+		for i, origin := range allowedOrigins {
+			allowedOrigins[i] = strings.TrimSpace(origin)
+		}
+	} else {
+		// Fallbacks por defecto si no está configurada la variable
+		allowedOrigins = []string{
+			"http://localhost:4200",
+			"http://localhost:4201",
+			"https://huellitasalrescate.netlify.app",
+		}
+	}
+
 	r.Use(cors.New(cors.Config{
-		AllowOriginFunc: func(origin string) bool {
-			// Permitir cualquier origen dinámicamente (Netlify, Flutter mobile, etc.)
-			// Esto es seguro y mantiene la compatibilidad con AllowCredentials: true
-			return true
-		},
+		AllowOrigins:     allowedOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin"},
 		ExposeHeaders:    []string{"Content-Length"},
