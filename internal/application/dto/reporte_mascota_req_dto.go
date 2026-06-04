@@ -20,6 +20,8 @@ type CreateReporteMascotaRequest struct {
 	Provincia                 string  `json:"provincia"`
 	Distrito                  string  `json:"distrito"`
 	Imagenes                  []string `json:"imagenes"`
+	Collar                    *bool    `json:"collar"`
+	CollarColor               *string  `json:"collar_color"`
 }
 
 // UpdateReporteMascotaRequest define los campos que se pueden actualizar en un reporte.
@@ -43,4 +45,6 @@ type UpdateReporteMascotaRequest struct {
 	Provincia                 string  `json:"provincia"`
 	Distrito                  string  `json:"distrito"`
 	Imagenes                  []string `json:"imagenes"`
+	Collar                    *bool    `json:"collar"`
+	CollarColor               *string  `json:"collar_color"`
 }

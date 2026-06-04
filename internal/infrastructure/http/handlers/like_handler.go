@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/repository"
 	"net/http"
@@ -36,15 +37,22 @@ func (h *LikeHandler) Toggle(c *gin.Context) {
 	}
 	idUsuario := idUsuarioRaw.(string)
 
+	fmt.Printf("[DEBUG LIKE] idUsuario: %q, idReporte: %q\n", idUsuario, idReporte)
+
 	liked, total, err := h.useCase.Toggle(c.Request.Context(), idUsuario, idReporte)
 	if err != nil {
+		fmt.Printf("[DEBUG LIKE ERROR] %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
+	fmt.Printf("[DEBUG LIKE RESULT] liked: %t, total: %d\n", liked, total)
+
 	c.JSON(http.StatusOK, gin.H{
-		"liked": liked,
-		"total": total,
+		"liked":             liked,
+		"total":             total,
+		"liked_por_usuario": liked,
+		"total_likes":       total,
 	})
 }
 
@@ -78,8 +86,10 @@ func (h *LikeHandler) GetLikes(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"total": total,
-		"liked": liked,
+		"total":             total,
+		"liked":             liked,
+		"total_likes":       total,
+		"liked_por_usuario": liked,
 	})
 }
 

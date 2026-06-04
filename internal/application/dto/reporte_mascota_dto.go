@@ -37,11 +37,17 @@ type ReporteMascotaDTO struct {
 	CreadoEnFeed        time.Time          `json:"creado_en_feed,omitempty"`
 	EstaCompartido      bool               `json:"esta_compartido"`
 	TotalCompartidos    int                `json:"total_compartidos"`
+	Collar                    *bool              `json:"collar"`
+	CollarColor               *string            `json:"collar_color"`
 }
 
 type ReporteMascotaSimplificadoDTO struct {
 	IDReporteMascota  string            `json:"id_reporte_mascota"`
 	Nombre            string            `json:"nombre"`
+	Tipo              string            `json:"tipo"`
+	Raza              string            `json:"raza"`
+	IDEspecie         string            `json:"id_especie"`
+	IDRaza            string            `json:"id_raza"`
 	Estado            int               `json:"estado"`
 	Ubicacion         string            `json:"ubicacion"`
 	Departamento      string            `json:"departamento"`
@@ -62,6 +68,8 @@ type ReporteMascotaSimplificadoDTO struct {
 	CreadoEnFeed        time.Time          `json:"creado_en_feed,omitempty"`
 	EstaCompartido      bool               `json:"esta_compartido"`
 	TotalCompartidos    int                `json:"total_compartidos"`
+	Collar                    *bool              `json:"collar"`
+	CollarColor               *string            `json:"collar_color"`
 }
 
 type ReporteMascotaPuntoMapaDTO struct {

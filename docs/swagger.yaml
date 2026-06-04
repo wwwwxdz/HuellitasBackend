@@ -578,6 +578,10 @@ definitions:
         type: string
       estado:
         type: integer
+      id_especie:
+        type: string
+      id_raza:
+        type: string
       id_reporte_mascota:
         type: string
       imagen_principal:
@@ -591,6 +595,10 @@ definitions:
       nombre:
         type: string
       provincia:
+        type: string
+      raza:
+        type: string
+      tipo:
         type: string
       total_comentarios:
         type: integer

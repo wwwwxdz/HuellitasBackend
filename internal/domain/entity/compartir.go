@@ -10,7 +10,8 @@ type Compartir struct {
 	CreadoEn         time.Time `gorm:"column:creado_en;default:now()" json:"creado_en"`
 
 	// Relaciones opcionales
-	Usuario Usuario `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"usuario,omitempty"`
+	Usuario        Usuario        `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"usuario,omitempty"`
+	ReporteMascota ReporteMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"reporte_mascota,omitempty"`
 }
 
 // TableName fuerza el nombre de la tabla en base de datos

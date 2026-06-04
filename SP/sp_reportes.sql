@@ -124,11 +124,12 @@ $$ LANGUAGE plpgsql;
 
 -- CREAR REPORTE: Atómico con PostGIS e imágenes
 DROP FUNCTION IF EXISTS fn_crear_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[]);
+DROP FUNCTION IF EXISTS fn_crear_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[], boolean, text);
 CREATE OR REPLACE FUNCTION fn_crear_reporte(
     p_id_usuario UUID, p_id_especie UUID, p_id_raza UUID, p_nombre TEXT, p_descripcion TEXT,
     p_estado BIGINT, p_lat NUMERIC, p_lng NUMERIC, p_ubicacion TEXT, p_radio NUMERIC,
     p_fecha TEXT, p_hora TEXT, p_depto TEXT, p_prov TEXT, p_dist TEXT,
-    p_caracteristicas JSONB, p_imagenes TEXT[]
+    p_caracteristicas JSONB, p_imagenes TEXT[], p_collar BOOLEAN, p_collar_color TEXT
 )
 RETURNS UUID AS $$
 DECLARE
@@ -138,11 +139,13 @@ BEGIN
     INSERT INTO reporte_mascotas (
         id_reporte_mascota, id_usuario, id_especie, id_raza, nombre, descripcion, estado,
         latitud, longitud, ubicacion, direccion, radio, fecha_avistamiento, hora_avistamiento,
-        departamento, provincia, distrito, caracteristicas, esta_archivado, creado_en
+        departamento, provincia, distrito, caracteristicas, esta_archivado, creado_en,
+        collar, collar_color
     ) VALUES (
         v_id_reporte, p_id_usuario, p_id_especie, p_id_raza, p_nombre, p_descripcion, p_estado,
         p_lat, p_lng, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_ubicacion, p_radio, p_fecha, p_hora,
-        p_depto, p_prov, p_dist, p_caracteristicas, false, NOW()
+        p_depto, p_prov, p_dist, p_caracteristicas, false, NOW(),
+        p_collar, p_collar_color
     );
 
     IF p_imagenes IS NOT NULL THEN
@@ -158,11 +161,12 @@ $$ LANGUAGE plpgsql;
 
 -- ACTUALIZAR REPORTE
 DROP FUNCTION IF EXISTS fn_actualizar_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[], boolean);
+DROP FUNCTION IF EXISTS fn_actualizar_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[], boolean, boolean, text);
 CREATE OR REPLACE FUNCTION fn_actualizar_reporte(
     p_id_reporte UUID, p_id_especie UUID, p_id_raza UUID, p_nombre TEXT, p_descripcion TEXT,
     p_estado BIGINT, p_lat NUMERIC, p_lng NUMERIC, p_ubicacion_txt TEXT, p_radio NUMERIC,
     p_fecha TEXT, p_hora TEXT, p_depto TEXT, p_prov TEXT, p_dist TEXT,
-    p_caracteristicas JSONB, p_imagenes TEXT[], p_archivado BOOLEAN
+    p_caracteristicas JSONB, p_imagenes TEXT[], p_archivado BOOLEAN, p_collar BOOLEAN, p_collar_color TEXT
 )
 RETURNS VOID AS $$
 BEGIN
@@ -173,7 +177,8 @@ BEGIN
         direccion = p_ubicacion_txt,
         radio = p_radio, fecha_avistamiento = p_fecha, hora_avistamiento = p_hora,
         departamento = p_depto, provincia = p_prov, distrito = p_dist,
-        caracteristicas = p_caracteristicas, esta_archivado = p_archivado, actualizado_en = NOW()
+        caracteristicas = p_caracteristicas, esta_archivado = p_archivado, actualizado_en = NOW(),
+        collar = p_collar, collar_color = p_collar_color
     WHERE id_reporte_mascota = p_id_reporte;
 
     -- Actualización simple de imágenes (borrar y re-insertar para simplicidad en este SP)
@@ -227,6 +232,12 @@ BEGIN
     AND rm.eliminado = 0
     AND ST_Y(rm.ubicacion::geometry) BETWEEN p_min_lat AND p_max_lat
     AND ST_X(rm.ubicacion::geometry) BETWEEN p_min_lng AND p_max_lng
+    -- Filtrado radial exacto para evitar mostrar puntos en las esquinas fuera del círculo visible
+    AND ST_DWithin(
+        rm.ubicacion, 
+        ST_SetSRID(ST_Point((p_min_lng + p_max_lng) / 2.0, (p_min_lat + p_max_lat) / 2.0), 4326)::geography, 
+        ((p_max_lat - p_min_lat) / 2.0) * 111000.0
+    )
     AND (
         p_estado IS NULL 
         OR p_estado = 0 

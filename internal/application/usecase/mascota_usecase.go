@@ -25,6 +25,7 @@ type ReporteMascotaUseCase interface {
 	GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error)
 	Compartir(ctx context.Context, idUsuario, idReporte string) error
 	Descompartir(ctx context.Context, idUsuario, idReporte string) error
+	GetCompartidosPorUsuario(ctx context.Context, idUsuario string) ([]entity.Compartir, error)
 }
 
 type reporteMascotaUseCase struct {
@@ -444,4 +445,8 @@ func (uc *reporteMascotaUseCase) Compartir(ctx context.Context, idUsuario, idRep
 
 func (uc *reporteMascotaUseCase) Descompartir(ctx context.Context, idUsuario, idReporte string) error {
 	return uc.compartirRepo.Descompartir(ctx, idUsuario, idReporte)
+}
+
+func (uc *reporteMascotaUseCase) GetCompartidosPorUsuario(ctx context.Context, idUsuario string) ([]entity.Compartir, error) {
+	return uc.compartirRepo.CompartidosPorUsuario(ctx, idUsuario)
 }

@@ -49,6 +49,8 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		Departamento:              req.Departamento,
 		Provincia:                 req.Provincia,
 		Distrito:                  req.Distrito,
+		Collar:                    req.Collar,
+		CollarColor:               req.CollarColor,
 	}
 
 	if req.Latitud != 0 && req.Longitud != 0 {
@@ -201,6 +203,8 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		Departamento:              req.Departamento,
 		Provincia:                 req.Provincia,
 		Distrito:                  req.Distrito,
+		Collar:                    req.Collar,
+		CollarColor:               req.CollarColor,
 	}
 
 	if req.Latitud != 0 && req.Longitud != 0 {
@@ -426,4 +430,16 @@ func (h *ReporteMascotaHandler) Descompartir(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Compartido eliminado correctamente"})
+}
+
+func (h *ReporteMascotaHandler) CompartidosPorUsuario(c *gin.Context) {
+	idUsuario := c.Param("id")
+
+	compartidos, err := h.useCase.GetCompartidosPorUsuario(c.Request.Context(), idUsuario)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, compartidos)
 }

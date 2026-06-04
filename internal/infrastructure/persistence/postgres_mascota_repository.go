@@ -35,7 +35,7 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 
 	var idReporte string
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDUsuario,
 		nilIfEmpty(reporte.IDEspecie),
 		nilIfEmpty(reporte.IDRaza),
@@ -53,6 +53,8 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 		reporte.Distrito,
 		reporte.Caracteristicas,
 		pq.Array(imagenes),
+		reporte.Collar,
+		reporte.CollarColor,
 	).Scan(&idReporte).Error
 
 	if err == nil {
@@ -224,38 +226,19 @@ func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repos
 }
 
 func (r *postgresReporteMascotaRepository) GetDashboardStats(ctx context.Context) (*repository.AdminDashboardStats, error) {
-	var result struct {
-		TotalUsuarios      int64  `gorm:"column:total_usuarios"`
-		UsuariosActivos24h int64  `gorm:"column:usuarios_activos_24h"`
-		TotalReportes      int64  `gorm:"column:total_reportes"`
-		ReportesHoy        int64  `gorm:"column:reportes_hoy"`
-		MascotasReunidas   int64  `gorm:"column:mascotas_reunidas"`
-		EspeciesPopulares  []byte `gorm:"column:especies_populares"`
-		ReportesPorEstado  []byte `gorm:"column:reportes_por_estado"`
-	}
-
-	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_resumen_dashboard()").Scan(&result).Error
+	var jsonStr string
+	err := r.db.WithContext(ctx).Raw("SELECT fn_obtener_estadisticas_dashboard()").Scan(&jsonStr).Error
 	if err != nil {
 		return nil, err
 	}
 
-	stats := &repository.AdminDashboardStats{
-		TotalUsuarios:      result.TotalUsuarios,
-		UsuariosActivos24h: result.UsuariosActivos24h,
-		TotalReportes:      result.TotalReportes,
-		ReportesHoy:        result.ReportesHoy,
-		MascotasReunidas:   result.MascotasReunidas,
+	var stats repository.AdminDashboardStats
+	err = json.Unmarshal([]byte(jsonStr), &stats)
+	if err != nil {
+		return nil, err
 	}
 
-	// Decodificar JSONB
-	if len(result.EspeciesPopulares) > 0 {
-		_ = json.Unmarshal(result.EspeciesPopulares, &stats.EspeciesPopulares)
-	}
-	if len(result.ReportesPorEstado) > 0 {
-		_ = json.Unmarshal(result.ReportesPorEstado, &stats.ReportesPorEstado)
-	}
-
-	return stats, nil
+	return &stats, nil
 }
 
 func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {
@@ -288,7 +271,7 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 	}
 
 	return r.db.WithContext(ctx).Exec(
-		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDReporteMascota,
 		nilIfEmpty(reporte.IDEspecie),
 		nilIfEmpty(reporte.IDRaza),
@@ -307,6 +290,8 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 		reporte.Caracteristicas,
 		pq.Array(imagenes),
 		reporte.EstaArchivado,
+		reporte.Collar,
+		reporte.CollarColor,
 	).Error
 }
 

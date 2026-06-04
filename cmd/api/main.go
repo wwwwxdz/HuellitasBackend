@@ -146,6 +146,10 @@ func main() {
 	razaUC := usecase.NewRazaUseCase(razaRepo)
 	razaHandler := handlers.NewRazaHandler(razaUC)
 
+	colorRepo := persistence.NewPostgresColorRepository(db)
+	colorUC := usecase.NewColorUseCase(colorRepo)
+	colorHandler := handlers.NewColorHandler(colorUC)
+
 	reporteRepo := persistence.NewPostgresReporteMascotaRepository(db)
 	historialRepo := persistence.NewPostgresHistorialRepository(db)
 	compartirRepo := persistence.NewPostgresCompartirRepository(db)
@@ -217,13 +221,14 @@ func main() {
 	locationHandler := handlers.NewLocationHandler(locationUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, locationHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, locationHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
+	// Recarga automática de Stored Procedures
 	log.Printf("Server running on port %s", port)
 	if err := r.Run(":" + port); err != nil {
 		log.Fatal("Failed to run server:", err)

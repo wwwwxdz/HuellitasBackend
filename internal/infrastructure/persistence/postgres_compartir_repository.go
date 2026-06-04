@@ -51,3 +51,42 @@ func (r *postgresCompartirRepository) ObtenerTotalCompartidos(ctx context.Contex
 		Count(&count).Error
 	return int(count), err
 }
+
+func (r *postgresCompartirRepository) CompartidosPorUsuario(ctx context.Context, idUsuario string) ([]entity.Compartir, error) {
+	var compartidos []entity.Compartir
+	if err := r.db.WithContext(ctx).
+		Where("id_usuario = ?", idUsuario).
+		Preload("ReporteMascota").
+		Preload("ReporteMascota.Imagenes").
+		Preload("ReporteMascota.Usuario").
+		Order("creado_en DESC").
+		Find(&compartidos).Error; err != nil {
+		return nil, err
+	}
+
+	// Agregar conteos de likes y comentarios a cada reporte y verificar si el usuario le dio like
+	for i := range compartidos {
+		idReporte := compartidos[i].IDReporteMascota
+
+		var totalLikes int64
+		r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
+			Where("id_reporte_mascota = ?", idReporte).
+			Count(&totalLikes)
+		compartidos[i].ReporteMascota.TotalLikes = int(totalLikes)
+
+		var totalComentarios int64
+		r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+			Where("id_reporte_mascota = ? AND esta_eliminado = false", idReporte).
+			Count(&totalComentarios)
+		compartidos[i].ReporteMascota.TotalComentarios = int(totalComentarios)
+
+		var likedCount int64
+		r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
+			Where("id_usuario = ? AND id_reporte_mascota = ?", idUsuario, idReporte).
+			Count(&likedCount)
+		compartidos[i].ReporteMascota.LikedPorUsuario = likedCount > 0
+		compartidos[i].ReporteMascota.EstaCompartido = true
+	}
+
+	return compartidos, nil
+}

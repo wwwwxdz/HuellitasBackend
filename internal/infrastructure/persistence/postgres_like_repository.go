@@ -17,22 +17,21 @@ func NewPostgresLikeRepository(db *gorm.DB) repository.LikeRepository {
 
 // Toggle da o quita el like. Devuelve si quedó con like y el total actual.
 func (r *postgresLikeRepository) Toggle(ctx context.Context, idUsuario, idReporte string) (bool, int64, error) {
-	var result struct {
-		NuevoTotal  int64 `gorm:"column:nuevo_total"`
-		EstaLikeado bool  `gorm:"column:esta_likeado"`
-	}
+	var totalLikes int64
+	var likedPorUsuario bool
 
-	err := r.db.WithContext(ctx).Raw(
-		"SELECT * FROM fn_toggle_like_reporte(?, ?)",
+	row := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM public.fn_toggle_like_reporte(?, ?)",
 		idReporte,
 		idUsuario,
-	).Scan(&result).Error
+	).Row()
 
+	err := row.Scan(&totalLikes, &likedPorUsuario)
 	if err != nil {
 		return false, 0, err
 	}
 
-	return result.EstaLikeado, result.NuevoTotal, nil
+	return likedPorUsuario, totalLikes, nil
 }
 
 func (r *postgresLikeRepository) Count(ctx context.Context, idReporte string) (int64, error) {
