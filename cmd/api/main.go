@@ -81,6 +81,14 @@ func main() {
 		log.Printf("Warning: no se pudo habilitar la extensión vector: %v", err)
 	}
 
+	// Asegurar columnas de recompensa en la tabla antes de cargar SPs
+	if err := db.Exec("ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS recompensa boolean DEFAULT false").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna recompensa: %v", err)
+	}
+	if err := db.Exec("ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS monto_recompensa numeric DEFAULT 0").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna monto_recompensa: %v", err)
+	}
+
 	// Ejecutar scripts SQL de funciones/stored procedures de la carpeta SP
 	sqlFiles, err := filepath.Glob("SP/*.sql")
 	if err != nil {

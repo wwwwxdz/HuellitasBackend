@@ -36,6 +36,8 @@ type ReporteMascota struct {
 	Caracteristicas   json.RawMessage `gorm:"column:caracteristicas;type:jsonb;not null" json:"caracteristicas"`
 	Collar            *bool           `gorm:"column:collar;default:false" json:"collar"`
 	CollarColor       *string         `gorm:"column:collar_color" json:"collar_color"`
+	Recompensa        *bool           `gorm:"column:recompensa;default:false" json:"recompensa"`
+	MontoRecompensa   float64         `gorm:"column:monto_recompensa;type:numeric;default:0" json:"monto_recompensa"`
 	CreadoEn          time.Time       `gorm:"column:creado_en;autoCreateTime" json:"creado_en"`
 	ActualizadoEn     time.Time       `gorm:"column:actualizado_en;autoUpdateTime" json:"actualizado_en"`
 	Eliminado         int             `gorm:"column:eliminado;default:0" json:"eliminado"`

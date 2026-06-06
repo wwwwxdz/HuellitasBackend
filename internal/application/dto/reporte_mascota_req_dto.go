@@ -22,6 +22,8 @@ type CreateReporteMascotaRequest struct {
 	Imagenes                  []string `json:"imagenes"`
 	Collar                    *bool    `json:"collar"`
 	CollarColor               *string  `json:"collar_color"`
+	Recompensa                *bool    `json:"recompensa"`
+	MontoRecompensa           float64  `json:"monto_recompensa"`
 }
 
 // UpdateReporteMascotaRequest define los campos que se pueden actualizar en un reporte.
@@ -47,4 +49,6 @@ type UpdateReporteMascotaRequest struct {
 	Imagenes                  []string `json:"imagenes"`
 	Collar                    *bool    `json:"collar"`
 	CollarColor               *string  `json:"collar_color"`
+	Recompensa                *bool    `json:"recompensa"`
+	MontoRecompensa           float64  `json:"monto_recompensa"`
 }

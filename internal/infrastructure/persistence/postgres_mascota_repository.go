@@ -35,7 +35,7 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 
 	var idReporte string
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDUsuario,
 		nilIfEmpty(reporte.IDEspecie),
 		nilIfEmpty(reporte.IDRaza),
@@ -55,6 +55,8 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 		pq.Array(imagenes),
 		reporte.Collar,
 		reporte.CollarColor,
+		reporte.Recompensa,
+		reporte.MontoRecompensa,
 	).Scan(&idReporte).Error
 
 	if err == nil {
@@ -271,7 +273,7 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 	}
 
 	return r.db.WithContext(ctx).Exec(
-		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDReporteMascota,
 		nilIfEmpty(reporte.IDEspecie),
 		nilIfEmpty(reporte.IDRaza),
@@ -292,6 +294,8 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 		reporte.EstaArchivado,
 		reporte.Collar,
 		reporte.CollarColor,
+		reporte.Recompensa,
+		reporte.MontoRecompensa,
 	).Error
 }
 

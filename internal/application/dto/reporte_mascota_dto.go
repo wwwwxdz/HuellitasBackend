@@ -39,6 +39,8 @@ type ReporteMascotaDTO struct {
 	TotalCompartidos    int                `json:"total_compartidos"`
 	Collar                    *bool              `json:"collar"`
 	CollarColor               *string            `json:"collar_color"`
+	Recompensa                *bool              `json:"recompensa"`
+	MontoRecompensa           float64            `json:"monto_recompensa"`
 }
 
 type ReporteMascotaSimplificadoDTO struct {
@@ -70,6 +72,8 @@ type ReporteMascotaSimplificadoDTO struct {
 	TotalCompartidos    int                `json:"total_compartidos"`
 	Collar                    *bool              `json:"collar"`
 	CollarColor               *string            `json:"collar_color"`
+	Recompensa                *bool              `json:"recompensa"`
+	MontoRecompensa           float64            `json:"monto_recompensa"`
 }
 
 type ReporteMascotaPuntoMapaDTO struct {

@@ -51,6 +51,8 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		Distrito:                  req.Distrito,
 		Collar:                    req.Collar,
 		CollarColor:               req.CollarColor,
+		Recompensa:                req.Recompensa,
+		MontoRecompensa:           req.MontoRecompensa,
 	}
 
 	if req.Latitud != 0 && req.Longitud != 0 {
@@ -205,6 +207,8 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		Distrito:                  req.Distrito,
 		Collar:                    req.Collar,
 		CollarColor:               req.CollarColor,
+		Recompensa:                req.Recompensa,
+		MontoRecompensa:           req.MontoRecompensa,
 	}
 
 	if req.Latitud != 0 && req.Longitud != 0 {

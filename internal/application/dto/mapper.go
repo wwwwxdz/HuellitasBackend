@@ -255,6 +255,8 @@ func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
 		TotalCompartidos:          r.TotalCompartidos,
 		Collar:                    r.Collar,
 		CollarColor:               r.CollarColor,
+		Recompensa:                r.Recompensa,
+		MontoRecompensa:           r.MontoRecompensa,
 	}
 }
 
@@ -289,6 +291,8 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		TotalCompartidos:    r.TotalCompartidos,
 		Collar:            dto.Collar,
 		CollarColor:       dto.CollarColor,
+		Recompensa:        dto.Recompensa,
+		MontoRecompensa:   dto.MontoRecompensa,
 	}
 }
 

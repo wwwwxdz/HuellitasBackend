@@ -18,7 +18,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
-	// Configuración de CORS dinámica y escalable por variables de entorno
+	// Configuración de CORS dinámica y flexible para desarrollo y producción
 	allowedOriginsEnv := os.Getenv("ALLOWED_ORIGINS")
 	var allowedOrigins []string
 	if allowedOriginsEnv != "" {
@@ -26,17 +26,31 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		for i, origin := range allowedOrigins {
 			allowedOrigins[i] = strings.TrimSpace(origin)
 		}
-	} else {
-		// Fallbacks por defecto si no está configurada la variable
-		allowedOrigins = []string{
-			"http://localhost:4200",
-			"http://localhost:4201",
-			"https://huellitasalrescate.netlify.app",
-		}
 	}
 
 	r.Use(cors.New(cors.Config{
-		AllowOrigins:     allowedOrigins,
+		AllowOriginFunc: func(origin string) bool {
+			// 1. Permitir siempre entornos de desarrollo local en cualquier puerto
+			if strings.HasPrefix(origin, "http://localhost:") || 
+			   strings.HasPrefix(origin, "http://127.0.0.1:") || 
+			   strings.Contains(origin, "192.168.") {
+				return true
+			}
+
+			// 2. Permitir el dominio oficial de producción en Netlify
+			if origin == "https://huellitasalrescate.netlify.app" {
+				return true
+			}
+
+			// 3. Permitir orígenes configurados explícitamente en el entorno
+			for _, o := range allowedOrigins {
+				if o == origin {
+					return true
+				}
+			}
+
+			return false
+		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin"},
 		ExposeHeaders:    []string{"Content-Length"},
