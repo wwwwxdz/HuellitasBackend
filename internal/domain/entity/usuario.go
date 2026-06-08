@@ -17,6 +17,7 @@ type Usuario struct {
 	FotoPerfil    string      `json:"foto_perfil"`
 	Bio           string      `json:"bio"`
 	DNIVerificado bool        `gorm:"default:false" json:"dni_verificado"`
+	IsVerificado  bool        `gorm:"column:is_verificado;default:false" json:"is_verificado"`
 	IDRol         string      `gorm:"column:id_role;type:uuid" json:"id_role"`
 	Role          *Role       `gorm:"foreignKey:IDRol" json:"role,omitempty"`
 	Permisos      PermisoList `gorm:"type:jsonb;default:'[]'" json:"permisos"` // Permisos adicionales/específicos del usuario

@@ -22,7 +22,7 @@ func (r *postgresEspecieRepository) Create(ctx context.Context, especie *entity.
 
 func (r *postgresEspecieRepository) GetAll(ctx context.Context) ([]entity.Especie, error) {
 	var especies []entity.Especie
-	err := r.db.WithContext(ctx).Order("nombre ASC").Find(&especies).Error
+	err := r.db.WithContext(ctx).Order("CASE WHEN LOWER(nombre) = 'otros' THEN 1 ELSE 0 END, nombre ASC").Find(&especies).Error
 	return especies, err
 }
 

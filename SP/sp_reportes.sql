@@ -6,6 +6,7 @@
 -- FEED DE MASCOTAS: Con filtrado geoespacial, búsqueda, fechas y metadatos de interacción
 DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, int, int);
 DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, date, date, int, int);
+DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, date, date, int, int, text);
 DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas;
 CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
     p_id_usuario_actual UUID,
@@ -20,7 +21,8 @@ CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
     p_start_date DATE DEFAULT NULL,
     p_end_date DATE DEFAULT NULL,
     p_limit INT DEFAULT 12,
-    p_offset INT DEFAULT 0
+    p_offset INT DEFAULT 0,
+    p_order_by TEXT DEFAULT 'desc'  -- 'asc' = más antiguos, 'desc' = más recientes
 )
 RETURNS TABLE (
     id_reporte_mascota UUID,
@@ -114,9 +116,11 @@ BEGIN
         ST_DWithin(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_radio_metros)
     )
     ORDER BY 
-        CASE WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND p_radio_metros IS NOT NULL THEN 2 ELSE 1 END,
-        distancia_metros ASC,
-        creado_en_feed DESC
+        -- Prioridad 1: si hay geo-filtro activo, ordenar por distancia primero
+        CASE WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND p_radio_metros IS NOT NULL THEN distancia_metros ELSE NULL END ASC NULLS LAST,
+        -- Prioridad 2: orden por fecha según el parámetro del usuario
+        CASE WHEN p_order_by = 'asc'  THEN f.creado_en_feed END ASC,
+        CASE WHEN p_order_by = 'desc' THEN f.creado_en_feed END DESC
     LIMIT p_limit OFFSET p_offset;
 END;
 $$ LANGUAGE plpgsql;

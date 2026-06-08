@@ -8,6 +8,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -71,6 +72,10 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 	}
 
 	if err := h.useCase.Create(c.Request.Context(), &reporte); err != nil {
+		if strings.Contains(err.Error(), "debes verificar tu cuenta") {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -109,6 +114,11 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		}
 	}
 
+	orderBy := c.DefaultQuery("order", "desc")
+	if orderBy != "asc" && orderBy != "desc" {
+		orderBy = "desc"
+	}
+
 	filtros := repository.ReporteFiltros{
 		Search:          c.Query("search"),
 		Estado:          estado,
@@ -125,6 +135,7 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		Latitud:         lat,
 		Longitud:        lng,
 		Radio:           radio,
+		OrderBy:         orderBy,
 		IDUsuarioLike:   c.Query("id_usuario_like"),
 		Page:            page,
 		Limit:           limit,
@@ -313,7 +324,10 @@ func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 	rol, _ := c.Get("rol")
 
-	if err := h.useCase.Delete(c.Request.Context(), id, idUsuario.(string), rol.(string)); err != nil {
+	idUsuarioStr, _ := idUsuario.(string)
+	rolStr, _ := rol.(string)
+
+	if err := h.useCase.Delete(c.Request.Context(), id, idUsuarioStr, rolStr); err != nil {
 		if err.Error() == "no tienes permiso para eliminar este reporte" {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return
@@ -337,7 +351,10 @@ func (h *ReporteMascotaHandler) DeleteBulk(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 	rol, _ := c.Get("rol")
 
-	if err := h.useCase.DeleteBulk(c.Request.Context(), req.IDs, idUsuario.(string), rol.(string)); err != nil {
+	idUsuarioStr, _ := idUsuario.(string)
+	rolStr, _ := rol.(string)
+
+	if err := h.useCase.DeleteBulk(c.Request.Context(), req.IDs, idUsuarioStr, rolStr); err != nil {
 		if err.Error() == "no tienes permiso para eliminar uno de los reportes seleccionados" {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return

@@ -4,8 +4,9 @@ import "time"
 
 // TipoMensaje define los tipos de mensaje soportados.
 const (
-	TipoMensajeTexto   = "texto"
-	TipoMensajeReporte = "reporte"
+	TipoMensajeTexto        = "texto"
+	TipoMensajeReporte      = "reporte"
+	TipoMensajeAvistamiento = "avistamiento"
 )
 
 // Mensaje representa un mensaje dentro de un chat entre usuarios.

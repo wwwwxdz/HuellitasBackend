@@ -194,11 +194,12 @@ func ToChatDTO(c *entity.Chat) *ChatDTO {
 	}
 
 	return &ChatDTO{
-		IDChat:        c.IDChat,
-		CreadoEn:      c.CreadoEn,
-		UsuarioUno:    ToUsuarioPublicoDTO(c.UsuarioUno),
-		UsuarioDos:    ToUsuarioPublicoDTO(c.UsuarioDos),
-		UltimoMensaje: ultimoMensaje,
+		IDChat:          c.IDChat,
+		CreadoEn:        c.CreadoEn,
+		UsuarioUno:      ToUsuarioPublicoDTO(c.UsuarioUno),
+		UsuarioDos:      ToUsuarioPublicoDTO(c.UsuarioDos),
+		UltimoMensaje:   ultimoMensaje,
+		MensajesSinLeer: c.MensajesSinLeer,
 	}
 }
 

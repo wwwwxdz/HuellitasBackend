@@ -49,11 +49,12 @@ type ReporteMascota struct {
 	Direccion         string          `gorm:"column:direccion" json:"direccion"`
 
 	// Relaciones
-	Usuario  Usuario         `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"usuario,omitempty"`
-	Chat     *Chat           `gorm:"foreignKey:IDChat;references:IDChat" json:"chat,omitempty"`
-	Imagenes []ImagenMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"imagenes,omitempty"`
-	Especie  Especie         `gorm:"foreignKey:IDEspecie;references:IDEspecie" json:"especie,omitempty"`
-	Raza     Raza            `gorm:"foreignKey:IDRaza;references:IDRaza" json:"raza,omitempty"`
+	Usuario       Usuario         `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"usuario,omitempty"`
+	Chat          *Chat           `gorm:"foreignKey:IDChat;references:IDChat" json:"chat,omitempty"`
+	Imagenes      []ImagenMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"imagenes,omitempty"`
+	Especie       Especie         `gorm:"foreignKey:IDEspecie;references:IDEspecie" json:"especie,omitempty"`
+	Raza          Raza            `gorm:"foreignKey:IDRaza;references:IDRaza" json:"raza,omitempty"`
+	Avistamientos []Avistamiento  `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"avistamientos,omitempty"`
 
 	// Columnas de caché persistidas en base de datos
 	TotalComentarios int             `gorm:"column:total_comentarios" json:"total_comentarios"`

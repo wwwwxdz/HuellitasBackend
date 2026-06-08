@@ -120,9 +120,10 @@ func (r *postgresChatRepository) GetMisChats(ctx context.Context, idUsuario stri
 		}
 
 		chats[i] = entity.Chat{
-			IDChat:       res.IDChat,
-			IDUsuarioUno: idUno,
-			IDUsuarioDos: idDos,
+			IDChat:          res.IDChat,
+			IDUsuarioUno:    idUno,
+			IDUsuarioDos:    idDos,
+			MensajesSinLeer: res.MensajesSinLeer,
 			UsuarioUno: entity.Usuario{
 				IDUsuario: idUno,
 			},

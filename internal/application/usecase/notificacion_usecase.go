@@ -20,6 +20,7 @@ type NotificacionUseCase interface {
 	ObtenerConteoNoLeidas(ctx context.Context, idUsuario string) (int64, error)
 	OcultarNotificacion(ctx context.Context, idNotificacion string) error
 	EliminarNotificacion(ctx context.Context, idNotificacion string) error
+	OcultarTodasNotificaciones(ctx context.Context, idUsuario string) error
 }
 
 type CrearNotificacionInput struct {
@@ -121,6 +122,8 @@ func (uc *notificacionUseCase) enviarPushFCM(in CrearNotificacionInput) {
 		titulo = "📢 Te mencionaron"
 	case "MENSAJE":
 		titulo = "✉️ Nuevo mensaje"
+	case "AVISTAMIENTO":
+		titulo = "👁️ ¡Nuevo avistamiento!"
 	}
 
 	data := map[string]string{
@@ -209,5 +212,17 @@ func (uc *notificacionUseCase) EliminarNotificacion(ctx context.Context, idNotif
 			Payload: count,
 		})
 	}
+	return nil
+}
+
+func (uc *notificacionUseCase) OcultarTodasNotificaciones(ctx context.Context, idUsuario string) error {
+	if err := uc.repo.SoftDeleteAll(ctx, idUsuario); err != nil {
+		return err
+	}
+	// Enviar conteo 0 por WS
+	uc.hub.NotificarUsuario(idUsuario, ws.NotificacionWSMessage{
+		Tipo:    "CONTEO",
+		Payload: 0,
+	})
 	return nil
 }

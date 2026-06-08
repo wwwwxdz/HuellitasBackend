@@ -14,4 +14,5 @@ type NotificacionRepository interface {
 	GetUnreadCount(ctx context.Context, idUsuario string) (int64, error)
 	SoftDelete(ctx context.Context, idNotificacion string) error
 	HardDelete(ctx context.Context, idNotificacion string) error
+	SoftDeleteAll(ctx context.Context, idUsuario string) error
 }

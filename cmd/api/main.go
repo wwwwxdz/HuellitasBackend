@@ -89,6 +89,47 @@ func main() {
 		log.Printf("Warning: no se pudo añadir la columna monto_recompensa: %v", err)
 	}
 
+	// Asegurar columna is_verificado en la tabla usuarios
+	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS is_verificado boolean DEFAULT false").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna is_verificado: %v", err)
+	}
+
+	// Asegurar tablas de avistamientos
+	if err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS avistamientos (
+			id_avistamiento UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_reporte_mascota UUID NOT NULL,
+			id_usuario_informante UUID NOT NULL,
+			latitud NUMERIC,
+			longitud NUMERIC,
+			radio NUMERIC,
+			fecha_avistamiento TEXT,
+			hora_avistamiento TEXT,
+			ubicacion TEXT,
+			descripcion TEXT,
+			estado TEXT DEFAULT 'pendiente',
+			creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudo crear la tabla avistamientos: %v", err)
+	}
+
+	if err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS imagen_avistamientos (
+			id_imagen_avistamiento UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_avistamiento UUID NOT NULL,
+			url TEXT NOT NULL,
+			creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudo crear la tabla imagen_avistamientos: %v", err)
+	}
+
+	_ = db.Exec("ALTER TABLE avistamientos ADD CONSTRAINT fk_avistamientos_reporte FOREIGN KEY (id_reporte_mascota) REFERENCES reporte_mascotas(id_reporte_mascota) ON DELETE CASCADE").Error
+	_ = db.Exec("ALTER TABLE avistamientos ADD CONSTRAINT fk_avistamientos_usuario FOREIGN KEY (id_usuario_informante) REFERENCES usuarios(id_usuario) ON DELETE CASCADE").Error
+	_ = db.Exec("ALTER TABLE imagen_avistamientos ADD CONSTRAINT fk_imagen_avistamientos_avistamiento FOREIGN KEY (id_avistamiento) REFERENCES avistamientos(id_avistamiento) ON DELETE CASCADE").Error
+
 	// Ejecutar scripts SQL de funciones/stored procedures de la carpeta SP
 	sqlFiles, err := filepath.Glob("SP/*.sql")
 	if err != nil {
@@ -216,6 +257,10 @@ func main() {
 	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo, notifUC)
 	chatHandler := handlers.NewChatHandler(chatUC, usuarioRepo)
 
+	avistamientoRepo := persistence.NewPostgresAvistamientoRepository(db)
+	avistamientoUC := usecase.NewAvistamientoUseCase(avistamientoRepo, reporteRepo, chatRepo, usuarioRepo, notifUC)
+	avistamientoHandler := handlers.NewAvistamientoHandler(avistamientoUC)
+
 	moderacionRepo := persistence.NewPostgresModeracionRepository(db)
 	moderacionUC := usecase.NewModeracionUseCase(moderacionRepo, usuarioRepo, comentarioRepo, reporteRepo)
 	moderacionHandler := handlers.NewModeracionHandler(moderacionUC)
@@ -229,7 +274,7 @@ func main() {
 	locationHandler := handlers.NewLocationHandler(locationUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, locationHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, locationHandler, avistamientoHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

@@ -130,6 +130,14 @@ func geocodificarUbicacion(lat, lon float64) GeocodingResult {
 }
 
 func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
+	// Verificar si el usuario está verificado (solo se restringe al rol de cliente 'user')
+	usuario, err := uc.usuarioRepo.GetByID(ctx, reporte.IDUsuario)
+	if err == nil && usuario != nil {
+		if usuario.Role != nil && usuario.Role.Slug == "user" && !usuario.IsVerificado {
+			return fmt.Errorf("debes verificar tu cuenta antes de poder crear un reporte")
+		}
+	}
+
 	// Validación obligatoria: Al menos una imagen
 	if len(reporte.Imagenes) == 0 {
 		return fmt.Errorf("el reporte debe contener al menos una imagen para ser publicado")

@@ -118,3 +118,12 @@ func (h *NotificacionHandler) Eliminar(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "notificación eliminada"})
 }
+
+func (h *NotificacionHandler) OcultarTodas(c *gin.Context) {
+	idUsuario, _ := c.Get("id_usuario")
+	if err := h.useCase.OcultarTodasNotificaciones(c.Request.Context(), idUsuario.(string)); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "todas las notificaciones eliminadas"})
+}

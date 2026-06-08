@@ -14,7 +14,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, loch *handlers.LocationHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, userRepo repository.UsuarioRepository) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -99,6 +99,9 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			// Compartir (reposts)
 			reportes.POST("/:id/compartir", middleware.JWTAuth(), h.Compartir)
 			reportes.DELETE("/:id/compartir", middleware.JWTAuth(), h.Descompartir)
+			// Avistamientos
+			reportes.POST("/:id/avistamientos", middleware.JWTAuth(), avh.Create)
+			reportes.GET("/:id/avistamientos", middleware.JWTOptional(), avh.GetByReporte)
 		}
 
 		// Likes de comentarios
@@ -171,6 +174,12 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			chats.GET("/:id/ws", chh.ConectarWS)
 		}
 
+		avistamientos := api.Group("/avistamientos")
+		avistamientos.Use(middleware.JWTAuth())
+		{
+			avistamientos.PUT("/:id/estado", avh.UpdateEstado)
+		}
+
 		// Moderación — solo moderadores y admins
 		moderacion := api.Group("/moderacion")
 		moderacion.Use(middleware.JWTAuth())
@@ -200,6 +209,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			notificaciones.GET("/unread-count", nh.GetConteoNoLeidas)
 			notificaciones.PUT("/marcar-leida/:id", nh.MarcarLeida)
 			notificaciones.PUT("/marcar-todas-leidas", nh.MarcarTodasLeidas)
+			notificaciones.DELETE("/limpiar-todas", nh.OcultarTodas)
 			notificaciones.DELETE("/:id", nh.Ocultar)
 			notificaciones.DELETE("/hard-delete/:id", nh.Eliminar)
 			notificaciones.GET("/ws", nh.ConectarWS)
@@ -210,6 +220,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		{
 			especies.GET("", eh.GetAll)
 			especies.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), eh.Create)
+			especies.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), eh.Update)
 			especies.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), eh.Delete)
 		}
 
@@ -217,6 +228,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		{
 			razas.GET("", rzh.GetAll)
 			razas.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Create)
+			razas.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Update)
 			razas.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Delete)
 		}
 

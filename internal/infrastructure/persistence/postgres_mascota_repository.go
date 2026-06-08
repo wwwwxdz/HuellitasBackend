@@ -108,7 +108,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		).Scan(&spResultados).Error
 	} else {
 		err = r.db.WithContext(ctx).Raw(
-			"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			nilIfEmpty(filtros.IDUsuarioActual),
 			nilIfZero(filtros.Latitud),
 			nilIfZero(filtros.Longitud),
@@ -122,6 +122,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 			nilIfEmpty(filtros.EndDate),
 			limit,
 			offset,
+			orderByOrDefault(filtros.OrderBy), // 'desc' = más recientes, 'asc' = más antiguos
 		).Scan(&spResultados).Error
 	}
 
@@ -302,13 +303,13 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
 		Where("id_reporte_mascota = ?", id).
-		Update("eliminado", 1).Error
+		Updates(map[string]interface{}{"eliminado": 1, "esta_archivado": true}).Error
 }
 
 func (r *postgresReporteMascotaRepository) DeleteBulk(ctx context.Context, ids []string) error {
 	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
 		Where("id_reporte_mascota IN ?", ids).
-		Update("eliminado", 1).Error
+		Updates(map[string]interface{}{"eliminado": 1, "esta_archivado": true}).Error
 }
 
 func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {

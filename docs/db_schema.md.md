@@ -20,6 +20,9 @@ erDiagram
     USUARIOS ||--o{ REPORTE_MASCOTAS : "1 Usuario publica Muchos Reportes"
     REPORTE_MASCOTAS ||--o{ IMAGEN_MASCOTA : "1 Reporte tiene Muchas Imágenes"
     REPORTE_MASCOTAS ||--o{ HISTORIAL_REPORTE_MASCOTA : "1 Reporte tiene Mucho Historial"
+    REPORTE_MASCOTAS ||--o{ AVISTAMIENTOS : "1 Reporte tiene Muchos Avistamientos"
+    USUARIOS ||--o{ AVISTAMIENTOS : "1 Usuario informa Muchos Avistamientos"
+    AVISTAMIENTOS ||--o{ IMAGEN_AVISTAMIENTOS : "1 Avistamiento tiene Muchas Imágenes"
     
     %% Interacciones
     USUARIOS ||--o{ COMENTARIO_REPORTES : "1 Usuario escribe Muchos Comentarios"
@@ -80,6 +83,7 @@ Tabla principal de autenticación y perfil de usuario.
 | foto_perfil | text | NULL | URL de foto de perfil |
 | bio | text | NULL | Descripción del usuario |
 | dni_verificado | boolean | DEFAULT false | Si verificó su identidad |
+| is_verificado | boolean | DEFAULT false | Si el usuario está verificado por el sistema |
 | id_role | uuid | NULL, FK → roles | ID del rol asignado |
 | permisos | jsonb | DEFAULT '[]' | Permisos específicos del usuario |
 | esta_baneado | boolean | DEFAULT false | Si está baneado del sistema |
@@ -200,6 +204,35 @@ Auditoría de cambios en los reportes (Snapshots).
 | cambios | jsonb | | Diferencia exacta en JSON |
 | modificado_en | timestamp | AUTO | Fecha y hora del cambio |
 
+### `avistamientos`
+Reporte de avistamientos realizados por usuarios para ayudar a encontrar una mascota.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_avistamiento | uuid | PK, DEFAULT | ID único del avistamiento |
+| id_reporte_mascota | uuid | FK → reporte_mascotas, NOT NULL | ID del reporte de mascota asociado |
+| id_usuario_informante | uuid | FK → usuarios, NOT NULL | ID del usuario que reportó el avistamiento |
+| latitud | numeric | NULL | Latitud geográfica del avistamiento |
+| longitud | numeric | NULL | Longitud geográfica del avistamiento |
+| radio | numeric | NULL | Radio de incertidumbre (metros) |
+| fecha_avistamiento | text | NULL | Fecha en la que ocurrió el avistamiento |
+| hora_avistamiento | text | NULL | Hora aproximada del avistamiento |
+| ubicacion | text | NULL | Dirección de referencia o texto del lugar |
+| descripcion | text | NULL | Detalles adicionales del avistamiento |
+| estado | bigint | DEFAULT 2 | Estado del avistamiento: 1=aceptado, 2=pendiente, 3=rechazado |
+| creado_en | timestamp | AUTO | Fecha y hora de creación |
+| actualizado_en | timestamp | AUTO | Fecha y hora de última actualización |
+
+### `imagen_avistamientos`
+Fotos adjuntadas por los informantes como prueba de un avistamiento.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_imagen_avistamiento | uuid | PK, DEFAULT | ID único de la imagen del avistamiento |
+| id_avistamiento | uuid | FK → avistamientos, NOT NULL | ID del avistamiento asociado |
+| url | text | NOT NULL | URL de la imagen del avistamiento |
+| creado_en | timestamp | AUTO | Fecha y hora de creación |
+
 ---
 
 ## 💬 3. Módulo de Interacciones
@@ -275,7 +308,7 @@ Mensajes individuales dentro de un chat.
 | id_chat | uuid | FK → chats, NOT NULL | Chat al que pertenece |
 | id_remitente | uuid | FK → usuarios, NOT NULL | Usuario que envió el mensaje |
 | contenido | text | NOT NULL | Texto del mensaje |
-| tipo | text | DEFAULT 'texto' | 'texto', 'imagen', etc. |
+| tipo | text | DEFAULT 'texto' | 'texto', 'imagen', 'avistamiento' |
 | id_reporte_mascota | uuid | NULL | Reporte anclado opcional |
 | leido | boolean | DEFAULT false | Si fue leído |
 | creado_en | timestamp | AUTO | Fecha de envío |

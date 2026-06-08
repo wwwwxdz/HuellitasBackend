@@ -28,3 +28,11 @@ func nilIfZeroInt(i int) interface{} {
 	}
 	return i
 }
+
+// orderByOrDefault devuelve 'asc' o 'desc', con 'desc' como valor por defecto.
+func orderByOrDefault(s string) string {
+	if s == "asc" {
+		return "asc"
+	}
+	return "desc"
+}

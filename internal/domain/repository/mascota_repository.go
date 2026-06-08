@@ -22,6 +22,7 @@ type ReporteFiltros struct {
 	Latitud         float64 // Centro de búsqueda: Latitud
 	Longitud        float64 // Centro de búsqueda: Longitud
 	Radio           float64 // Radio en kilómetros
+	OrderBy         string  // 'desc' = más recientes (default), 'asc' = más antiguos
 	Page            int     // página (default 1)
 	Limit           int     // cantidad por página (default 12)
 }

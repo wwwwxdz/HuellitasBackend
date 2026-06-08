@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"time"
@@ -92,14 +93,14 @@ func (uc *chatUseCase) EnviarMensaje(ctx context.Context, idChat, idRemitente, c
 	if tipo == "" {
 		tipo = entity.TipoMensajeTexto
 	}
-	if tipo != entity.TipoMensajeTexto && tipo != entity.TipoMensajeReporte {
+	if tipo != entity.TipoMensajeTexto && tipo != entity.TipoMensajeReporte && tipo != entity.TipoMensajeAvistamiento {
 		return nil, errors.New("tipo de mensaje no válido")
 	}
 
-	// Si es tipo reporte, validar que se proporcione el ID
-	if tipo == entity.TipoMensajeReporte {
+	// Si es tipo reporte o avistamiento, validar que se proporcione el ID
+	if tipo == entity.TipoMensajeReporte || tipo == entity.TipoMensajeAvistamiento {
 		if idReporteMascota == nil || *idReporteMascota == "" {
-			return nil, errors.New("id_reporte_mascota es requerido para mensajes de tipo reporte")
+			return nil, errors.New("id_reporte_mascota es requerido para mensajes de tipo reporte o avistamiento")
 		}
 	}
 
@@ -126,6 +127,34 @@ func (uc *chatUseCase) EnviarMensaje(ctx context.Context, idChat, idRemitente, c
 	if err == nil && m != nil {
 		// --- Menciones ---
 		go uc.notificarMenciones(ctx, idRemitente, contenido, "CHAT", idChat)
+
+		// Notificar al destinatario del mensaje
+		var idDestinatario string
+		if chat.IDUsuarioUno == idRemitente {
+			idDestinatario = chat.IDUsuarioDos
+		} else {
+			idDestinatario = chat.IDUsuarioUno
+		}
+
+		go func() {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			remitente, errUser := uc.usuarioRepo.GetByID(bgCtx, idRemitente)
+			nombreRemitente := "Un usuario"
+			if errUser == nil && remitente != nil {
+				nombreRemitente = remitente.Nombre
+			}
+
+			_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
+				IDUsuario:   idDestinatario,
+				IDActor:     idRemitente,
+				Tipo:        "MENSAJE",
+				Mensaje:     fmt.Sprintf("%s te envió un mensaje", nombreRemitente),
+				EntidadTipo: "CHAT",
+				IDEntidad:   idChat,
+			})
+		}()
 	}
 
 	return m, err

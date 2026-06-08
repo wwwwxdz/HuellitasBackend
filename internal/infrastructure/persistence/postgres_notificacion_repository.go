@@ -109,3 +109,9 @@ func (r *postgresNotificacionRepository) SoftDelete(ctx context.Context, idNotif
 func (r *postgresNotificacionRepository) HardDelete(ctx context.Context, idNotificacion string) error {
 	return r.db.WithContext(ctx).Where("id_notificacion = ?", idNotificacion).Delete(&entity.Notificacion{}).Error
 }
+
+func (r *postgresNotificacionRepository) SoftDeleteAll(ctx context.Context, idUsuario string) error {
+	return r.db.WithContext(ctx).Model(&entity.Notificacion{}).
+		Where("id_usuario = ? AND esta_eliminado = ?", idUsuario, false).
+		Update("esta_eliminado", true).Error
+}
