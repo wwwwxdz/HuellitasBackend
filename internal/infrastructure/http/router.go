@@ -37,8 +37,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 				return true
 			}
 
-			// 2. Permitir el dominio oficial de producción en Netlify
-			if origin == "https://huellitasalrescate.netlify.app" {
+			// 2. Permitir los dominios oficiales de producción en Netlify (Web y Panel Administrativo)
+			if origin == "https://huellitasalrescate.netlify.app" || origin == "https://pahuellitas.netlify.app" {
 				return true
 			}
 
