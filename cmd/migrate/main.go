@@ -24,6 +24,7 @@ func main() {
 		`ALTER TABLE usuarios ALTER COLUMN permisos DROP DEFAULT`,
 		`ALTER TABLE usuarios ALTER COLUMN permisos TYPE jsonb USING '[]'::jsonb`,
 		`ALTER TABLE usuarios ALTER COLUMN permisos SET DEFAULT '[]'::jsonb`,
+		`ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ultimo_cambio_nombre timestamp`,
 	}
 
 	for _, sql := range migrations {

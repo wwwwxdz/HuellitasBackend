@@ -12,4 +12,5 @@ type AvistamientoRepository interface {
 	GetByReporteID(ctx context.Context, reporteID string) ([]entity.Avistamiento, error)
 	UpdateEstado(ctx context.Context, id string, estado int) error
 	CreateImagen(ctx context.Context, imagen *entity.ImagenAvistamiento) error
+	Delete(ctx context.Context, id string) error
 }

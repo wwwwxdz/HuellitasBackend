@@ -41,6 +41,7 @@ func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.
 		"actualizado_en": usuario.ActualizadoEn,
 		"recovery_code":   usuario.RecoveryCode,
 		"recovery_expires": usuario.RecoveryExpires,
+		"ultimo_cambio_nombre": usuario.UltimoCambioNombre,
 	}
 
 	if usuario.IDRol == "" {
@@ -227,6 +228,7 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"radio":           usuario.Radio,
 		"recovery_code":   usuario.RecoveryCode,
 		"recovery_expires": usuario.RecoveryExpires,
+		"ultimo_cambio_nombre": usuario.UltimoCambioNombre,
 		"actualizado_en":  usuario.ActualizadoEn,
 	}
 

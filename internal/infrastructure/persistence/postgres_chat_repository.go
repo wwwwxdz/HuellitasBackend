@@ -234,11 +234,22 @@ func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat, idUsua
 
 		if res.IDReporte != nil {
 			msg.IDReporteMascota = res.IDReporte
+			
+			nombreReporte := "Reporte no disponible"
+			if res.ReporteNom != nil {
+				nombreReporte = *res.ReporteNom
+			}
+			
+			fotoReporte := ""
+			if res.ReporteFoto != nil {
+				fotoReporte = *res.ReporteFoto
+			}
+
 			msg.ReporteMascota = &entity.ReporteMascota{
 				IDReporteMascota: *res.IDReporte,
-				Nombre:           *res.ReporteNom,
+				Nombre:           nombreReporte,
 				Imagenes: []entity.ImagenMascota{
-					{URL: *res.ReporteFoto},
+					{URL: fotoReporte},
 				},
 			}
 		}

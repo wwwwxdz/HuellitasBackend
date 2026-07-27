@@ -98,6 +98,16 @@ BEGIN
     WHERE f.esta_archivado = false
     -- Si es perfil de usuario (p_id_autor), se muestran sus posts creados y los que compartió
     AND (p_id_autor IS NULL OR f.id_autor_original = p_id_autor OR f.compartido_por_id = p_id_autor)
+    -- Excluir compartidos del usuario actual si estamos viendo el feed general (p_id_autor IS NULL)
+    AND (
+        p_id_autor IS NOT NULL
+        OR p_id_usuario_actual IS NULL
+        OR f.compartido_por_id IS NULL
+        OR (
+            f.compartido_por_id <> p_id_usuario_actual
+            AND f.id_autor_original <> p_id_usuario_actual
+        )
+    )
     AND (p_search IS NULL OR f.nombre ILIKE '%' || p_search || '%' OR f.descripcion ILIKE '%' || p_search || '%')
     AND (
         p_estado IS NULL 

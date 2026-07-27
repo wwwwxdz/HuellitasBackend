@@ -54,3 +54,7 @@ func (r *postgresAvistamientoRepository) UpdateEstado(ctx context.Context, id st
 func (r *postgresAvistamientoRepository) CreateImagen(ctx context.Context, imagen *entity.ImagenAvistamiento) error {
 	return r.db.WithContext(ctx).Create(imagen).Error
 }
+
+func (r *postgresAvistamientoRepository) Delete(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Delete(&entity.Avistamiento{}, "id_avistamiento = ?", id).Error
+}

@@ -91,6 +91,25 @@ func (uc *usuarioUseCase) GetStats(ctx context.Context) (repository.UsuarioStats
 func (uc *usuarioUseCase) Update(ctx context.Context, usuario *entity.Usuario) error {
 	usuario.ActualizadoEn = time.Now()
 
+	// Verificar regla de cambio de nombre (1 vez al mes)
+	dbUser, err := uc.repo.GetByID(ctx, usuario.IDUsuario)
+	if err == nil {
+		if dbUser.Nombre != usuario.Nombre {
+			if dbUser.UltimoCambioNombre != nil {
+				limite := dbUser.UltimoCambioNombre.Add(30 * 24 * time.Hour)
+				if time.Now().Before(limite) {
+					restante := time.Until(limite)
+					dias := int(restante.Hours()/24) + 1
+					return fmt.Errorf("solo puedes cambiar tu nombre una vez al mes. Inténtalo de nuevo en %d días", dias)
+				}
+			}
+			now := time.Now()
+			usuario.UltimoCambioNombre = &now
+		} else {
+			usuario.UltimoCambioNombre = dbUser.UltimoCambioNombre
+		}
+	}
+
 	// Solo hashear si viene una nueva contraseña
 	if usuario.Password != "" {
 		hashed, err := bcrypt.GenerateFromPassword([]byte(usuario.Password), bcrypt.DefaultCost)

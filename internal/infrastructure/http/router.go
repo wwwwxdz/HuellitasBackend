@@ -178,6 +178,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		avistamientos.Use(middleware.JWTAuth())
 		{
 			avistamientos.PUT("/:id/estado", avh.UpdateEstado)
+			avistamientos.DELETE("/:id", avh.Delete)
 		}
 
 		// Moderación — solo moderadores y admins

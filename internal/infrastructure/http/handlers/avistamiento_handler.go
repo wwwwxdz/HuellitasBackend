@@ -99,3 +99,22 @@ func (h *AvistamientoHandler) UpdateEstado(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "estado del avistamiento actualizado con éxito"})
 }
+
+// Delete elimina físicamente un avistamiento.
+// @Summary      Eliminar un avistamiento
+// @Description  Elimina permanentemente un avistamiento del sistema
+// @Tags         avistamientos
+// @Param        id   path      string  true  "Avistamiento ID"
+// @Success      200  {object}  map[string]string
+// @Router       /avistamientos/{id} [delete]
+func (h *AvistamientoHandler) Delete(c *gin.Context) {
+	sightingID := c.Param("id")
+
+	err := h.useCase.Delete(c.Request.Context(), sightingID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "avistamiento eliminado con éxito"})
+}

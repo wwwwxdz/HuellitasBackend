@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
@@ -14,6 +15,7 @@ type AvistamientoUseCase interface {
 	Create(ctx context.Context, idReporte string, idUsuarioInformante string, req *dto.CreateAvistamientoRequest) (*dto.AvistamientoDTO, error)
 	GetByReporteID(ctx context.Context, reporteID string) ([]dto.AvistamientoDTO, error)
 	UpdateEstado(ctx context.Context, id string, estado int) error
+	Delete(ctx context.Context, id string) error
 }
 
 type avistamientoUseCase struct {
@@ -116,9 +118,59 @@ func (uc *avistamientoUseCase) Create(ctx context.Context, idReporte string, idU
 		})
 	}
 
-	// 5. Mapear a DTO
+	// 5. Notificar a usuarios cercanos al avistamiento en segundo plano
+	go uc.notificarUsuariosCercanos(idReporte, idUsuarioInformante, avistamiento.Latitud, avistamiento.Longitud)
+
+	// 6. Mapear a DTO
 	userDTO := uc.toUsuarioPublicoDTO(ctx, idUsuarioInformante)
 	return uc.toDTO(avistamiento, userDTO), nil
+}
+
+func (uc *avistamientoUseCase) notificarUsuariosCercanos(idReporte string, idInformante string, lat, lng float64) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// 1. Obtener el reporte
+	reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
+	if err != nil || reporte == nil {
+		return
+	}
+
+	// 2. Obtener datos del informante
+	informante, err := uc.usuarioRepo.GetByID(ctx, idInformante)
+	if err != nil {
+		return
+	}
+
+	// 3. Buscar usuarios interesados cercanos (El SP filtra al informante)
+	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, lat, lng, idInformante)
+	if err != nil {
+		fmt.Printf("ERROR: falló búsqueda de usuarios cercanos para avistamiento: %v\n", err)
+		return
+	}
+
+	nombreMascota := "una mascota"
+	if reporte.Nombre != "" {
+		nombreMascota = reporte.Nombre
+	}
+	mensaje := fmt.Sprintf("¡%s reportó un avistamiento de %s cerca de tu zona! 🐾", informante.Nombre, nombreMascota)
+
+	// 4. Notificar a cada uno
+	for _, u := range usuarios {
+		// SEGURIDAD: Evitar notificar al informante o al creador del reporte (que ya recibe la suya directa)
+		if u.IDUsuario == idInformante || u.IDUsuario == reporte.IDUsuario {
+			continue
+		}
+
+		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+			IDUsuario:   u.IDUsuario,
+			IDActor:     idInformante,
+			Tipo:        "AVISTAMIENTO_CERCANO",
+			Mensaje:     mensaje,
+			EntidadTipo: "REPORTE",
+			IDEntidad:   idReporte,
+		})
+	}
 }
 
 func (uc *avistamientoUseCase) GetByReporteID(ctx context.Context, reporteID string) ([]dto.AvistamientoDTO, error) {
@@ -143,6 +195,15 @@ func (uc *avistamientoUseCase) UpdateEstado(ctx context.Context, id string, esta
 	}
 
 	return uc.avistamientoRepo.UpdateEstado(ctx, id, estado)
+}
+
+func (uc *avistamientoUseCase) Delete(ctx context.Context, id string) error {
+	avistamiento, err := uc.avistamientoRepo.GetByID(ctx, id)
+	if err != nil || avistamiento == nil {
+		return errors.New("avistamiento no encontrado")
+	}
+
+	return uc.avistamientoRepo.Delete(ctx, id)
 }
 
 // Helpers de mapeo internos para evitar dependencias

@@ -445,10 +445,40 @@ func (uc *reporteMascotaUseCase) GetMapPoints(ctx context.Context, filtros repos
 
 func (uc *reporteMascotaUseCase) Compartir(ctx context.Context, idUsuario, idReporte string) error {
 	// Verificar que el reporte existe
-	if _, err := uc.repo.FindByID(ctx, idReporte); err != nil {
+	reporte, err := uc.repo.FindByID(ctx, idReporte)
+	if err != nil {
 		return fmt.Errorf("el reporte no existe")
 	}
-	return uc.compartirRepo.Compartir(ctx, idUsuario, idReporte)
+
+	if err := uc.compartirRepo.Compartir(ctx, idUsuario, idReporte); err != nil {
+		return err
+	}
+
+	// Notificar al dueño del reporte original si no es el mismo que comparte
+	if reporte.IDUsuario != idUsuario {
+		actor, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
+		if err == nil && actor != nil {
+			nombreMascota := "su publicación"
+			if reporte.Nombre != "" {
+				nombreMascota = fmt.Sprintf("a %s", reporte.Nombre)
+			}
+			mensaje := fmt.Sprintf("%s compartió %s 🐾", actor.Nombre, nombreMascota)
+
+			go func() {
+				bgCtx := context.Background()
+				_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
+					IDUsuario:   reporte.IDUsuario,
+					IDActor:     idUsuario,
+					Tipo:        "COMPARTIDO",
+					Mensaje:     mensaje,
+					EntidadTipo: "REPORTE",
+					IDEntidad:   idReporte,
+				})
+			}()
+		}
+	}
+
+	return nil
 }
 
 func (uc *reporteMascotaUseCase) Descompartir(ctx context.Context, idUsuario, idReporte string) error {
