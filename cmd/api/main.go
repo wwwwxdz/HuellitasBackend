@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 
 	"mascotas/internal/application/usecase"
-	"mascotas/internal/domain/entity"
+	// "mascotas/internal/domain/entity"
 	router_http "mascotas/internal/infrastructure/http"
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/persistence"
@@ -150,6 +150,7 @@ func main() {
 	}
 
 	// Migrar el esquema en orden de dependencias (primero tablas sin FK)
+	/*
 	if err := db.AutoMigrate(
 		// Nivel 0 - Sin dependencias
 		&entity.Role{},
@@ -194,6 +195,7 @@ func main() {
 	); err != nil {
 		log.Fatal("Failed to run migrations:", err)
 	}
+	*/
 
 	// Inicializar dependencias (Inyección de dependencias)
 	especieRepo := persistence.NewPostgresEspecieRepository(db)
