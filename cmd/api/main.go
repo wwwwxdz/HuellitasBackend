@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 
 	"mascotas/internal/application/usecase"
-	// "mascotas/internal/domain/entity"
+	"mascotas/internal/domain/entity"
 	router_http "mascotas/internal/infrastructure/http"
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/persistence"
@@ -149,15 +149,20 @@ func main() {
 		}
 	}
 
-	// Migrar el esquema en orden de dependencias (primero tablas sin FK.)
-	/*
+	// Migrar el esquema en orden de dependencias (primero tablas sin FK)
 	if err := db.AutoMigrate(
 		// Nivel 0 - Sin dependencias
 		&entity.Role{},
+		&entity.Especie{},
+		&entity.Color{},
+		&entity.CodigoRegistro{},
+		&entity.RegistroUso{},
+
+		// Nivel 1 - Dependen de Nivel 0
 		&entity.Usuario{},
-		&entity.Especie{}, // Nueva
-		// Nivel 1 - Dependen solo de Usuario o Especie
-		&entity.Raza{},    // Nueva
+		&entity.Raza{},
+
+		// Nivel 2 - Dependen de Usuario, Raza o Especie
 		&entity.Chat{},
 		&entity.LimiteComparacionUsuario{},
 		&entity.Notificacion{},
@@ -165,26 +170,30 @@ func main() {
 		&entity.SolicitudDesbaneo{},
 		&entity.UsuarioBloqueado{},
 		&entity.Denuncia{},
-		&entity.Amistad{}, // Nueva
-		// Nivel 2 - Dependen de Usuario y/o Chat
-		&entity.ReporteMascota{},
+		&entity.Amistad{},
 		&entity.IntentoComparacion{},
+
+		// Nivel 3 - Dependen de ReporteMascota o Chat
+		&entity.ReporteMascota{},
 		&entity.Mensaje{},
-		// Nivel 3 - Dependen de ReporteMascota
+
+		// Nivel 4 - Dependen de ReporteMascota o IntentoComparacion
 		&entity.ImagenMascota{},
 		&entity.HistorialReporteMascota{},
 		&entity.ComentarioReporte{},
 		&entity.LikeReporte{},
-		&entity.LikeComentario{},
-		&entity.RegistroUso{},
-		// Nivel 4 - Dependen de IntentoComparacion y/o ReporteMascota
+		&entity.Compartir{},
+		&entity.GuardadoReporte{},
 		&entity.CoincidenciaComparacion{},
-		// Nivel 5 - Dependen de ComentarioReporte
+		&entity.Avistamiento{},
+
+		// Nivel 5 - Dependen de Avistamiento o ComentarioReporte
+		&entity.ImagenAvistamiento{},
 		&entity.ImagenComentario{},
+		&entity.LikeComentario{},
 	); err != nil {
 		log.Fatal("Failed to run migrations:", err)
 	}
-	*/
 
 	// Inicializar dependencias (Inyección de dependencias)
 	especieRepo := persistence.NewPostgresEspecieRepository(db)

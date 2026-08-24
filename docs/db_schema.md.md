@@ -122,6 +122,16 @@ Gestión de usuarios bloqueados de forma personal por otros usuarios.
 | dias_baneado | bigint | NULL | Días que aplica el bloqueo |
 | creado_en | timestamp | AUTO | Fecha y hora del bloqueo |
 
+### `codigos_registro`
+Códigos temporales enviados por correo electrónico para verificar el registro de nuevos usuarios.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| email | varchar(255) | PK | Correo destinatario |
+| codigo | varchar(6) | NOT NULL | Código numérico de verificación |
+| expira_en | timestamp | NOT NULL | Expiración del código |
+| creado_en | timestamp | AUTO | Fecha de generación |
+
 ---
 
 ## 🐾 2. Módulo de Mascotas y Reportes
@@ -147,6 +157,17 @@ Lista de razas específicas vinculadas a una especie.
 | id_especie | uuid | FK → especies, NOT NULL | Especie a la que pertenece |
 | nombre | text | NOT NULL | Pitbull, Siamés, etc. |
 | creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de actualización |
+
+### `colores`
+Catálogo de colores disponibles para asignar a las características físicas de las mascotas.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_color | uuid | PK | ID único del color |
+| nombre | varchar(50) | NOT NULL, UNIQUE | Nombre del color (ej. Negro, Blanco) |
+| hex | varchar(7) | NOT NULL | Valor hexadecimal del color (ej. #000000) |
+| creado_en | timestamp | AUTO | Fecha de registro |
 | actualizado_en | timestamp | AUTO | Fecha de actualización |
 
 ### `reporte_mascotas`
@@ -233,6 +254,16 @@ Fotos adjuntadas por los informantes como prueba de un avistamiento.
 | url | text | NOT NULL | URL de la imagen del avistamiento |
 | creado_en | timestamp | AUTO | Fecha y hora de creación |
 
+### `compartido_reportes`
+Registra cuando un usuario comparte una publicación (repost) de mascota en su propio feed.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_compartido | uuid | PK | ID único del repost |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario que comparte |
+| id_reporte_mascota | uuid | FK → reporte_mascotas, NOT NULL | Reporte compartido |
+| creado_en | timestamp | AUTO | Fecha de compartición |
+
 ---
 
 ## 💬 3. Módulo de Interacciones
@@ -280,6 +311,15 @@ Likes otorgados a comentarios.
 | id_usuario | uuid | PK, FK → usuarios | Usuario que dio like |
 | id_comentario | uuid | PK, FK → comentario_reportes | Comentario que recibió like |
 | creado_en | timestamp | AUTO | Fecha del like |
+
+### `guardado_reportes`
+Almacena los reportes marcados como favoritos o guardados por los usuarios (bookmarks).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_usuario | uuid | PK, FK → usuarios | Usuario que guarda el reporte |
+| id_reporte_mascota | uuid | PK, FK → reporte_mascotas | Reporte guardado |
+| creado_en | timestamp | AUTO | Fecha de guardado |
 
 ---
 

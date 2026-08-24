@@ -320,3 +320,56 @@ BEGIN
     LIMIT p_limit OFFSET p_offset;
 END;
 $$ LANGUAGE plpgsql;
+
+-- BUSCAR REPORTES CERCANOS: Búsqueda geográfica radial ordenada por distancia usando PostGIS
+DROP FUNCTION IF EXISTS fn_buscar_reportes_cercanos(numeric, numeric, numeric, integer, uuid, text, integer, integer);
+CREATE OR REPLACE FUNCTION fn_buscar_reportes_cercanos(
+    p_lat numeric,
+    p_lng numeric,
+    p_radio_km numeric,
+    p_estado integer DEFAULT NULL,
+    p_id_especie uuid DEFAULT NULL,
+    p_search text DEFAULT NULL,
+    p_limit integer DEFAULT 10,
+    p_offset integer DEFAULT 0
+)
+RETURNS TABLE(
+    id_reporte_mascota uuid,
+    nombre text,
+    estado bigint,
+    latitud numeric,
+    longitud numeric,
+    distancia_metros double precision,
+    creado_en timestamp without time zone,
+    foto_principal text
+) SECURITY DEFINER AS $$
+DECLARE
+    v_punto geography;
+BEGIN
+    -- Crear punto de referencia
+    v_punto := ST_SetSRID(ST_MakePoint(p_lng, p_lat), 4326)::geography;
+
+    RETURN QUERY
+    SELECT 
+        r.id_reporte_mascota,
+        r.nombre,
+        r.estado,
+        r.latitud,
+        r.longitud,
+        ST_Distance(r.ubicacion, v_punto) AS distancia_metros,
+        r.creado_en,
+        (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = r.id_reporte_mascota AND im.es_principal = true LIMIT 1) AS foto_principal
+    FROM reporte_mascotas r
+    WHERE r.eliminado = 0
+      AND r.esta_archivado = false
+      -- Filtro geográfico por radio (conversión km a metros)
+      AND ST_DWithin(r.ubicacion, v_punto, p_radio_km * 1000)
+      -- Filtros opcionales
+      AND (p_estado IS NULL OR r.estado = p_estado)
+      AND (p_id_especie IS NULL OR r.id_especie = p_id_especie)
+      AND (p_search IS NULL OR p_search = '' OR r.nombre ILIKE '%' || p_search || '%' OR r.descripcion ILIKE '%' || p_search || '%')
+    ORDER BY distancia_metros ASC, r.creado_en DESC
+    LIMIT p_limit OFFSET p_offset;
+END;
+$$ LANGUAGE plpgsql;
+

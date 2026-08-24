@@ -119,3 +119,64 @@ BEGIN
     LIMIT p_limit OFFSET p_offset;
 END;
 $$ LANGUAGE plpgsql;
+
+-- OBTENER ESTADÍSTICAS DASHBOARD (ADMIN): Retorna un objeto JSONB consolidado con todas las estadísticas
+DROP FUNCTION IF EXISTS fn_obtener_estadisticas_dashboard();
+CREATE OR REPLACE FUNCTION fn_obtener_estadisticas_dashboard()
+RETURNS jsonb SECURITY DEFINER AS $$
+DECLARE
+    v_total_usuarios bigint;
+    v_usuarios_activos_24h bigint;
+    v_total_reportes bigint;
+    v_reportes_hoy bigint;
+    v_mascotas_reunidas bigint;
+    v_especies_populares jsonb;
+    v_reportes_por_estado jsonb;
+    v_resultado jsonb;
+BEGIN
+    -- 1. Métricas básicas de usuarios
+    SELECT COUNT(*) INTO v_total_usuarios FROM usuarios;
+    SELECT COUNT(*) INTO v_usuarios_activos_24h FROM usuarios WHERE ultimo_ping >= (NOW() - INTERVAL '24 hours');
+
+    -- 2. Métricas básicas de reportes (excluyendo eliminados)
+    SELECT COUNT(*) INTO v_total_reportes FROM reporte_mascotas WHERE eliminado = 0;
+    SELECT COUNT(*) INTO v_reportes_hoy FROM reporte_mascotas WHERE creado_en >= NOW()::date AND eliminado = 0;
+    SELECT COUNT(*) INTO v_mascotas_reunidas FROM reporte_mascotas WHERE estado = 4 AND eliminado = 0; -- 4 = reunido
+
+    -- 3. Especies más reportadas (agrupamiento dinámico)
+    SELECT jsonb_object_agg(e.nombre, t.total) INTO v_especies_populares
+    FROM (
+        SELECT r.id_especie, COUNT(*) as total
+        FROM reporte_mascotas r
+        WHERE r.eliminado = 0
+        GROUP BY r.id_especie
+    ) t
+    JOIN especies e ON e.id_especie = t.id_especie;
+
+    -- 4. Reportes agrupados por estado
+    -- 1=encontrado, 2=perdido, 3=avistado, 4=reunido, 5=adopcion
+    SELECT jsonb_build_object(
+        'encontrados', COALESCE(SUM(CASE WHEN estado = 1 THEN 1 ELSE 0 END), 0),
+        'perdidos', COALESCE(SUM(CASE WHEN estado = 2 THEN 1 ELSE 0 END), 0),
+        'avistados', COALESCE(SUM(CASE WHEN estado = 3 THEN 1 ELSE 0 END), 0),
+        'reunidos', COALESCE(SUM(CASE WHEN estado = 4 THEN 1 ELSE 0 END), 0),
+        'adopciones', COALESCE(SUM(CASE WHEN estado = 5 THEN 1 ELSE 0 END), 0)
+    ) INTO v_reportes_por_estado
+    FROM reporte_mascotas
+    WHERE eliminado = 0;
+
+    -- Consolidación del JSON
+    v_resultado := jsonb_build_object(
+        'TotalUsuarios', v_total_usuarios,
+        'UsuariosActivos24h', v_usuarios_activos_24h,
+        'TotalReportes', v_total_reportes,
+        'ReportesHoy', v_reportes_hoy,
+        'MascotasReunidas', v_mascotas_reunidas,
+        'EspeciesPopulares', COALESCE(v_especies_populares, '{}'::jsonb),
+        'ReportesPorEstado', v_reportes_por_estado
+    );
+
+    RETURN v_resultado;
+END;
+$$ LANGUAGE plpgsql;
+
