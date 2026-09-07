@@ -94,6 +94,50 @@ func main() {
 		log.Printf("Warning: no se pudo añadir la columna is_verificado: %v", err)
 	}
 
+	// Asegurar columna ultimo_cambio_nombre en la tabla usuarios
+	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ultimo_cambio_nombre timestamp").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna ultimo_cambio_nombre: %v", err)
+	}
+
+	// Asegurar roles por defecto en la base de datos (evita error de FK usuarios_id_role_fkey)
+	if err := db.Exec(`
+		INSERT INTO roles (id_role, nombre, slug, descripcion, permisos, color)
+		VALUES 
+			('a0000000-0000-0000-0000-000000000001', 'Administrador', 'admin', 'Acceso total al sistema', '[]'::jsonb, '#ef4444'),
+			('b0000000-0000-0000-0000-000000000003', 'Moderador', 'moderator', 'Gestión de reportes y denuncias', '[]'::jsonb, '#f59e0b'),
+			('c0000000-0000-0000-0000-000000000002', 'Usuario', 'user', 'Usuario estándar de la red', '[]'::jsonb, '#6366f1')
+		ON CONFLICT (slug) DO NOTHING
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudieron asegurar los roles por defecto: %v", err)
+	}
+
+	// Asegurar especies por defecto
+	_ = db.Exec(`
+		INSERT INTO especies (id_especie, nombre)
+		VALUES 
+			('10000000-0000-0000-0000-000000000001', 'Perro'),
+			('10000000-0000-0000-0000-000000000002', 'Gato'),
+			('10000000-0000-0000-0000-000000000003', 'Ave'),
+			('10000000-0000-0000-0000-000000000004', 'Conejo'),
+			('10000000-0000-0000-0000-000000000005', 'Hámster / Roedor'),
+			('10000000-0000-0000-0000-000000000006', 'Otro')
+		ON CONFLICT (nombre) DO UPDATE SET nombre = EXCLUDED.nombre;
+	`).Error
+
+	// Asegurar razas por defecto
+	_ = db.Exec(`
+		INSERT INTO razas (id_raza, id_especie, nombre)
+		VALUES 
+			('10000000-0000-0000-0000-000000000101', '10000000-0000-0000-0000-000000000001', 'Mestizo / Criollo'),
+			('10000000-0000-0000-0000-000000000102', '10000000-0000-0000-0000-000000000001', 'Pitbull Terrier'),
+			('10000000-0000-0000-0000-000000000103', '10000000-0000-0000-0000-000000000001', 'Golden Retriever'),
+			('10000000-0000-0000-0000-000000000104', '10000000-0000-0000-0000-000000000001', 'Schnauzer'),
+			('10000000-0000-0000-0000-000000000105', '10000000-0000-0000-0000-000000000002', 'Siamés'),
+			('10000000-0000-0000-0000-000000000106', '10000000-0000-0000-0000-000000000002', 'Persa'),
+			('10000000-0000-0000-0000-000000000107', '10000000-0000-0000-0000-000000000003', 'Canario')
+		ON CONFLICT (id_raza) DO NOTHING;
+	`).Error
+
 	// Asegurar tablas de avistamientos
 	if err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS avistamientos (

@@ -37,8 +37,8 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 	err := r.db.WithContext(ctx).Raw(
 		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDUsuario,
-		nilIfEmpty(reporte.IDEspecie),
-		nilIfEmpty(reporte.IDRaza),
+		validUUIDOrNil(reporte.IDEspecie),
+		validUUIDOrNil(reporte.IDRaza),
 		reporte.Nombre,
 		reporte.Descripcion,
 		reporte.Estado,
@@ -115,8 +115,8 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 			nilIfZero(filtros.Radio*1000), // Radio en metros
 			nilIfEmpty(filtros.Search),
 			nilIfZeroInt(filtros.Estado),
-			nilIfEmpty(filtros.IDEspecie),
-			nilIfEmpty(filtros.IDRaza),
+			validUUIDOrNil(filtros.IDEspecie),
+			validUUIDOrNil(filtros.IDRaza),
 			nilIfEmpty(filtros.IDUsuario), // Autor del reporte
 			nilIfEmpty(filtros.StartDate),
 			nilIfEmpty(filtros.EndDate),
@@ -276,8 +276,8 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 	return r.db.WithContext(ctx).Exec(
 		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDReporteMascota,
-		nilIfEmpty(reporte.IDEspecie),
-		nilIfEmpty(reporte.IDRaza),
+		validUUIDOrNil(reporte.IDEspecie),
+		validUUIDOrNil(reporte.IDRaza),
 		reporte.Nombre,
 		reporte.Descripcion,
 		reporte.Estado,
@@ -392,7 +392,7 @@ func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, fil
 		filtros.Longitud-lngDelta,
 		filtros.Longitud+lngDelta,
 		nilIfZeroInt(filtros.Estado),
-		nilIfEmpty(filtros.IDEspecie),
+		validUUIDOrNil(filtros.IDEspecie),
 		nilIfEmpty(filtros.StartDate),
 		nilIfEmpty(filtros.EndDate),
 	).Scan(&results).Error

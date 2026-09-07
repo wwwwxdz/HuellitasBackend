@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
     recovery_code VARCHAR(6),
     recovery_expires TIMESTAMP WITH TIME ZONE,
     fcm_token TEXT,
+    ultimo_cambio_nombre TIMESTAMP WITH TIME ZONE,
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

@@ -15,6 +15,14 @@ func nilIfEmpty(s string) interface{} {
 	return s
 }
 
+// validUUIDOrNil devuelve nil si la cadena es vacía o si no posee un formato de UUID válido.
+func validUUIDOrNil(s string) interface{} {
+	if s == "" || !isUUID(s) {
+		return nil
+	}
+	return s
+}
+
 func nilIfZero(f float64) interface{} {
 	if f == 0 {
 		return nil

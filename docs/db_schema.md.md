@@ -95,6 +95,7 @@ Tabla principal de autenticación y perfil de usuario.
 | radio | numeric | NULL | Radio de alcance (metros) |
 | recovery_code | varchar(6) | NULL | Código de recuperación |
 | recovery_expires | timestamp | NULL | Expiración del código |
+| ultimo_cambio_nombre | timestamp | NULL | Última fecha en que cambió su nombre de usuario |
 | creado_en | timestamp | NULL | Fecha y hora de creación |
 | actualizado_en | timestamp | NULL | Fecha y hora de última actualización |
 

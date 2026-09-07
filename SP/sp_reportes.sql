@@ -152,6 +152,14 @@ DECLARE
     v_id_reporte UUID := gen_random_uuid();
     v_img TEXT;
 BEGIN
+    IF p_id_raza IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.razas WHERE id_raza = p_id_raza) THEN
+        p_id_raza := NULL;
+    END IF;
+
+    IF p_id_especie IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.especies WHERE id_especie = p_id_especie) THEN
+        p_id_especie := NULL;
+    END IF;
+
     INSERT INTO reporte_mascotas (
         id_reporte_mascota, id_usuario, id_especie, id_raza, nombre, descripcion, estado,
         latitud, longitud, ubicacion, direccion, radio, fecha_avistamiento, hora_avistamiento,
@@ -188,6 +196,14 @@ CREATE OR REPLACE FUNCTION fn_actualizar_reporte(
 )
 RETURNS VOID AS $$
 BEGIN
+    IF p_id_raza IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.razas WHERE id_raza = p_id_raza) THEN
+        p_id_raza := NULL;
+    END IF;
+
+    IF p_id_especie IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.especies WHERE id_especie = p_id_especie) THEN
+        p_id_especie := NULL;
+    END IF;
+
     UPDATE reporte_mascotas SET
         id_especie = p_id_especie, id_raza = p_id_raza, nombre = p_nombre, descripcion = p_descripcion,
         estado = p_estado, latitud = p_lat, longitud = p_lng, 

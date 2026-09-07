@@ -49,13 +49,7 @@ func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario)
 
 	// Setear valores por defecto si no vienen especificados
 	if usuario.IDRol == "" {
-		role, err := uc.roleRepo.GetByNameLike(ctx, "user")
-		if err == nil {
-			usuario.IDRol = role.IDRole
-		} else {
-			// Fallback si no existe el seed (aunque debería existir)
-			usuario.IDRol = "00000000-0000-0000-0000-000000000003"
-		}
+		usuario.IDRol = uc.getDefaultUserRoleID(ctx)
 	}
 	// Activo por defecto es true en la entidad GORM, pero aquí aseguramos si es necesario.
 	// Si queremos que sea true por defecto solo si no se especificó, podemos chequear
@@ -233,11 +227,7 @@ func (uc *usuarioUseCase) RegisterWithCode(ctx context.Context, email, code, nom
 	}
 
 	// 6. Obtener rol por defecto para usuarios registrados por la app ("user")
-	var idRol string = "00000000-0000-0000-0000-000000000003" // fallback
-	role, errRole := uc.roleRepo.GetByNameLike(ctx, "user")
-	if errRole == nil {
-		idRol = role.IDRole
-	}
+	idRol := uc.getDefaultUserRoleID(ctx)
 
 	// 7. Crear el usuario final directamente en la tabla usuarios (100% verificado)
 	nuevoUsuario := &entity.Usuario{
@@ -312,4 +302,31 @@ func (uc *usuarioUseCase) GetByNames(ctx context.Context, names []string) ([]ent
 
 func (uc *usuarioUseCase) Delete(ctx context.Context, id string) error {
 	return uc.repo.Delete(ctx, id)
+}
+
+func (uc *usuarioUseCase) getDefaultUserRoleID(ctx context.Context) string {
+	// 1. Intentar por slug "user"
+	role, err := uc.roleRepo.GetBySlug(ctx, "user")
+	if err == nil && role != nil && role.IDRole != "" {
+		return role.IDRole
+	}
+
+	// 2. Intentar por slug "usuario"
+	role, err = uc.roleRepo.GetBySlug(ctx, "usuario")
+	if err == nil && role != nil && role.IDRole != "" {
+		return role.IDRole
+	}
+
+	// 3. Intentar por nombre Like
+	role, err = uc.roleRepo.GetByNameLike(ctx, "usuario")
+	if err == nil && role != nil && role.IDRole != "" {
+		return role.IDRole
+	}
+	role, err = uc.roleRepo.GetByNameLike(ctx, "user")
+	if err == nil && role != nil && role.IDRole != "" {
+		return role.IDRole
+	}
+
+	// 4. Fallback al UUID oficial del rol de usuario sembrado en la BD (seed_inicial.sql)
+	return "c0000000-0000-0000-0000-000000000002"
 }
