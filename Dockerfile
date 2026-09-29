@@ -6,9 +6,12 @@ RUN apk add --no-cache git ca-certificates
 
 WORKDIR /app
 
+# Configurar GOPROXY con fallback directo para evitar timeouts en servidores VPS
+ENV GOPROXY=https://proxy.golang.org,direct
+
 # Copiar archivos de dependencias primero para aprovechar el cache de Docker
 COPY go.mod go.sum ./
-RUN go mod download
+RUN go mod download || go mod download
 
 # Copiar el resto del código fuente
 COPY . .
