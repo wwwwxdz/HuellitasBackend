@@ -30,21 +30,25 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 
 	r.Use(cors.New(cors.Config{
 		AllowOriginFunc: func(origin string) bool {
+			// Normalizar origin eliminando barra al final si estuviese presente
+			cleanOrigin := strings.TrimSuffix(origin, "/")
+
 			// 1. Permitir siempre entornos de desarrollo local en cualquier puerto
-			if strings.HasPrefix(origin, "http://localhost:") || 
-			   strings.HasPrefix(origin, "http://127.0.0.1:") || 
-			   strings.Contains(origin, "192.168.") {
+			if strings.HasPrefix(cleanOrigin, "http://localhost:") || 
+			   strings.HasPrefix(cleanOrigin, "http://127.0.0.1:") || 
+			   strings.Contains(cleanOrigin, "192.168.") {
 				return true
 			}
 
-			// 2. Permitir los dominios oficiales de producción en Netlify (Web y Panel Administrativo)
-			if origin == "https://huellitasalrescate.netlify.app" || origin == "https://pahuellitas.netlify.app" {
+			// 2. Permitir cualquier dominio o subdominio en Netlify (.netlify.app)
+			if strings.HasSuffix(cleanOrigin, ".netlify.app") {
 				return true
 			}
 
 			// 3. Permitir orígenes configurados explícitamente en el entorno
 			for _, o := range allowedOrigins {
-				if o == origin {
+				cleanAllowed := strings.TrimSuffix(o, "/")
+				if cleanAllowed == cleanOrigin || cleanAllowed == "*" {
 					return true
 				}
 			}
