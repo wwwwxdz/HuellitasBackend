@@ -6,6 +6,7 @@ import (
 	"mascotas/internal/application/dto"
 	"mascotas/internal/domain/repository"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -29,7 +30,8 @@ func NewAuthUseCase(repo repository.UsuarioRepository) AuthUseCase {
 }
 
 func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error) {
-	usuario, err := uc.repo.GetByEmail(ctx, req.Email)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	usuario, err := uc.repo.GetByEmail(ctx, email)
 	if err != nil {
 		return nil, errors.New("credenciales incorrectas")
 	}

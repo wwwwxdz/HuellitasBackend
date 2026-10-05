@@ -85,7 +85,8 @@ func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*en
 
 func (r *postgresUsuarioRepository) GetByEmail(ctx context.Context, email string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
-	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "email = ?", email).Error; err != nil {
+	emailClean := strings.ToLower(strings.TrimSpace(email))
+	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "LOWER(email) = ?", emailClean).Error; err != nil {
 		return nil, err
 	}
 	r.checkAndReleaseBan(ctx, &usuario)
