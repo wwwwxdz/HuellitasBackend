@@ -21,6 +21,8 @@ type ReporteMascota struct {
 	IDChat            *string         `gorm:"column:id_chat;type:uuid" json:"id_chat,omitempty"`
 	IDEspecie         string          `gorm:"column:id_especie;type:uuid;not null" json:"id_especie"`
 	IDRaza            string          `gorm:"column:id_raza;type:uuid;not null" json:"id_raza"`
+	IDTamanio         *string         `gorm:"column:id_tamanio;type:uuid" json:"id_tamanio,omitempty"`
+	IDPelaje          *string         `gorm:"column:id_pelaje;type:uuid" json:"id_pelaje,omitempty"`
 	Nombre            string          `gorm:"column:nombre" json:"nombre"`
 	Descripcion       string          `gorm:"column:descripcion" json:"descripcion"`
 	Estado            int             `gorm:"column:estado;default:2" json:"estado"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
@@ -54,11 +56,14 @@ type ReporteMascota struct {
 	Imagenes      []ImagenMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"imagenes,omitempty"`
 	Especie       Especie         `gorm:"foreignKey:IDEspecie;references:IDEspecie" json:"especie,omitempty"`
 	Raza          Raza            `gorm:"foreignKey:IDRaza;references:IDRaza" json:"raza,omitempty"`
+	Tamanio       *Tamanio        `gorm:"foreignKey:IDTamanio;references:IDTamanio" json:"tamanio,omitempty"`
+	Pelaje        *Pelaje         `gorm:"foreignKey:IDPelaje;references:IDPelaje" json:"pelaje,omitempty"`
 	Avistamientos []Avistamiento  `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"avistamientos,omitempty"`
 
 	// Columnas de caché persistidas en base de datos
 	TotalComentarios int             `gorm:"column:total_comentarios" json:"total_comentarios"`
 	TotalLikes       int             `gorm:"column:total_likes" json:"total_likes"`
+	TotalVistas      int             `gorm:"column:total_vistas" json:"total_vistas"`
 
 	// Campos virtuales calculados (no columnas de DB)
 	LikedPorUsuario  bool            `gorm:"-" json:"liked_por_usuario"`

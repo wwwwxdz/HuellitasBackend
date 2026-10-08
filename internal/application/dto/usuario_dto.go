@@ -18,6 +18,7 @@ type UsuarioPublicoDTO struct {
 	Provincia     string       `json:"provincia"`
 	Distrito      string       `json:"distrito"`
 	Permisos      []PermisoDTO `json:"permisos"`
+	DNIVerificado bool         `json:"dni_verificado"`
 	EstaBaneado   bool         `json:"esta_baneado"`
 	BaneadoHasta  *string      `json:"baneado_hasta,omitempty"`
 	Restricciones []any        `json:"restricciones,omitempty"`
@@ -133,3 +134,25 @@ func ToUsuarioMencionDTO(u entity.Usuario) UsuarioMencionDTO {
 		FotoPerfil: u.FotoPerfil,
 	}
 }
+
+// UsuarioActividadDTO representa un evento de auditoría en la línea de tiempo del usuario.
+type UsuarioActividadDTO struct {
+	ID          string         `json:"id"`
+	Tipo        string         `json:"tipo"`       // seguridad | moderacion | actividad
+	Severidad   string         `json:"severidad"`  // warn | danger | info | success
+	Titulo      string         `json:"titulo"`
+	Descripcion string         `json:"descripcion"`
+	Fecha       string         `json:"fecha"`
+	IP          string         `json:"ip,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
+}
+
+// UsuarioActividadResponse representa la respuesta paginada del historial de actividad.
+type UsuarioActividadResponse struct {
+	Data    []UsuarioActividadDTO `json:"data"`
+	Total   int64                 `json:"total"`
+	Page    int                   `json:"page"`
+	Limit   int                   `json:"limit"`
+	HasMore bool                  `json:"has_more"`
+}
+

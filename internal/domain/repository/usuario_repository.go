@@ -35,6 +35,19 @@ type UsuarioRepository interface {
 	SearchMentions(ctx context.Context, query string, limit int) ([]entity.Usuario, error)
 	GetByNames(ctx context.Context, names []string) ([]entity.Usuario, error)
 	Delete(ctx context.Context, id string) error
+	GetActividad(ctx context.Context, idUsuario string, limit, offset int, tipo string) ([]UsuarioActividadItem, int64, error)
+	RegistrarEventoModeracion(ctx context.Context, idModerador, accion, tipoObjetivo, idObjetivo, razon string) error
+}
+
+type UsuarioActividadItem struct {
+	ID          string         `json:"id"`
+	Tipo        string         `json:"tipo"`
+	Severidad   string         `json:"severidad"`
+	Titulo      string         `json:"titulo"`
+	Descripcion string         `json:"descripcion"`
+	Fecha       time.Time      `json:"fecha"`
+	IP          string         `json:"ip"`
+	Metadata    map[string]any `json:"metadata"`
 }
 
 type UsuarioStats struct {
@@ -45,3 +58,4 @@ type UsuarioStats struct {
 	Moderators  int64 `gorm:"column:moderators"`
 	Activos     int64 `gorm:"column:activos"`
 }
+

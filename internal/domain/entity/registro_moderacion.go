@@ -9,6 +9,9 @@ const (
 	AccionEliminarComentario  = "eliminar_comentario"
 	AccionDesbanearUsuario    = "desbanear_usuario"
 	AccionRestringirUsuario   = "restringir_usuario"
+	AccionVerificarDNI        = "verificar_dni"
+	AccionRevocarDNI          = "revocar_dni"
+	AccionCambiarRol          = "cambiar_rol"
 )
 
 // Tipos de objetivo válidos

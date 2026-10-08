@@ -21,6 +21,8 @@ type ReporteMascotaUseCase interface {
 	DeleteBulk(ctx context.Context, ids []string, idUsuarioActual string, rolActual string) error
 	GetStats(ctx context.Context) (*repository.ReportStats, error)
 	GetDashboardStats(ctx context.Context) (*repository.AdminDashboardStats, error)
+	GetRanking(ctx context.Context, metrica, periodo string, limit int) ([]repository.RankingReporteItem, error)
+	RegistrarVista(ctx context.Context, id string) (int64, error)
 	GetHistorial(ctx context.Context, idReporte string, limit, offset int) ([]entity.HistorialReporteMascota, int64, error)
 	GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error)
 	Compartir(ctx context.Context, idUsuario, idReporte string) error
@@ -487,4 +489,12 @@ func (uc *reporteMascotaUseCase) Descompartir(ctx context.Context, idUsuario, id
 
 func (uc *reporteMascotaUseCase) GetCompartidosPorUsuario(ctx context.Context, idUsuario string) ([]entity.Compartir, error) {
 	return uc.compartirRepo.CompartidosPorUsuario(ctx, idUsuario)
+}
+
+func (uc *reporteMascotaUseCase) GetRanking(ctx context.Context, metrica, periodo string, limit int) ([]repository.RankingReporteItem, error) {
+	return uc.repo.GetRanking(ctx, metrica, periodo, limit)
+}
+
+func (uc *reporteMascotaUseCase) RegistrarVista(ctx context.Context, id string) (int64, error) {
+	return uc.repo.RegistrarVista(ctx, id)
 }

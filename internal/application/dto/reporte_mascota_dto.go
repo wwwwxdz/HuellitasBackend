@@ -10,6 +10,8 @@ type ReporteMascotaDTO struct {
 	Raza                      string             `json:"raza"`
 	IDRaza                    string             `json:"id_raza"`
 	IDEspecie                 string             `json:"id_especie"`
+	IDTamanio                 *string            `json:"id_tamanio,omitempty"`
+	IDPelaje                  *string            `json:"id_pelaje,omitempty"`
 	Nombre                    string             `json:"nombre"`
 	Caracteristicas           interface{}        `json:"caracteristicas"`
 	Descripcion               string             `json:"descripcion"`
@@ -50,6 +52,8 @@ type ReporteMascotaSimplificadoDTO struct {
 	Raza              string            `json:"raza"`
 	IDEspecie         string            `json:"id_especie"`
 	IDRaza            string            `json:"id_raza"`
+	IDTamanio         *string           `json:"id_tamanio,omitempty"`
+	IDPelaje          *string           `json:"id_pelaje,omitempty"`
 	Estado            int               `json:"estado"`
 	Ubicacion         string            `json:"ubicacion"`
 	Departamento      string            `json:"departamento"`

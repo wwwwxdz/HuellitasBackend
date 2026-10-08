@@ -41,6 +41,8 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		IDEspecie:                 req.IDEspecie,
 		Estado:                    req.Estado,
 		IDRaza:                    req.IDRaza,
+		IDTamanio:                 req.IDTamanio,
+		IDPelaje:                  req.IDPelaje,
 		Nombre:                    req.Nombre,
 		Descripcion:               req.Descripcion,
 		Radio:                     req.Radio,
@@ -206,6 +208,8 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		IDUsuario:                 req.IDUsuario,
 		IDEspecie:                 req.IDEspecie,
 		IDRaza:                    req.IDRaza,
+		IDTamanio:                 req.IDTamanio,
+		IDPelaje:                  req.IDPelaje,
 		Nombre:                    req.Nombre,
 		Descripcion:               req.Descripcion,
 		Estado:                    req.Estado,
@@ -317,6 +321,47 @@ func (h *ReporteMascotaHandler) GetAdminStats(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, stats)
+}
+
+func (h *ReporteMascotaHandler) GetRanking(c *gin.Context) {
+	metrica := c.DefaultQuery("metrica", "vistas")
+	periodo := c.DefaultQuery("periodo", "7d")
+	limitStr := c.DefaultQuery("limit", "10")
+	limit, _ := strconv.Atoi(limitStr)
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+
+	ranking, err := h.useCase.GetRanking(c.Request.Context(), metrica, periodo, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"metrica": metrica,
+		"periodo": periodo,
+		"data":    ranking,
+	})
+}
+
+func (h *ReporteMascotaHandler) RegistrarVista(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte requerido"})
+		return
+	}
+
+	totalVistas, err := h.useCase.RegistrarVista(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id_reporte_mascota": id,
+		"total_vistas":       totalVistas,
+	})
 }
 
 func (h *ReporteMascotaHandler) Delete(c *gin.Context) {

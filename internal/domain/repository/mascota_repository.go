@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"time"
+
 	"mascotas/internal/domain/entity"
 )
 
@@ -36,6 +38,19 @@ type ReportStats struct {
 	Adopciones  int64
 }
 
+type ImpactoRescateStats struct {
+	ReportadasPeriodo   int64   `json:"ReportadasPeriodo"`
+	ReportadasTendencia float64 `json:"ReportadasTendencia"`
+	ReunidasPeriodo     int64   `json:"ReunidasPeriodo"`
+	ReunidasTendencia   float64 `json:"ReunidasTendencia"`
+	TasaExito           float64 `json:"TasaExito"`
+	TasaExitoTendencia  float64 `json:"TasaExitoTendencia"`
+	MttrMedianaDias     float64 `json:"MttrMedianaDias"`
+	MttrPromedioDias    float64 `json:"MttrPromedioDias"`
+	MttrP90Dias         float64 `json:"MttrP90Dias"`
+	MttrTendenciaDias   float64 `json:"MttrTendenciaDias"`
+}
+
 type AdminDashboardStats struct {
 	TotalUsuarios      int64
 	UsuariosActivos24h int64
@@ -44,6 +59,25 @@ type AdminDashboardStats struct {
 	MascotasReunidas   int64
 	EspeciesPopulares  map[string]int64
 	ReportesPorEstado  map[string]int64
+	ImpactoRescate     *ImpactoRescateStats `json:"ImpactoRescate,omitempty"`
+}
+
+type RankingReporteItem struct {
+	IDReporteMascota string    `gorm:"column:id_reporte_mascota" json:"id_reporte_mascota"`
+	Nombre           string    `gorm:"column:nombre" json:"nombre"`
+	Estado           int       `gorm:"column:estado" json:"estado"`
+	Tipo             string    `gorm:"column:tipo" json:"tipo"`
+	Raza             string    `gorm:"column:raza" json:"raza"`
+	Direccion        string    `gorm:"column:direccion" json:"direccion"`
+	Distrito         string    `gorm:"column:distrito" json:"distrito"`
+	Departamento     string    `gorm:"column:departamento" json:"departamento"`
+	ImagenURL        string    `gorm:"column:imagen_url" json:"imagen_url"`
+	CreadoEn         time.Time `gorm:"column:creado_en" json:"creado_en"`
+	ValorPeriodo     int64     `gorm:"column:valor_periodo" json:"valor_periodo"`
+	TotalVistas      int64     `gorm:"column:total_vistas" json:"total_vistas"`
+	TotalComentarios int64     `gorm:"column:total_comentarios" json:"total_comentarios"`
+	TotalLikes       int64     `gorm:"column:total_likes" json:"total_likes"`
+	TotalCompartidos int64     `gorm:"column:total_compartidos" json:"total_compartidos"`
 }
 
 type ReporteMascotaRepository interface {
@@ -52,6 +86,8 @@ type ReporteMascotaRepository interface {
 	FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	GetStats(ctx context.Context) (*ReportStats, error)
 	GetDashboardStats(ctx context.Context) (*AdminDashboardStats, error)
+	GetRanking(ctx context.Context, metrica string, periodo string, limit int) ([]RankingReporteItem, error)
+	RegistrarVista(ctx context.Context, id string) (int64, error)
 	Update(ctx context.Context, reporte *entity.ReporteMascota) error
 	Delete(ctx context.Context, id string) error
 	DeleteBulk(ctx context.Context, ids []string) error

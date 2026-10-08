@@ -389,3 +389,173 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- ========================================================
+-- REGISTRAR VISTA DE REPORTE (Agregación diaria ultra-eficiente)
+-- ========================================================
+DROP FUNCTION IF EXISTS fn_registrar_vista_reporte(uuid);
+CREATE OR REPLACE FUNCTION fn_registrar_vista_reporte(p_id_reporte UUID)
+RETURNS BIGINT AS $$
+DECLARE
+    v_total BIGINT;
+BEGIN
+    INSERT INTO reporte_vistas_diarias (id_reporte_mascota, fecha, total_vistas)
+    VALUES (p_id_reporte, CURRENT_DATE, 1)
+    ON CONFLICT (id_reporte_mascota, fecha)
+    DO UPDATE SET total_vistas = reporte_vistas_diarias.total_vistas + 1;
+
+    UPDATE reporte_mascotas
+    SET total_vistas = COALESCE(total_vistas, 0) + 1
+    WHERE id_reporte_mascota = p_id_reporte
+    RETURNING total_vistas INTO v_total;
+
+    RETURN COALESCE(v_total, 1);
+END;
+$$ LANGUAGE plpgsql;
+
+-- ========================================================
+-- RANKING DE REPORTES (Vistas, Comentarios, Compartidos, Likes por Período)
+-- ========================================================
+DROP FUNCTION IF EXISTS fn_obtener_ranking_reportes(text, text, integer);
+CREATE OR REPLACE FUNCTION fn_obtener_ranking_reportes(
+    p_metrica TEXT DEFAULT 'vistas',
+    p_periodo TEXT DEFAULT '7d',
+    p_limit INTEGER DEFAULT 10
+)
+RETURNS TABLE(
+    id_reporte_mascota UUID,
+    nombre TEXT,
+    estado INT,
+    tipo TEXT,
+    raza TEXT,
+    direccion TEXT,
+    distrito TEXT,
+    departamento TEXT,
+    imagen_url TEXT,
+    creado_en TIMESTAMP WITHOUT TIME ZONE,
+    valor_periodo BIGINT,
+    total_vistas BIGINT,
+    total_comentarios BIGINT,
+    total_likes BIGINT,
+    total_compartidos BIGINT
+) AS $$
+DECLARE
+    v_fecha_inicio TIMESTAMPTZ;
+    v_fecha_fin TIMESTAMPTZ := NOW();
+    v_date_inicio DATE;
+    v_date_fin DATE := CURRENT_DATE;
+BEGIN
+    IF p_periodo = 'hoy' THEN
+        v_date_inicio := CURRENT_DATE;
+        v_fecha_inicio := CURRENT_DATE::TIMESTAMPTZ;
+    ELSIF p_periodo = 'ayer' THEN
+        v_date_inicio := CURRENT_DATE - 1;
+        v_date_fin := CURRENT_DATE - 1;
+        v_fecha_inicio := (CURRENT_DATE - 1)::TIMESTAMPTZ;
+        v_fecha_fin := CURRENT_DATE::TIMESTAMPTZ;
+    ELSIF p_periodo = '7d' THEN
+        v_date_inicio := CURRENT_DATE - 7;
+        v_fecha_inicio := NOW() - INTERVAL '7 days';
+    ELSIF p_periodo = '30d' THEN
+        v_date_inicio := CURRENT_DATE - 30;
+        v_fecha_inicio := NOW() - INTERVAL '30 days';
+    ELSIF p_periodo = '60d' THEN
+        v_date_inicio := CURRENT_DATE - 60;
+        v_fecha_inicio := NOW() - INTERVAL '60 days';
+    ELSE -- 'all'
+        v_date_inicio := '2000-01-01'::DATE;
+        v_fecha_inicio := '2000-01-01'::TIMESTAMPTZ;
+    END IF;
+
+    RETURN QUERY
+    WITH metrics_calc AS (
+        SELECT 
+            r.id_reporte_mascota,
+            COALESCE(r.nombre, 'Sin nombre')::TEXT AS nombre,
+            r.estado::INT AS estado,
+            COALESCE(e.nombre, 'Mascota')::TEXT AS tipo,
+            COALESCE(rz.nombre, 'Mestizo')::TEXT AS raza,
+            COALESCE(r.direccion, '')::TEXT AS direccion,
+            COALESCE(r.distrito, '')::TEXT AS distrito,
+            COALESCE(r.departamento, '')::TEXT AS departamento,
+            COALESCE(
+                (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = r.id_reporte_mascota ORDER BY im.es_principal DESC, im.creado_en ASC LIMIT 1),
+                ''
+            )::TEXT AS imagen_url,
+            r.creado_en::TIMESTAMP WITHOUT TIME ZONE AS creado_en,
+            COALESCE(r.total_vistas, 0)::BIGINT AS g_total_vistas,
+            COALESCE(r.total_comentarios, 0)::BIGINT AS g_total_comentarios,
+            COALESCE(r.total_likes, 0)::BIGINT AS g_total_likes,
+            COALESCE((SELECT COUNT(*) FROM compartido_reportes cr WHERE cr.id_reporte_mascota = r.id_reporte_mascota), 0)::BIGINT AS g_total_compartidos,
+            (
+                CASE 
+                    WHEN p_metrica = 'vistas' THEN
+                        CASE 
+                            WHEN p_periodo = 'all' THEN COALESCE(r.total_vistas, 0)
+                            ELSE COALESCE((
+                                SELECT SUM(rvd.total_vistas) 
+                                FROM reporte_vistas_diarias rvd 
+                                WHERE rvd.id_reporte_mascota = r.id_reporte_mascota 
+                                  AND rvd.fecha >= v_date_inicio AND rvd.fecha <= v_date_fin
+                            ), 0)
+                        END
+                    WHEN p_metrica = 'comentarios' THEN
+                        CASE 
+                            WHEN p_periodo = 'all' THEN COALESCE(r.total_comentarios, 0)
+                            ELSE COALESCE((
+                                SELECT COUNT(*) 
+                                FROM comentario_reportes c 
+                                WHERE c.id_reporte_mascota = r.id_reporte_mascota 
+                                  AND c.creado_en >= v_fecha_inicio AND c.creado_en <= v_fecha_fin
+                            ), 0)
+                        END
+                    WHEN p_metrica = 'compartidos' THEN
+                        CASE 
+                            WHEN p_periodo = 'all' THEN COALESCE((SELECT COUNT(*) FROM compartido_reportes cr WHERE cr.id_reporte_mascota = r.id_reporte_mascota), 0)
+                            ELSE COALESCE((
+                                SELECT COUNT(*) 
+                                FROM compartido_reportes cr 
+                                WHERE cr.id_reporte_mascota = r.id_reporte_mascota 
+                                  AND cr.creado_en >= v_fecha_inicio AND cr.creado_en <= v_fecha_fin
+                            ), 0)
+                        END
+                    WHEN p_metrica = 'likes' THEN
+                        CASE 
+                            WHEN p_periodo = 'all' THEN COALESCE(r.total_likes, 0)
+                            ELSE COALESCE((
+                                SELECT COUNT(*) 
+                                FROM like_reportes lr 
+                                WHERE lr.id_reporte_mascota = r.id_reporte_mascota 
+                                  AND lr.creado_en >= v_fecha_inicio AND lr.creado_en <= v_fecha_fin
+                            ), 0)
+                        END
+                    ELSE
+                        COALESCE(r.total_vistas, 0)
+                END
+            )::BIGINT AS calc_valor_periodo
+        FROM reporte_mascotas r
+        LEFT JOIN especies e ON e.id_especie = r.id_especie
+        LEFT JOIN razas rz ON rz.id_raza = r.id_raza
+        WHERE r.eliminado = 0
+    )
+    SELECT 
+        m.id_reporte_mascota,
+        m.nombre,
+        m.estado,
+        m.tipo,
+        m.raza,
+        m.direccion,
+        m.distrito,
+        m.departamento,
+        m.imagen_url,
+        m.creado_en,
+        m.calc_valor_periodo,
+        m.g_total_vistas,
+        m.g_total_comentarios,
+        m.g_total_likes,
+        m.g_total_compartidos
+    FROM metrics_calc m
+    ORDER BY m.calc_valor_periodo DESC, m.g_total_vistas DESC, m.creado_en DESC
+    LIMIT p_limit;
+END;
+$$ LANGUAGE plpgsql;
+

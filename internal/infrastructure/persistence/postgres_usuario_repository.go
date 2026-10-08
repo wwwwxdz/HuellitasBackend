@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -34,6 +35,7 @@ func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.
 		"foto_perfil":   usuario.FotoPerfil,
 		"bio":           usuario.Bio,
 		"dni_verificado": usuario.DNIVerificado,
+		"is_verificado":  usuario.DNIVerificado,
 		"esta_baneado":   usuario.EstaBaneado,
 		"ubicacion":     usuario.Ubicacion,
 		"radio":         usuario.Radio,
@@ -45,7 +47,7 @@ func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.
 	}
 
 	if usuario.IDRol == "" {
-		data["id_role"] = nil
+		data["id_role"] = "c0000000-0000-0000-0000-000000000002"
 	} else {
 		data["id_role"] = usuario.IDRol
 	}
@@ -225,6 +227,7 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"foto_perfil":     usuario.FotoPerfil,
 		"esta_baneado":    usuario.EstaBaneado,
 		"dni_verificado":  usuario.DNIVerificado,
+		"is_verificado":   usuario.DNIVerificado,
 		"ubicacion":       usuario.Ubicacion,
 		"radio":           usuario.Radio,
 		"recovery_code":   usuario.RecoveryCode,
@@ -393,4 +396,256 @@ func (r *postgresUsuarioRepository) checkAndReleaseBan(ctx context.Context, usua
 		}
 	}
 }
+
+func (r *postgresUsuarioRepository) GetActividad(ctx context.Context, idUsuario string, limit, offset int, tipo string) ([]repository.UsuarioActividadItem, int64, error) {
+	var items []repository.UsuarioActividadItem
+
+	// 1. Obtener usuario para hitos estructurales
+	var usuario entity.Usuario
+	_ = r.db.WithContext(ctx).First(&usuario, "id_usuario = ?", idUsuario).Error
+
+	// 2. Consultar tabla registro_usos si existe
+	type rawUso struct {
+		IDRegistroUso string    `gorm:"column:id_registro_uso"`
+		Accion        string    `gorm:"column:accion"`
+		EntidadTipo   string    `gorm:"column:entidad_tipo"`
+		IDEntidad     string    `gorm:"column:id_entidad"`
+		IP            string    `gorm:"column:ip"`
+		CreadoEn      time.Time `gorm:"column:creado_en"`
+	}
+	var usos []rawUso
+	_ = r.db.WithContext(ctx).Table("registro_usos").
+		Where("id_usuario = ?", idUsuario).
+		Order("creado_en DESC").
+		Limit(50).
+		Scan(&usos).Error
+
+	for _, u := range usos {
+		item := repository.UsuarioActividadItem{
+			ID:       u.IDRegistroUso,
+			Fecha:    u.CreadoEn,
+			IP:       u.IP,
+			Metadata: map[string]any{"entidad_tipo": u.EntidadTipo, "id_entidad": u.IDEntidad},
+		}
+
+		switch u.Accion {
+		case "login_exitoso":
+			item.Tipo = "seguridad"
+			item.Severidad = "info"
+			item.Titulo = "Inicio de Sesión"
+			item.Descripcion = "Sesión iniciada correctamente"
+			if u.IP != "" {
+				item.Descripcion += " • IP: " + u.IP
+			}
+		case "login_fallido", "login_bloqueado":
+			item.Tipo = "seguridad"
+			item.Severidad = "warn"
+			item.Titulo = "Intento de Login Bloqueado"
+			item.Descripcion = "Intento de acceso denegado"
+			if u.IP != "" {
+				item.Descripcion += " • IP: " + u.IP
+			}
+		case "cambio_password":
+			item.Tipo = "seguridad"
+			item.Severidad = "warn"
+			item.Titulo = "Contraseña Actualizada"
+			item.Descripcion = "Credencial de seguridad modificada"
+		case "cambio_email":
+			item.Tipo = "seguridad"
+			item.Severidad = "warn"
+			item.Titulo = "Perfil Actualizado"
+			item.Descripcion = "Email de cuenta actualizado"
+		case "cambio_telefono":
+			item.Tipo = "seguridad"
+			item.Severidad = "info"
+			item.Titulo = "Perfil Actualizado"
+			item.Descripcion = "Teléfono de contacto modificado"
+		case "publicar_reporte":
+			item.Tipo = "actividad"
+			item.Severidad = "info"
+			item.Titulo = "Reporte de Mascota Publicado"
+			item.Descripcion = "Nuevo caso registrado en el sistema"
+		case "marcar_reunido":
+			item.Tipo = "actividad"
+			item.Severidad = "success"
+			item.Titulo = "Mascota Reunida 🎉"
+			item.Descripcion = "Caso resuelto con éxito y devuelto a su familia"
+		case "comparar_ia":
+			item.Tipo = "actividad"
+			item.Severidad = "info"
+			item.Titulo = "Búsqueda con IA"
+			item.Descripcion = "Comparación biométrica ejecutada"
+		default:
+			item.Tipo = "actividad"
+			item.Severidad = "info"
+			item.Titulo = strings.ReplaceAll(strings.Title(u.Accion), "_", " ")
+			item.Descripcion = "Acción realizada por el usuario"
+		}
+		items = append(items, item)
+	}
+
+	// 3. Consultar moderaciones aplicadas sobre este usuario
+	type rawMod struct {
+		IDModeracion string    `gorm:"column:id_moderacion"`
+		Accion       string    `gorm:"column:accion"`
+		Razon        string    `gorm:"column:razon"`
+		DiasBaneado  *int64    `gorm:"column:dias_baneado"`
+		CreadoEn     time.Time `gorm:"column:creado_en"`
+	}
+	var mods []rawMod
+	_ = r.db.WithContext(ctx).Table("registro_moderacions").
+		Where("tipo_objetivo = 'usuario' AND id_objetivo = ?", idUsuario).
+		Order("creado_en DESC").
+		Limit(50).
+		Scan(&mods).Error
+
+	hasDNIEvent := false
+	for _, m := range mods {
+		item := repository.UsuarioActividadItem{
+			ID:       m.IDModeracion,
+			Tipo:     "moderacion",
+			Fecha:    m.CreadoEn,
+			Metadata: map[string]any{"razon": m.Razon},
+		}
+
+		if m.Accion == "banear_usuario" {
+			item.Severidad = "danger"
+			item.Titulo = "Baneo Notificado por Email"
+			if m.Razon != "" {
+				item.Descripcion = "Sanción aplicada: " + m.Razon
+			} else {
+				item.Descripcion = "Cuenta suspendida temporalmente"
+			}
+		} else if m.Accion == "desbanear_usuario" {
+			item.Severidad = "success"
+			item.Titulo = "Baneo Levantado"
+			if m.Razon != "" {
+				item.Descripcion = "Reactivación: " + m.Razon
+			} else {
+				item.Descripcion = "Cuenta restablecida por Staff"
+			}
+		} else if m.Accion == "verificar_dni" {
+			hasDNIEvent = true
+			item.Severidad = "success"
+			item.Titulo = "DNI Verificado con Éxito"
+			if m.Razon != "" {
+				item.Descripcion = m.Razon
+			} else {
+				item.Descripcion = "Identidad verificada por el Staff"
+			}
+		} else if m.Accion == "revocar_dni" {
+			hasDNIEvent = true
+			item.Severidad = "warn"
+			item.Titulo = "DNI Verificado Revocado"
+			if m.Razon != "" {
+				item.Descripcion = m.Razon
+			} else {
+				item.Descripcion = "El Staff retiró la verificación de DNI"
+			}
+		} else if m.Accion == "cambiar_rol" {
+			item.Severidad = "info"
+			item.Titulo = "Cambio de Rol Asignado"
+			if m.Razon != "" {
+				item.Descripcion = m.Razon
+			} else {
+				item.Descripcion = "Rol del usuario actualizado por el Staff"
+			}
+		} else {
+			item.Severidad = "warn"
+			item.Titulo = "Acción Disciplinaria"
+			item.Descripcion = m.Accion + ": " + m.Razon
+		}
+		items = append(items, item)
+	}
+
+	// 4. Hitos estructurales de seguridad si el usuario existe
+	if usuario.IDUsuario != "" {
+		if (usuario.DNIVerificado || usuario.IsVerificado) && !hasDNIEvent {
+			items = append(items, repository.UsuarioActividadItem{
+				ID:          "dni-" + usuario.IDUsuario,
+				Tipo:        "moderacion",
+				Severidad:   "success",
+				Titulo:      "DNI Verificado con Éxito",
+				Descripcion: "Identidad verificada por el Staff",
+				Fecha:       usuario.ActualizadoEn,
+			})
+		}
+		if usuario.EstaBaneado {
+			items = append(items, repository.UsuarioActividadItem{
+				ID:          "ban-" + usuario.IDUsuario,
+				Tipo:        "moderacion",
+				Severidad:   "danger",
+				Titulo:      "Baneo Activo",
+				Descripcion: "Cuenta actualmente suspendida",
+				Fecha:       usuario.ActualizadoEn,
+			})
+		}
+		if usuario.UltimoLogin != nil && !usuario.UltimoLogin.IsZero() {
+			items = append(items, repository.UsuarioActividadItem{
+				ID:          "login-" + usuario.IDUsuario,
+				Tipo:        "seguridad",
+				Severidad:   "info",
+				Titulo:      "Último Inicio de Sesión",
+				Descripcion: "Acceso registrado a la plataforma",
+				Fecha:       *usuario.UltimoLogin,
+			})
+		}
+		if !usuario.CreadoEn.IsZero() {
+			items = append(items, repository.UsuarioActividadItem{
+				ID:          "create-" + usuario.IDUsuario,
+				Tipo:        "seguridad",
+				Severidad:   "info",
+				Titulo:      "Cuenta Creada",
+				Descripcion: "Registro completado en Huellitas",
+				Fecha:       usuario.CreadoEn,
+			})
+		}
+	}
+
+	// 5. Filtrar por tipo si aplica
+	var filtered []repository.UsuarioActividadItem
+	for _, it := range items {
+		if tipo == "" || tipo == "todos" || it.Tipo == tipo {
+			filtered = append(filtered, it)
+		}
+	}
+
+	// 6. Ordenar por Fecha descendente (burbuja/sort simple)
+	for i := 0; i < len(filtered); i++ {
+		for j := i + 1; j < len(filtered); j++ {
+			if filtered[i].Fecha.Before(filtered[j].Fecha) {
+				filtered[i], filtered[j] = filtered[j], filtered[i]
+			}
+		}
+	}
+
+	total := int64(len(filtered))
+
+	// 7. Paginación
+	if offset > len(filtered) {
+		return []repository.UsuarioActividadItem{}, total, nil
+	}
+	end := offset + limit
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+
+	return filtered[offset:end], total, nil
+}
+
+func (r *postgresUsuarioRepository) RegistrarEventoModeracion(ctx context.Context, idModerador, accion, tipoObjetivo, idObjetivo, razon string) error {
+	idMod := uuid.New().String()
+	registro := map[string]interface{}{
+		"id_moderacion":        idMod,
+		"id_usuario_moderador": idModerador,
+		"accion":               accion,
+		"tipo_objetivo":        tipoObjetivo,
+		"id_objetivo":          idObjetivo,
+		"razon":                razon,
+		"creado_en":            time.Now(),
+	}
+	return r.db.WithContext(ctx).Table("registro_moderacions").Create(registro).Error
+}
+
+
 

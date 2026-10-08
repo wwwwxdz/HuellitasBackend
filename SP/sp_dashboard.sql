@@ -121,6 +121,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- OBTENER ESTADÍSTICAS DASHBOARD (ADMIN): Retorna un objeto JSONB consolidado con todas las estadísticas
+-- OBTENER ESTADÍSTICAS DASHBOARD (ADMIN): Retorna un objeto JSONB consolidado con todas las estadísticas
 DROP FUNCTION IF EXISTS fn_obtener_estadisticas_dashboard();
 CREATE OR REPLACE FUNCTION fn_obtener_estadisticas_dashboard()
 RETURNS jsonb SECURITY DEFINER AS $$
@@ -133,6 +134,23 @@ DECLARE
     v_especies_populares jsonb;
     v_reportes_por_estado jsonb;
     v_resultado jsonb;
+
+    -- Métricas de Impacto y Rescate (MTTR, Mediana, P90, Tasa de Éxito, Tendencias)
+    v_rep_30d bigint;
+    v_rep_prev30d bigint;
+    v_rep_trend numeric := 0;
+    v_reu_30d bigint;
+    v_reu_prev30d bigint;
+    v_reu_trend numeric := 0;
+    v_tasa_exito numeric := 0;
+    v_tasa_exito_prev numeric := 0;
+    v_tasa_trend numeric := 0;
+    v_mttr_mediana numeric := 0;
+    v_mttr_promedio numeric := 0;
+    v_mttr_p90 numeric := 0;
+    v_mttr_mediana_prev numeric := 0;
+    v_mttr_trend numeric := 0;
+    v_impacto_rescate jsonb;
 BEGIN
     -- 1. Métricas básicas de usuarios
     SELECT COUNT(*) INTO v_total_usuarios FROM usuarios;
@@ -165,6 +183,82 @@ BEGIN
     FROM reporte_mascotas
     WHERE eliminado = 0;
 
+    -- 5. Impacto y Rescate (Últimos 30 días vs 30 días previos)
+    SELECT COUNT(*) INTO v_rep_30d 
+    FROM reporte_mascotas 
+    WHERE eliminado = 0 AND creado_en >= (NOW() - INTERVAL '30 days');
+
+    SELECT COUNT(*) INTO v_rep_prev30d 
+    FROM reporte_mascotas 
+    WHERE eliminado = 0 AND creado_en >= (NOW() - INTERVAL '60 days') AND creado_en < (NOW() - INTERVAL '30 days');
+
+    IF v_rep_prev30d > 0 THEN
+        v_rep_trend := ROUND(((v_rep_30d - v_rep_prev30d)::numeric / v_rep_prev30d) * 100.0, 1);
+    ELSE
+        v_rep_trend := 0;
+    END IF;
+
+    SELECT COUNT(*) INTO v_reu_30d 
+    FROM reporte_mascotas 
+    WHERE estado = 4 AND eliminado = 0 AND actualizado_en >= (NOW() - INTERVAL '30 days');
+
+    SELECT COUNT(*) INTO v_reu_prev30d 
+    FROM reporte_mascotas 
+    WHERE estado = 4 AND eliminado = 0 AND actualizado_en >= (NOW() - INTERVAL '60 days') AND actualizado_en < (NOW() - INTERVAL '30 days');
+
+    IF v_reu_prev30d > 0 THEN
+        v_reu_trend := ROUND(((v_reu_30d - v_reu_prev30d)::numeric / v_reu_prev30d) * 100.0, 1);
+    ELSE
+        v_reu_trend := 0;
+    END IF;
+
+    -- Tasa de éxito (% de reencuentros sobre reportes)
+    IF v_rep_30d > 0 THEN
+        v_tasa_exito := ROUND((v_reu_30d::numeric / v_rep_30d) * 100.0, 1);
+    ELSIF v_total_reportes > 0 THEN
+        v_tasa_exito := ROUND((v_mascotas_reunidas::numeric / v_total_reportes) * 100.0, 1);
+    ELSE
+        v_tasa_exito := 0;
+    END IF;
+
+    IF v_rep_prev30d > 0 THEN
+        v_tasa_exito_prev := ROUND((v_reu_prev30d::numeric / v_rep_prev30d) * 100.0, 1);
+        v_tasa_trend := ROUND(v_tasa_exito - v_tasa_exito_prev, 1);
+    END IF;
+
+    -- MTTR: Tiempo de reencuentro en días (Mediana P50, Promedio y P90)
+    SELECT 
+        COALESCE(ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY GREATEST((EXTRACT(EPOCH FROM (actualizado_en - creado_en)) / 86400.0), 0.1))::numeric, 1), 0),
+        COALESCE(ROUND(AVG(GREATEST((EXTRACT(EPOCH FROM (actualizado_en - creado_en)) / 86400.0), 0.1))::numeric, 1), 0),
+        COALESCE(ROUND(PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY GREATEST((EXTRACT(EPOCH FROM (actualizado_en - creado_en)) / 86400.0), 0.1))::numeric, 1), 0)
+    INTO v_mttr_mediana, v_mttr_promedio, v_mttr_p90
+    FROM reporte_mascotas
+    WHERE estado = 4 AND eliminado = 0;
+
+    -- Tendencia de MTTR (Mediana últimos 30d vs 30d previos)
+    SELECT 
+        COALESCE(ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY GREATEST((EXTRACT(EPOCH FROM (actualizado_en - creado_en)) / 86400.0), 0.1))::numeric, 1), v_mttr_mediana)
+    INTO v_mttr_mediana_prev
+    FROM reporte_mascotas
+    WHERE estado = 4 AND eliminado = 0 AND actualizado_en >= (NOW() - INTERVAL '60 days') AND actualizado_en < (NOW() - INTERVAL '30 days');
+
+    IF v_mttr_mediana_prev > 0 THEN
+        v_mttr_trend := ROUND(v_mttr_mediana - v_mttr_mediana_prev, 1);
+    END IF;
+
+    v_impacto_rescate := jsonb_build_object(
+        'ReportadasPeriodo', v_rep_30d,
+        'ReportadasTendencia', v_rep_trend,
+        'ReunidasPeriodo', v_reu_30d,
+        'ReunidasTendencia', v_reu_trend,
+        'TasaExito', v_tasa_exito,
+        'TasaExitoTendencia', v_tasa_trend,
+        'MttrMedianaDias', v_mttr_mediana,
+        'MttrPromedioDias', v_mttr_promedio,
+        'MttrP90Dias', v_mttr_p90,
+        'MttrTendenciaDias', v_mttr_trend
+    );
+
     -- Consolidación del JSON
     v_resultado := jsonb_build_object(
         'TotalUsuarios', v_total_usuarios,
@@ -173,7 +267,8 @@ BEGIN
         'ReportesHoy', v_reportes_hoy,
         'MascotasReunidas', v_mascotas_reunidas,
         'EspeciesPopulares', COALESCE(v_especies_populares, '{}'::jsonb),
-        'ReportesPorEstado', v_reportes_por_estado
+        'ReportesPorEstado', v_reportes_por_estado,
+        'ImpactoRescate', v_impacto_rescate
     );
 
     RETURN v_resultado;

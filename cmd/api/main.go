@@ -88,6 +88,20 @@ func main() {
 	if err := db.Exec("ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS monto_recompensa numeric DEFAULT 0").Error; err != nil {
 		log.Printf("Warning: no se pudo añadir la columna monto_recompensa: %v", err)
 	}
+	if err := db.Exec("ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS total_vistas bigint DEFAULT 0").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna total_vistas: %v", err)
+	}
+
+	// Asegurar tabla reporte_vistas_diarias para agregación de métricas sin sobrecarga
+	_ = db.Exec(`
+		CREATE TABLE IF NOT EXISTS reporte_vistas_diarias (
+			id_reporte_mascota UUID NOT NULL REFERENCES reporte_mascotas(id_reporte_mascota) ON DELETE CASCADE,
+			fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+			total_vistas BIGINT NOT NULL DEFAULT 1,
+			PRIMARY KEY (id_reporte_mascota, fecha)
+		);
+		CREATE INDEX IF NOT EXISTS idx_reporte_vistas_diarias_fecha ON reporte_vistas_diarias(fecha);
+	`).Error
 
 	// Asegurar columna is_verificado en la tabla usuarios
 	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS is_verificado boolean DEFAULT false").Error; err != nil {
@@ -98,6 +112,20 @@ func main() {
 	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ultimo_cambio_nombre timestamp").Error; err != nil {
 		log.Printf("Warning: no se pudo añadir la columna ultimo_cambio_nombre: %v", err)
 	}
+
+	// Asegurar tabla registro_usos para auditoría
+	_ = db.Exec(`
+		CREATE TABLE IF NOT EXISTS registro_usos (
+			id_registro_uso UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_usuario UUID NOT NULL REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+			accion VARCHAR(100) NOT NULL,
+			entidad_tipo VARCHAR(50),
+			id_entidad UUID,
+			ip VARCHAR(45),
+			metadata JSONB DEFAULT '{}',
+			creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)
+	`)
 
 	// Asegurar roles por defecto en la base de datos (evita error de FK usuarios_id_role_fkey)
 	if err := db.Exec(`
@@ -169,6 +197,54 @@ func main() {
 	`).Error; err != nil {
 		log.Printf("Warning: no se pudo crear la tabla imagen_avistamientos: %v", err)
 	}
+
+	// Asegurar tablas de maestros para tamaño y pelaje (utilizados para comparaciones y quizz)
+	_ = db.Exec(`
+		CREATE TABLE IF NOT EXISTS tamanios (
+			id_tamanio UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			nombre VARCHAR(100) NOT NULL UNIQUE,
+			slug VARCHAR(50) NOT NULL UNIQUE,
+			descripcion TEXT,
+			creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE IF NOT EXISTS pelajes (
+			id_pelaje UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			nombre VARCHAR(100) NOT NULL UNIQUE,
+			slug VARCHAR(50) NOT NULL UNIQUE,
+			descripcion TEXT,
+			creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		);
+		ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS id_tamanio UUID REFERENCES tamanios(id_tamanio) ON DELETE SET NULL;
+		ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS id_pelaje UUID REFERENCES pelajes(id_pelaje) ON DELETE SET NULL;
+		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_id_tamanio ON reporte_mascotas(id_tamanio);
+		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_id_pelaje ON reporte_mascotas(id_pelaje);
+
+		-- Eliminar columnas obsoletas de tamaño y pelaje de la tabla reporte_mascotas
+		ALTER TABLE reporte_mascotas DROP COLUMN IF EXISTS tamanio;
+		ALTER TABLE reporte_mascotas DROP COLUMN IF EXISTS pelo;
+		ALTER TABLE reporte_mascotas DROP COLUMN IF EXISTS pelaje;
+
+		INSERT INTO tamanios (id_tamanio, nombre, slug, descripcion)
+		VALUES 
+			('20000000-0000-0000-0000-000000000001', 'Mini / Toy', 'toy', 'Muy pequeño, hasta 4 kg'),
+			('20000000-0000-0000-0000-000000000002', 'Pequeño', 'pequeno', 'Aproximadamente de 5 a 10 kg'),
+			('20000000-0000-0000-0000-000000000003', 'Mediano', 'mediano', 'Aproximadamente de 11 a 25 kg'),
+			('20000000-0000-0000-0000-000000000004', 'Grande', 'grande', 'Aproximadamente de 26 a 44 kg'),
+			('20000000-0000-0000-0000-000000000005', 'Gigante', 'gigante', 'Más de 45 kg')
+		ON CONFLICT (slug) DO NOTHING;
+
+		INSERT INTO pelajes (id_pelaje, nombre, slug, descripcion)
+		VALUES 
+			('30000000-0000-0000-0000-000000000001', 'Sin pelo', 'sin_pelo', 'Sin pelaje o calvo'),
+			('30000000-0000-0000-0000-000000000002', 'Corto', 'corto', 'Pelo pegado al cuerpo'),
+			('30000000-0000-0000-0000-000000000003', 'Semilargo', 'semilargo', 'Largo intermedio con volumen'),
+			('30000000-0000-0000-0000-000000000004', 'Largo', 'largo', 'Pelo largo y fluido'),
+			('30000000-0000-0000-0000-000000000005', 'Duro / Alambre', 'duro', 'Textura rígida o áspera'),
+			('30000000-0000-0000-0000-000000000006', 'Rizado', 'rizado', 'Ondulado o en bucles')
+		ON CONFLICT (slug) DO NOTHING;
+	`).Error
 
 	_ = db.Exec("ALTER TABLE avistamientos ADD CONSTRAINT fk_avistamientos_reporte FOREIGN KEY (id_reporte_mascota) REFERENCES reporte_mascotas(id_reporte_mascota) ON DELETE CASCADE").Error
 	_ = db.Exec("ALTER TABLE avistamientos ADD CONSTRAINT fk_avistamientos_usuario FOREIGN KEY (id_usuario_informante) REFERENCES usuarios(id_usuario) ON DELETE CASCADE").Error
@@ -254,6 +330,14 @@ func main() {
 	colorUC := usecase.NewColorUseCase(colorRepo)
 	colorHandler := handlers.NewColorHandler(colorUC)
 
+	tamanioRepo := persistence.NewPostgresTamanioRepository(db)
+	tamanioUC := usecase.NewTamanioUseCase(tamanioRepo)
+	tamanioHandler := handlers.NewTamanioHandler(tamanioUC)
+
+	pelajeRepo := persistence.NewPostgresPelajeRepository(db)
+	pelajeUC := usecase.NewPelajeUseCase(pelajeRepo)
+	pelajeHandler := handlers.NewPelajeHandler(pelajeUC)
+
 	reporteRepo := persistence.NewPostgresReporteMascotaRepository(db)
 	historialRepo := persistence.NewPostgresHistorialRepository(db)
 	compartirRepo := persistence.NewPostgresCompartirRepository(db)
@@ -329,7 +413,7 @@ func main() {
 	locationHandler := handlers.NewLocationHandler(locationUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, locationHandler, avistamientoHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

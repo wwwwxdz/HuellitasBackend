@@ -6,6 +6,8 @@ type CreateReporteMascotaRequest struct {
 	IDEspecie                 string  `json:"id_especie" binding:"required"`
 	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3 4 5" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
 	IDRaza                    string  `json:"id_raza" binding:"required"`
+	IDTamanio                 *string `json:"id_tamanio,omitempty"`
+	IDPelaje                  *string `json:"id_pelaje,omitempty"`
 	Nombre                    string                 `json:"nombre" example:"Fido"`
 	Caracteristicas           map[string]interface{} `json:"caracteristicas" binding:"required"`
 	Descripcion               string                 `json:"descripcion" example:"Se perdió cerca del parque"`
@@ -31,6 +33,8 @@ type UpdateReporteMascotaRequest struct {
 	IDUsuario                 string  `json:"id_usuario"`
 	IDEspecie                 string  `json:"id_especie"`
 	IDRaza                    string  `json:"id_raza"`
+	IDTamanio                 *string `json:"id_tamanio,omitempty"`
+	IDPelaje                  *string `json:"id_pelaje,omitempty"`
 	Nombre                    string                 `json:"nombre" example:"Fido"`
 	Caracteristicas           map[string]interface{} `json:"caracteristicas"`
 	Descripcion               string                 `json:"descripcion" example:"Se alcanzó a ver por el mercado"`

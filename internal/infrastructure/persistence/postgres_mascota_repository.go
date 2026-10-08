@@ -61,6 +61,16 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 
 	if err == nil {
 		reporte.IDReporteMascota = idReporte
+		updates := map[string]interface{}{}
+		if reporte.IDTamanio != nil && *reporte.IDTamanio != "" {
+			updates["id_tamanio"] = *reporte.IDTamanio
+		}
+		if reporte.IDPelaje != nil && *reporte.IDPelaje != "" {
+			updates["id_pelaje"] = *reporte.IDPelaje
+		}
+		if len(updates) > 0 {
+			_ = r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_reporte_mascota = ?", idReporte).Updates(updates).Error
+		}
 	}
 	return err
 }
@@ -153,6 +163,8 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		Preload("Usuario").
 		Preload("Especie").
 		Preload("Raza").
+		Preload("Tamanio").
+		Preload("Pelaje").
 		Where("id_reporte_mascota IN ?", ids).
 		Find(&dbReportes).Error; err != nil {
 		return nil, 0, err
@@ -218,6 +230,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repository.ReportStats, error) {
 	var stats repository.ReportStats
 	err := r.db.WithContext(ctx).Table("reporte_mascotas").
+		Where("eliminado = 0 AND esta_archivado = false").
 		Select(`COUNT(*) as total, 
 			COUNT(*) FILTER (WHERE estado = 1) as encontrados,
 			COUNT(*) FILTER (WHERE estado = 2) as perdidos,
@@ -251,6 +264,8 @@ func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id stri
 		Preload("Usuario").
 		Preload("Especie").
 		Preload("Raza").
+		Preload("Tamanio").
+		Preload("Pelaje").
 		Preload("Chat").
 		Preload("Chat.UsuarioUno").
 		Preload("Chat.UsuarioDos").
@@ -273,7 +288,7 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 		lng = reporte.Ubicacion.Lng
 	}
 
-	return r.db.WithContext(ctx).Exec(
+	err := r.db.WithContext(ctx).Exec(
 		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDReporteMascota,
 		validUUIDOrNil(reporte.IDEspecie),
@@ -298,6 +313,21 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 		reporte.Recompensa,
 		reporte.MontoRecompensa,
 	).Error
+
+	if err == nil {
+		updates := map[string]interface{}{}
+		if reporte.IDTamanio != nil && *reporte.IDTamanio != "" {
+			updates["id_tamanio"] = *reporte.IDTamanio
+		}
+		if reporte.IDPelaje != nil && *reporte.IDPelaje != "" {
+			updates["id_pelaje"] = *reporte.IDPelaje
+		}
+		if len(updates) > 0 {
+			_ = r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_reporte_mascota = ?", reporte.IDReporteMascota).Updates(updates).Error
+		}
+	}
+
+	return err
 }
 
 func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string) error {
@@ -419,4 +449,42 @@ func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, fil
 	}
 
 	return reportes, nil
+}
+
+func (r *postgresReporteMascotaRepository) GetRanking(ctx context.Context, metrica string, periodo string, limit int) ([]repository.RankingReporteItem, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+	if metrica == "" {
+		metrica = "vistas"
+	}
+	if periodo == "" {
+		periodo = "7d"
+	}
+
+	var ranking []repository.RankingReporteItem
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_ranking_reportes(?, ?, ?)",
+		metrica,
+		periodo,
+		limit,
+	).Scan(&ranking).Error
+
+	if err != nil {
+		return nil, err
+	}
+	return ranking, nil
+}
+
+func (r *postgresReporteMascotaRepository) RegistrarVista(ctx context.Context, id string) (int64, error) {
+	var totalVistas int64
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT fn_registrar_vista_reporte(?::uuid)",
+		id,
+	).Scan(&totalVistas).Error
+
+	if err != nil {
+		return 0, err
+	}
+	return totalVistas, nil
 }

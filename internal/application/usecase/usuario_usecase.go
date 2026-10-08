@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"mascotas/internal/application/dto"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"mascotas/internal/infrastructure/service"
@@ -30,6 +31,8 @@ type UsuarioUseCase interface {
 	SearchMentions(ctx context.Context, query string) ([]entity.Usuario, error)
 	GetByNames(ctx context.Context, names []string) ([]entity.Usuario, error)
 	Delete(ctx context.Context, id string) error
+	GetActividad(ctx context.Context, idUsuario string, page, limit int, tipo string) (*dto.UsuarioActividadResponse, error)
+	RegistrarEventoModeracion(ctx context.Context, idModerador, accion, tipoObjetivo, idObjetivo, razon string) error
 }
 
 type usuarioUseCase struct {
@@ -330,3 +333,46 @@ func (uc *usuarioUseCase) getDefaultUserRoleID(ctx context.Context) string {
 	// 4. Fallback al UUID oficial del rol de usuario sembrado en la BD (seed_inicial.sql)
 	return "c0000000-0000-0000-0000-000000000002"
 }
+
+func (uc *usuarioUseCase) GetActividad(ctx context.Context, idUsuario string, page, limit int, tipo string) (*dto.UsuarioActividadResponse, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 10
+	}
+	offset := (page - 1) * limit
+
+	items, total, err := uc.repo.GetActividad(ctx, idUsuario, limit, offset, tipo)
+	if err != nil {
+		return nil, err
+	}
+
+	data := make([]dto.UsuarioActividadDTO, len(items))
+	for i, it := range items {
+		data[i] = dto.UsuarioActividadDTO{
+			ID:          it.ID,
+			Tipo:        it.Tipo,
+			Severidad:   it.Severidad,
+			Titulo:      it.Titulo,
+			Descripcion: it.Descripcion,
+			Fecha:       it.Fecha.Format(time.RFC3339),
+			IP:          it.IP,
+			Metadata:    it.Metadata,
+		}
+	}
+
+	return &dto.UsuarioActividadResponse{
+		Data:    data,
+		Total:   total,
+		Page:    page,
+		Limit:   limit,
+		HasMore: int64(offset+limit) < total,
+	}, nil
+}
+
+func (uc *usuarioUseCase) RegistrarEventoModeracion(ctx context.Context, idModerador, accion, tipoObjetivo, idObjetivo, razon string) error {
+	return uc.repo.RegistrarEventoModeracion(ctx, idModerador, accion, tipoObjetivo, idObjetivo, razon)
+}
+
+

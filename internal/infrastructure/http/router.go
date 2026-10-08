@@ -14,7 +14,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, userRepo repository.UsuarioRepository) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -87,6 +87,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.GET("", middleware.JWTOptional(), h.GetAll)
 			reportes.GET("/mapa", middleware.JWTOptional(), h.GetMapPoints)
 			reportes.GET("/stats", h.GetStats)
+			reportes.GET("/ranking", h.GetRanking)
+			reportes.POST("/:id/view", h.RegistrarVista)
 			reportes.GET("/:id", h.GetByID)
 			reportes.GET("/:id/historial", h.GetHistorial)
 			reportes.PUT("/:id", middleware.JWTAuth(), h.Update)
@@ -133,6 +135,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.GET("/:id/likes", middleware.JWTAuth(), lh.LikesPorUsuario)
 			// Posts compartidos por el usuario (reposts)
 			usuarios.GET("/:id/compartidos", middleware.JWTAuth(), h.CompartidosPorUsuario)
+			// Historial de actividad y auditoría
+			usuarios.GET("/:id/actividad", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "leer"), uh.GetActividad)
 		}
 
 		roles := api.Group("/roles")
@@ -244,6 +248,24 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			colores.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), colh.Create)
 			colores.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), colh.Update)
 			colores.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), colh.Delete)
+		}
+
+		tamanios := api.Group("/tamanios")
+		{
+			tamanios.GET("", tamh.GetAll)
+			tamanios.GET("/:id", tamh.GetByID)
+			tamanios.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), tamh.Create)
+			tamanios.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), tamh.Update)
+			tamanios.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), tamh.Delete)
+		}
+
+		pelajes := api.Group("/pelajes")
+		{
+			pelajes.GET("", pelh.GetAll)
+			pelajes.GET("/:id", pelh.GetByID)
+			pelajes.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), pelh.Create)
+			pelajes.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), pelh.Update)
+			pelajes.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), pelh.Delete)
 		}
 
 		// Ubicación / Geocoding

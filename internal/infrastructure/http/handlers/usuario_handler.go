@@ -5,8 +5,10 @@ import (
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -266,11 +268,38 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	idUsuarioAutenticado, _ := c.Get("id_usuario")
 	esEdicionPropia := idUsuarioAutenticado != nil && idUsuarioAutenticado.(string) == id
 
-	if req.DNIVerificado != nil && !esEdicionPropia {
-		usuario.DNIVerificado = *req.DNIVerificado
+	if req.DNIVerificado != nil {
+		dniAnterior := usuario.DNIVerificado || usuario.IsVerificado
+		dniNuevo := *req.DNIVerificado
+		if dniAnterior != dniNuevo {
+			idMod := ""
+			if idUsuarioAutenticado != nil {
+				idMod = idUsuarioAutenticado.(string)
+			}
+			if dniNuevo {
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "verificar_dni", "usuario", id, "Identidad verificada manualmente por el Staff")
+			} else {
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "revocar_dni", "usuario", id, "Verificación de DNI retirada por el Staff")
+			}
+		}
+		usuario.DNIVerificado = dniNuevo
+		usuario.IsVerificado = dniNuevo
 	}
 	if req.EstaBaneado != nil && !esEdicionPropia {
-		usuario.EstaBaneado = *req.EstaBaneado
+		baneoAnterior := usuario.EstaBaneado
+		baneoNuevo := *req.EstaBaneado
+		if baneoAnterior != baneoNuevo {
+			idMod := ""
+			if idUsuarioAutenticado != nil {
+				idMod = idUsuarioAutenticado.(string)
+			}
+			if baneoNuevo {
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "banear_usuario", "usuario", id, "Usuario suspendido manualmente desde panel")
+			} else {
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "desbanear_usuario", "usuario", id, "Suspensión levantada manualmente desde panel")
+			}
+		}
+		usuario.EstaBaneado = baneoNuevo
 	}
 	if req.Latitud != nil && req.Longitud != nil {
 		usuario.Ubicacion = &entity.Point{Lat: *req.Latitud, Lng: *req.Longitud}
@@ -278,9 +307,18 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.Radio != nil {
 		usuario.Radio = req.Radio
 	}
+	rolCambio := false
+	rolAnteriorNombre := "Sin Rol"
+	if usuario.Role != nil && usuario.Role.Nombre != "" {
+		rolAnteriorNombre = usuario.Role.Nombre
+	}
 	if req.IDRol != nil && !esEdicionPropia {
+		if usuario.IDRol != *req.IDRol {
+			rolCambio = true
+		}
 		usuario.IDRol = *req.IDRol
 	}
+	usuario.ActualizadoEn = time.Now()
 
 	if err := h.useCase.Update(c.Request.Context(), usuario); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -292,6 +330,19 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al obtener usuario actualizado"})
 		return
+	}
+
+	if rolCambio {
+		rolNuevoNombre := "Sin Rol"
+		if updated.Role != nil && updated.Role.Nombre != "" {
+			rolNuevoNombre = updated.Role.Nombre
+		}
+		idMod := ""
+		if idUsuarioAutenticado != nil {
+			idMod = idUsuarioAutenticado.(string)
+		}
+		razon := fmt.Sprintf("Rol actualizado de '%s' a '%s' por el Staff", rolAnteriorNombre, rolNuevoNombre)
+		_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "cambiar_rol", "usuario", id, razon)
 	}
 
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))
@@ -505,3 +556,35 @@ func (h *UsuarioHandler) UpdateFCMToken(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"mensaje": "token fcm actualizado"})
 }
+
+// GetActividad godoc
+// @Summary      Obtener historial de actividad de un usuario
+// @Description  Retorna los eventos cronológicos de auditoría y moderación del usuario
+// @Tags         usuarios
+// @Produce      json
+// @Param        id     path     string  true   "ID del usuario"
+// @Param        page   query    int     false  "Número de página (default 1)"
+// @Param        limit  query    int     false  "Límite de resultados (default 10)"
+// @Param        tipo   query    string  false  "Filtro por tipo: todos, seguridad, moderacion, actividad"
+// @Success      200    {object} dto.UsuarioActividadResponse
+// @Router       /api/v1/usuarios/{id}/actividad [get]
+func (h *UsuarioHandler) GetActividad(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ID de usuario es requerido"})
+		return
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	tipo := c.Query("tipo")
+
+	res, err := h.useCase.GetActividad(c.Request.Context(), id, page, limit, tipo)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, res)
+}
+
