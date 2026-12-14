@@ -30,9 +30,6 @@ WORKDIR /app
 # Copiar el binario desde el builder
 COPY --from=builder /huellitas-api .
 
-# Copiar credenciales de Firebase y otros assets necesarios para producción
-COPY --from=builder /app/firebase-service-account.json .
-
 # Exponer el puerto por defecto
 EXPOSE 8080
 
