@@ -1,0 +1,491 @@
+package persistence
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
+	"time"
+
+	"github.com/lib/pq"
+	"gorm.io/gorm"
+)
+
+type postgresReporteMascotaRepository struct {
+	db *gorm.DB
+}
+
+func NewPostgresReporteMascotaRepository(db *gorm.DB) repository.ReporteMascotaRepository {
+	return &postgresReporteMascotaRepository{db: db}
+}
+
+func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
+	var imagenes []string
+	for _, img := range reporte.Imagenes {
+		imagenes = append(imagenes, img.URL)
+	}
+
+	lat, lng := 0.0, 0.0
+	if reporte.Ubicacion != nil {
+		lat = reporte.Ubicacion.Lat
+		lng = reporte.Ubicacion.Lng
+	}
+
+	var idReporte string
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		reporte.IDUsuario,
+		validUUIDOrNil(reporte.IDEspecie),
+		validUUIDOrNil(reporte.IDRaza),
+		reporte.Nombre,
+		reporte.Descripcion,
+		reporte.Estado,
+		lat,
+		lng,
+		reporte.Direccion,
+		reporte.Radio,
+		reporte.FechaAvistamiento,
+		reporte.HoraAvistamiento,
+		reporte.Departamento,
+		reporte.Provincia,
+		reporte.Distrito,
+		reporte.Caracteristicas,
+		pq.Array(imagenes),
+		reporte.Collar,
+		reporte.CollarColor,
+		reporte.Recompensa,
+		reporte.MontoRecompensa,
+		validUUIDOrNil(reporte.IDReporteMascota),
+	).Scan(&idReporte).Error
+
+	if err == nil {
+		reporte.IDReporteMascota = idReporte
+		updates := map[string]interface{}{}
+		if reporte.IDTamanio != nil && *reporte.IDTamanio != "" {
+			updates["id_tamanio"] = *reporte.IDTamanio
+		}
+		if reporte.IDPelaje != nil && *reporte.IDPelaje != "" {
+			updates["id_pelaje"] = *reporte.IDPelaje
+		}
+		if len(updates) > 0 {
+			_ = r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_reporte_mascota = ?", idReporte).Updates(updates).Error
+		}
+	}
+	return err
+}
+
+func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, int64, error) {
+	var reportes []entity.ReporteMascota
+	var total int64
+
+	// 1. Configuración de Paginación
+	limit := filtros.Limit
+	if limit <= 0 {
+		limit = 12
+	}
+	page := filtros.Page
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * limit
+
+	// 2. Ejecución del Stored Procedure
+	type SPResult struct {
+		IDReporteMascota    string    `gorm:"column:id_reporte_mascota"`
+		DistanciaMetros     float64   `gorm:"column:distancia_metros"`
+		CalcLikes           int       `gorm:"column:calc_likes"`
+		CalcComentarios     int       `gorm:"column:calc_comentarios"`
+		LikedPorUsuario     bool      `gorm:"column:liked_por_usuario"`
+		CompartidoPorID     *string   `gorm:"column:compartido_por_id"`
+		CompartidoPorNombre *string   `gorm:"column:compartido_por_nombre"`
+		CreadoEnFeed        time.Time `gorm:"column:creado_en_feed"`
+		TotalCount          int64     `gorm:"column:total_count"`
+	}
+
+	var spResultados []SPResult
+	var err error
+
+	if filtros.IDUsuarioLike != "" {
+		err = r.db.WithContext(ctx).Raw(
+			"SELECT * FROM fn_obtener_reportes_gustados(?, ?, ?, ?, ?, ?)",
+			nilIfEmpty(filtros.IDUsuarioLike),
+			nilIfEmpty(filtros.IDUsuarioActual),
+			nilIfEmpty(filtros.StartDate),
+			nilIfEmpty(filtros.EndDate),
+			limit,
+			offset,
+		).Scan(&spResultados).Error
+	} else {
+		err = r.db.WithContext(ctx).Raw(
+			"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			nilIfEmpty(filtros.IDUsuarioActual),
+			nilIfZero(filtros.Latitud),
+			nilIfZero(filtros.Longitud),
+			nilIfZero(filtros.Radio*1000), // Radio en metros
+			nilIfEmpty(filtros.Search),
+			nilIfZeroInt(filtros.Estado),
+			validUUIDOrNil(filtros.IDEspecie),
+			validUUIDOrNil(filtros.IDRaza),
+			nilIfEmpty(filtros.IDUsuario), // Autor del reporte
+			nilIfEmpty(filtros.StartDate),
+			nilIfEmpty(filtros.EndDate),
+			limit,
+			offset,
+			orderByOrDefault(filtros.OrderBy), // 'desc' = más recientes, 'asc' = más antiguos
+		).Scan(&spResultados).Error
+	}
+
+	if err != nil {
+		return nil, 0, fmt.Errorf("error al ejecutar SP: %w", err)
+	}
+
+	if len(spResultados) == 0 {
+		return []entity.ReporteMascota{}, 0, nil
+	}
+
+	total = spResultados[0].TotalCount
+
+	// 5. Preparar IDs únicos para precargar
+	var ids []string
+	idSet := make(map[string]bool)
+	for _, res := range spResultados {
+		if !idSet[res.IDReporteMascota] {
+			idSet[res.IDReporteMascota] = true
+			ids = append(ids, res.IDReporteMascota)
+		}
+	}
+
+	// 6. Preload de objetos completos (usando los IDs del SP)
+	var dbReportes []entity.ReporteMascota
+	if err := r.db.WithContext(ctx).
+		Preload("Imagenes").
+		Preload("Usuario").
+		Preload("Especie").
+		Preload("Raza").
+		Preload("Tamanio").
+		Preload("Pelaje").
+		Where("id_reporte_mascota IN ?", ids).
+		Find(&dbReportes).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// Crear mapa para acceso rápido
+	reporteMap := make(map[string]entity.ReporteMascota)
+	for _, rep := range dbReportes {
+		reporteMap[rep.IDReporteMascota] = rep
+	}
+
+	// Consultar si están compartidos por el usuario actual y los totales
+	estaCompartidoMap := make(map[string]bool)
+	totalesCompartidosMap := make(map[string]int)
+
+	if len(ids) > 0 {
+		type CompartidoStats struct {
+			IDReporteMascota string `gorm:"column:id_reporte_mascota"`
+			Total            int64  `gorm:"column:total"`
+			Mine             bool   `gorm:"column:mine"`
+		}
+		var stats []CompartidoStats
+		mineQuery := "false"
+		if filtros.IDUsuarioActual != "" {
+			mineQuery = "COUNT(*) FILTER (WHERE id_usuario = '" + filtros.IDUsuarioActual + "') > 0"
+		}
+
+		r.db.WithContext(ctx).Table("compartido_reportes").
+			Select("id_reporte_mascota, COUNT(*) as total, " + mineQuery + " as mine").
+			Where("id_reporte_mascota IN ?", ids).
+			Group("id_reporte_mascota").
+			Scan(&stats)
+
+		for _, s := range stats {
+			totalesCompartidosMap[s.IDReporteMascota] = int(s.Total)
+			estaCompartidoMap[s.IDReporteMascota] = s.Mine
+		}
+	}
+
+	// 7. Reconstruir lista en el orden exacto del SP
+	reportes = make([]entity.ReporteMascota, 0, len(spResultados))
+	for _, res := range spResultados {
+		rep, ok := reporteMap[res.IDReporteMascota]
+		if !ok {
+			continue
+		}
+		// Clonar reporte para evitar mutación del mapa si aparece múltiples veces
+		clon := rep
+		clon.TotalLikes = res.CalcLikes
+		clon.TotalComentarios = res.CalcComentarios
+		clon.LikedPorUsuario = res.LikedPorUsuario
+		clon.CompartidoPorID = res.CompartidoPorID
+		clon.CompartidoPorNombre = res.CompartidoPorNombre
+		clon.CreadoEnFeed = res.CreadoEnFeed
+		clon.EstaCompartido = estaCompartidoMap[res.IDReporteMascota]
+		clon.TotalCompartidos = totalesCompartidosMap[res.IDReporteMascota]
+
+		reportes = append(reportes, clon)
+	}
+
+	return reportes, total, nil
+}
+func (r *postgresReporteMascotaRepository) GetStats(ctx context.Context) (*repository.ReportStats, error) {
+	var stats repository.ReportStats
+	err := r.db.WithContext(ctx).Table("reporte_mascotas").
+		Where("eliminado = 0 AND esta_archivado = false").
+		Select(`COUNT(*) as total, 
+			COUNT(*) FILTER (WHERE estado = 1) as encontrados,
+			COUNT(*) FILTER (WHERE estado = 2) as perdidos,
+			COUNT(*) FILTER (WHERE estado = 3) as avistados,
+			COUNT(*) FILTER (WHERE estado = 4) as reunidos,
+			COUNT(*) FILTER (WHERE estado = 5) as adopciones`).
+		Scan(&stats).Error
+	return &stats, err
+}
+
+func (r *postgresReporteMascotaRepository) GetDashboardStats(ctx context.Context) (*repository.AdminDashboardStats, error) {
+	var jsonStr string
+	err := r.db.WithContext(ctx).Raw("SELECT fn_obtener_estadisticas_dashboard()").Scan(&jsonStr).Error
+	if err != nil {
+		return nil, err
+	}
+
+	var stats repository.AdminDashboardStats
+	err = json.Unmarshal([]byte(jsonStr), &stats)
+	if err != nil {
+		return nil, err
+	}
+
+	return &stats, nil
+}
+
+func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {
+	var reporte entity.ReporteMascota
+	if err := r.db.WithContext(ctx).
+		Preload("Imagenes").
+		Preload("Usuario").
+		Preload("Especie").
+		Preload("Raza").
+		Preload("Tamanio").
+		Preload("Pelaje").
+		Preload("Chat").
+		Preload("Chat.UsuarioUno").
+		Preload("Chat.UsuarioDos").
+		Preload("Chat.Mensajes").
+		First(&reporte, "id_reporte_mascota = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &reporte, nil
+}
+
+func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *entity.ReporteMascota) error {
+	var imagenes []string
+	for _, img := range reporte.Imagenes {
+		imagenes = append(imagenes, img.URL)
+	}
+
+	lat, lng := 0.0, 0.0
+	if reporte.Ubicacion != nil {
+		lat = reporte.Ubicacion.Lat
+		lng = reporte.Ubicacion.Lng
+	}
+
+	err := r.db.WithContext(ctx).Exec(
+		"SELECT fn_actualizar_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		reporte.IDReporteMascota,
+		validUUIDOrNil(reporte.IDEspecie),
+		validUUIDOrNil(reporte.IDRaza),
+		reporte.Nombre,
+		reporte.Descripcion,
+		reporte.Estado,
+		lat,
+		lng,
+		reporte.Direccion,
+		reporte.Radio,
+		reporte.FechaAvistamiento,
+		reporte.HoraAvistamiento,
+		reporte.Departamento,
+		reporte.Provincia,
+		reporte.Distrito,
+		reporte.Caracteristicas,
+		pq.Array(imagenes),
+		reporte.EstaArchivado,
+		reporte.Collar,
+		reporte.CollarColor,
+		reporte.Recompensa,
+		reporte.MontoRecompensa,
+	).Error
+
+	if err == nil {
+		updates := map[string]interface{}{}
+		if reporte.IDTamanio != nil && *reporte.IDTamanio != "" {
+			updates["id_tamanio"] = *reporte.IDTamanio
+		}
+		if reporte.IDPelaje != nil && *reporte.IDPelaje != "" {
+			updates["id_pelaje"] = *reporte.IDPelaje
+		}
+		if len(updates) > 0 {
+			_ = r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_reporte_mascota = ?", reporte.IDReporteMascota).Updates(updates).Error
+		}
+	}
+
+	return err
+}
+
+func (r *postgresReporteMascotaRepository) Delete(ctx context.Context, id string) error {
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Updates(map[string]interface{}{"eliminado": 1, "esta_archivado": true}).Error
+}
+
+func (r *postgresReporteMascotaRepository) DeleteBulk(ctx context.Context, ids []string) error {
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota IN ?", ids).
+		Updates(map[string]interface{}{"eliminado": 1, "esta_archivado": true}).Error
+}
+
+func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+		Where("id_reporte_mascota = ? AND esta_eliminado = false", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_comentarios", actualTotal).Error
+}
+
+func (r *postgresReporteMascotaRepository) DecrementarComentarios(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+		Where("id_reporte_mascota = ? AND esta_eliminado = false", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_comentarios", actualTotal).Error
+}
+
+func (r *postgresReporteMascotaRepository) IncrementarLikes(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
+		Where("id_reporte_mascota = ?", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_likes", actualTotal).Error
+}
+
+func (r *postgresReporteMascotaRepository) DecrementarLikes(ctx context.Context, id string) error {
+	var actualTotal int64
+	if err := r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
+		Where("id_reporte_mascota = ?", id).
+		Count(&actualTotal).Error; err != nil {
+		return err
+	}
+	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ?", id).
+		Update("total_likes", actualTotal).Error
+}
+
+func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error) {
+	type mapSPResult struct {
+		IDReporteMascota string  `gorm:"column:id_reporte_mascota"`
+		Nombre           string  `gorm:"column:nombre"`
+		Estado           int     `gorm:"column:estado"`
+		Latitud          float64 `gorm:"column:latitud"`
+		Longitud         float64 `gorm:"column:longitud"`
+		IDEspecie        string  `gorm:"column:id_especie"`
+		FotoPrincipal    string  `gorm:"column:foto_principal"`
+	}
+
+	// Si no hay radio o centro, usamos un área por defecto (e.g., 50km)
+	if filtros.Radio == 0 {
+		filtros.Radio = 50
+	}
+
+	// Cálculo de Bounding Box para la búsqueda espacial
+	latDelta := filtros.Radio / 111.0
+	lngDelta := filtros.Radio / (111.0 * math.Cos(filtros.Latitud*math.Pi/180.0))
+
+	if math.IsNaN(lngDelta) || math.IsInf(lngDelta, 0) {
+		lngDelta = latDelta
+	}
+
+	var results []mapSPResult
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_puntos_mapa(?, ?, ?, ?, ?, ?, ?, ?)",
+		filtros.Latitud-latDelta,
+		filtros.Latitud+latDelta,
+		filtros.Longitud-lngDelta,
+		filtros.Longitud+lngDelta,
+		nilIfZeroInt(filtros.Estado),
+		validUUIDOrNil(filtros.IDEspecie),
+		nilIfEmpty(filtros.StartDate),
+		nilIfEmpty(filtros.EndDate),
+	).Scan(&results).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	reportes := make([]entity.ReporteMascota, len(results))
+	for i, res := range results {
+		reportes[i] = entity.ReporteMascota{
+			IDReporteMascota: res.IDReporteMascota,
+			Nombre:           res.Nombre,
+			Estado:           res.Estado,
+			IDEspecie:        res.IDEspecie,
+			Ubicacion: &entity.Point{
+				Lat: res.Latitud,
+				Lng: res.Longitud,
+			},
+			Imagenes: []entity.ImagenMascota{
+				{URL: res.FotoPrincipal},
+			},
+		}
+	}
+
+	return reportes, nil
+}
+
+func (r *postgresReporteMascotaRepository) GetRanking(ctx context.Context, metrica string, periodo string, limit int) ([]repository.RankingReporteItem, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+	if metrica == "" {
+		metrica = "vistas"
+	}
+	if periodo == "" {
+		periodo = "7d"
+	}
+
+	var ranking []repository.RankingReporteItem
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_ranking_reportes(?, ?, ?)",
+		metrica,
+		periodo,
+		limit,
+	).Scan(&ranking).Error
+
+	if err != nil {
+		return nil, err
+	}
+	return ranking, nil
+}
+
+func (r *postgresReporteMascotaRepository) RegistrarVista(ctx context.Context, id string) (int64, error) {
+	var totalVistas int64
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT fn_registrar_vista_reporte(?::uuid)",
+		id,
+	).Scan(&totalVistas).Error
+
+	if err != nil {
+		return 0, err
+	}
+	return totalVistas, nil
+}

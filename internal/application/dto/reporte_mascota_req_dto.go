@@ -1,0 +1,59 @@
+package dto
+
+// CreateReporteMascotaRequest define los campos necesarios para crear un nuevo reporte.
+type CreateReporteMascotaRequest struct {
+	IDReporteMascota          *string `json:"id_reporte_mascota,omitempty"`
+	IDUsuario                 string  `json:"id_usuario" binding:"required"`
+	IDEspecie                 string  `json:"id_especie" binding:"required"`
+	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3 4 5" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
+	IDRaza                    string  `json:"id_raza" binding:"required"`
+	IDTamanio                 *string `json:"id_tamanio,omitempty"`
+	IDPelaje                  *string `json:"id_pelaje,omitempty"`
+	Nombre                    string                 `json:"nombre" example:"Fido"`
+	Caracteristicas           map[string]interface{} `json:"caracteristicas" binding:"required"`
+	Descripcion               string                 `json:"descripcion" example:"Se perdió cerca del parque"`
+	Latitud                   float64 `json:"latitud" example:"-12.046374"`
+	Longitud                  float64 `json:"longitud" example:"-77.042793"`
+	Radio                     float64 `json:"radio" example:"500.0"`
+	FechaAvistamiento         string  `json:"fecha_avistamiento" example:"2024-04-08"`
+	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
+	Ubicacion                 string  `json:"ubicacion" example:"Miraflores, Lima"`
+	Direccion                 string  `json:"direccion"`
+	Departamento              string  `json:"departamento"`
+	Provincia                 string  `json:"provincia"`
+	Distrito                  string  `json:"distrito"`
+	Imagenes                  []string `json:"imagenes"`
+	Collar                    *bool    `json:"collar"`
+	CollarColor               *string  `json:"collar_color"`
+	Recompensa                *bool    `json:"recompensa"`
+	MontoRecompensa           float64  `json:"monto_recompensa"`
+}
+
+// UpdateReporteMascotaRequest define los campos que se pueden actualizar en un reporte.
+type UpdateReporteMascotaRequest struct {
+	IDUsuario                 string  `json:"id_usuario"`
+	IDEspecie                 string  `json:"id_especie"`
+	IDRaza                    string  `json:"id_raza"`
+	IDTamanio                 *string `json:"id_tamanio,omitempty"`
+	IDPelaje                  *string `json:"id_pelaje,omitempty"`
+	Nombre                    string                 `json:"nombre" example:"Fido"`
+	Caracteristicas           map[string]interface{} `json:"caracteristicas"`
+	Descripcion               string                 `json:"descripcion" example:"Se alcanzó a ver por el mercado"`
+	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
+	Latitud                   float64 `json:"latitud" example:"-12.046374"`
+	Longitud                  float64 `json:"longitud" example:"-77.042793"`
+	Radio                     float64 `json:"radio" example:"500.0"`
+	FechaAvistamiento         string  `json:"fecha_avistamiento" example:"2024-04-08"`
+	HoraAvistamiento          string  `json:"hora_avistamiento" example:"14:30"`
+	EstaArchivado             *bool   `json:"esta_archivado" example:"false"`
+	Ubicacion                 string  `json:"ubicacion" example:"Miraflores, Lima"`
+	Direccion                 string  `json:"direccion"`
+	Departamento              string  `json:"departamento"`
+	Provincia                 string  `json:"provincia"`
+	Distrito                  string  `json:"distrito"`
+	Imagenes                  []string `json:"imagenes"`
+	Collar                    *bool    `json:"collar"`
+	CollarColor               *string  `json:"collar_color"`
+	Recompensa                *bool    `json:"recompensa"`
+	MontoRecompensa           float64  `json:"monto_recompensa"`
+}

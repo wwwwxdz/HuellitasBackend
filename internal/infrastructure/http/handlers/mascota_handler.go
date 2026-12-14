@@ -1,0 +1,517 @@
+package handlers
+
+import (
+	"encoding/json"
+	"mascotas/internal/application/dto"
+	"mascotas/internal/application/usecase"
+	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
+
+type ReporteMascotaHandler struct {
+	useCase usecase.ReporteMascotaUseCase
+}
+
+func NewReporteMascotaHandler(uc usecase.ReporteMascotaUseCase) *ReporteMascotaHandler {
+	return &ReporteMascotaHandler{useCase: uc}
+}
+
+// Create godoc
+func (h *ReporteMascotaHandler) Create(c *gin.Context) {
+	var req dto.CreateReporteMascotaRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	idUsuarioAuth, _ := c.Get("id_usuario")
+
+	direccionFinal := req.Direccion
+	if direccionFinal == "" {
+		direccionFinal = req.Ubicacion
+	}
+
+	var idReporteReq string
+	if req.IDReporteMascota != nil {
+		idReporteReq = *req.IDReporteMascota
+	}
+
+	reporte := entity.ReporteMascota{
+		IDReporteMascota:          idReporteReq,
+		IDUsuario:                 idUsuarioAuth.(string),
+		IDEspecie:                 req.IDEspecie,
+		Estado:                    req.Estado,
+		IDRaza:                    req.IDRaza,
+		IDTamanio:                 req.IDTamanio,
+		IDPelaje:                  req.IDPelaje,
+		Nombre:                    req.Nombre,
+		Descripcion:               req.Descripcion,
+		Radio:                     req.Radio,
+		FechaAvistamiento:         req.FechaAvistamiento,
+		HoraAvistamiento:          req.HoraAvistamiento,
+		Direccion:                 direccionFinal,
+		Departamento:              req.Departamento,
+		Provincia:                 req.Provincia,
+		Distrito:                  req.Distrito,
+		Collar:                    req.Collar,
+		CollarColor:               req.CollarColor,
+		Recompensa:                req.Recompensa,
+		MontoRecompensa:           req.MontoRecompensa,
+	}
+
+	if req.Latitud != 0 && req.Longitud != 0 {
+		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
+	}
+
+	cfData, _ := json.Marshal(req.Caracteristicas)
+	reporte.Caracteristicas = cfData
+
+	reporte.Imagenes = make([]entity.ImagenMascota, len(req.Imagenes))
+	for i, url := range req.Imagenes {
+		reporte.Imagenes[i] = entity.ImagenMascota{
+			URL:         url,
+			EsPrincipal: i == 0,
+		}
+	}
+
+	if err := h.useCase.Create(c.Request.Context(), &reporte); err != nil {
+		if strings.Contains(err.Error(), "debes verificar tu cuenta") {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	reporteRecargado, err := h.useCase.GetByID(c.Request.Context(), reporte.IDReporteMascota)
+	if err == nil {
+		c.JSON(http.StatusCreated, dto.ToReporteMascotaDTO(*reporteRecargado))
+		return
+	}
+	
+	c.JSON(http.StatusCreated, dto.ToReporteMascotaDTO(reporte))
+}
+
+// GetAll godoc
+// @Summary      Listar reportes
+// @Description  Obtiene una lista paginada de reportes de mascotas con filtros
+// @Tags         reportes
+// @Produce      json
+// @Param        estado  query     int     false  "Estado del reporte"
+// @Param        search  query     string  false  "Búsqueda por nombre"
+// @Success      200     {object}  map[string]interface{}
+// @Router       /reportes [get]
+func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
+	estado, _ := strconv.Atoi(c.Query("estado"))
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
+
+	lat, _ := strconv.ParseFloat(c.Query("lat"), 64)
+	lng, _ := strconv.ParseFloat(c.Query("lng"), 64)
+	radio, _ := strconv.ParseFloat(c.Query("radio"), 64)
+
+	idUsuarioActual := c.Query("id_usuario_actual")
+	if idUsuarioActual == "" {
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuarioActual, _ = val.(string)
+		}
+	}
+
+	orderBy := c.DefaultQuery("order", "desc")
+	if orderBy != "asc" && orderBy != "desc" {
+		orderBy = "desc"
+	}
+
+	filtros := repository.ReporteFiltros{
+		Search:          c.Query("search"),
+		Estado:          estado,
+		Ubicacion:       c.Query("ubicacion"),
+		Departamento:    c.Query("departamento"),
+		Provincia:       c.Query("provincia"),
+		Distrito:        c.Query("distrito"),
+		IDEspecie:       c.Query("id_especie"),
+		IDRaza:          c.Query("id_raza"),
+		IDUsuario:       c.Query("id_usuario"),
+		IDUsuarioActual: idUsuarioActual,
+		StartDate:       c.Query("start_date"),
+		EndDate:         c.Query("end_date"),
+		Latitud:         lat,
+		Longitud:        lng,
+		Radio:           radio,
+		OrderBy:         orderBy,
+		IDUsuarioLike:   c.Query("id_usuario_like"),
+		Page:            page,
+		Limit:           limit,
+	}
+
+	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":        dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"total":       total,
+		"page":        page,
+		"limit":       limit,
+		"has_more":    int64(page*limit) < total,
+	})
+}
+
+// GetByID godoc
+// @Summary      Obtener detalle de reporte
+// @Description  Obtiene la información completa de un reporte por su ID, incluyendo especie y raza
+// @Tags         reportes
+// @Produce      json
+// @Param        id   path      string  true  "ID del reporte"
+// @Success      200  {object}  dto.ReporteMascotaDTO
+// @Router       /reportes/{id} [get]
+func (h *ReporteMascotaHandler) GetByID(c *gin.Context) {
+	id := c.Param("id")
+	reporte, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Reporte no encontrado"})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(*reporte))
+}
+
+// Update godoc
+// @Summary      Actualizar reporte
+// @Description  Modifica los datos de un reporte existente (Solo autor o Staff)
+// @Tags         reportes
+// @Accept       json
+// @Produce      json
+// @Param        id    path      string                     true  "ID del reporte"
+// @Param        datos body      dto.UpdateReporteMascotaRequest  true  "Nuevos datos"
+// @Success      200   {object}  dto.ReporteMascotaDTO
+// @Router       /reportes/{id} [put]
+func (h *ReporteMascotaHandler) Update(c *gin.Context) {
+	id := c.Param("id")
+	var req dto.UpdateReporteMascotaRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	idUsuario, _ := c.Get("id_usuario")
+	rol, _ := c.Get("rol")
+
+	direccionFinal := req.Direccion
+	if direccionFinal == "" {
+		direccionFinal = req.Ubicacion
+	}
+
+	reporte := entity.ReporteMascota{
+		IDReporteMascota:          id,
+		IDUsuario:                 req.IDUsuario,
+		IDEspecie:                 req.IDEspecie,
+		IDRaza:                    req.IDRaza,
+		IDTamanio:                 req.IDTamanio,
+		IDPelaje:                  req.IDPelaje,
+		Nombre:                    req.Nombre,
+		Descripcion:               req.Descripcion,
+		Estado:                    req.Estado,
+		Radio:                     req.Radio,
+		FechaAvistamiento:         req.FechaAvistamiento,
+		HoraAvistamiento:          req.HoraAvistamiento,
+		Direccion:                 direccionFinal,
+		Departamento:              req.Departamento,
+		Provincia:                 req.Provincia,
+		Distrito:                  req.Distrito,
+		Collar:                    req.Collar,
+		CollarColor:               req.CollarColor,
+		Recompensa:                req.Recompensa,
+		MontoRecompensa:           req.MontoRecompensa,
+	}
+
+	if req.Latitud != 0 && req.Longitud != 0 {
+		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
+	}
+
+	cfUpdate, _ := json.Marshal(req.Caracteristicas)
+	reporte.Caracteristicas = cfUpdate
+	if req.EstaArchivado != nil {
+		reporte.EstaArchivado = *req.EstaArchivado
+	}
+
+	reporte.Imagenes = make([]entity.ImagenMascota, len(req.Imagenes))
+	for i, url := range req.Imagenes {
+		reporte.Imagenes[i] = entity.ImagenMascota{
+			URL:         url,
+			EsPrincipal: i == 0,
+		}
+	}
+
+	if err := h.useCase.Update(c.Request.Context(), &reporte, idUsuario.(string), rol.(string)); err != nil {
+		if err.Error() == "no tienes permiso para editar este reporte" {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	reporteRecargado, err := h.useCase.GetByID(c.Request.Context(), id)
+	if err == nil {
+		c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(*reporteRecargado))
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(reporte))
+}
+
+func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
+	idUsuario := c.Param("id")
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
+
+	idUsuarioActual := c.Query("id_usuario_actual")
+	if idUsuarioActual == "" {
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuarioActual, _ = val.(string)
+		}
+	}
+
+	filtros := repository.ReporteFiltros{
+		IDUsuario:       idUsuario,
+		IDUsuarioActual: idUsuarioActual,
+		Page:            page,
+		Limit:           limit,
+	}
+
+	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":     dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"total":    total,
+		"page":     page,
+		"limit":    limit,
+		"has_more": int64(page*limit) < total,
+	})
+}
+
+func (h *ReporteMascotaHandler) GetStats(c *gin.Context) {
+	stats, err := h.useCase.GetStats(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"total":       stats.Total,
+		"perdidos":    stats.Perdidos,
+		"encontrados": stats.Encontrados,
+		"avistados":   stats.Avistados,
+		"reunidos":    stats.Reunidos,
+		"adopciones":  stats.Adopciones,
+	})
+}
+
+func (h *ReporteMascotaHandler) GetAdminStats(c *gin.Context) {
+	stats, err := h.useCase.GetDashboardStats(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, stats)
+}
+
+func (h *ReporteMascotaHandler) GetRanking(c *gin.Context) {
+	metrica := c.DefaultQuery("metrica", "vistas")
+	periodo := c.DefaultQuery("periodo", "7d")
+	limitStr := c.DefaultQuery("limit", "10")
+	limit, _ := strconv.Atoi(limitStr)
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+
+	ranking, err := h.useCase.GetRanking(c.Request.Context(), metrica, periodo, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"metrica": metrica,
+		"periodo": periodo,
+		"data":    ranking,
+	})
+}
+
+func (h *ReporteMascotaHandler) RegistrarVista(c *gin.Context) {
+	id := c.Param("id")
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte requerido"})
+		return
+	}
+
+	totalVistas, err := h.useCase.RegistrarVista(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id_reporte_mascota": id,
+		"total_vistas":       totalVistas,
+	})
+}
+
+func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
+	id := c.Param("id")
+	idUsuario, _ := c.Get("id_usuario")
+	rol, _ := c.Get("rol")
+
+	idUsuarioStr, _ := idUsuario.(string)
+	rolStr, _ := rol.(string)
+
+	if err := h.useCase.Delete(c.Request.Context(), id, idUsuarioStr, rolStr); err != nil {
+		if err.Error() == "no tienes permiso para eliminar este reporte" {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Reporte eliminado correctamente"})
+}
+
+func (h *ReporteMascotaHandler) DeleteBulk(c *gin.Context) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	idUsuario, _ := c.Get("id_usuario")
+	rol, _ := c.Get("rol")
+
+	idUsuarioStr, _ := idUsuario.(string)
+	rolStr, _ := rol.(string)
+
+	if err := h.useCase.DeleteBulk(c.Request.Context(), req.IDs, idUsuarioStr, rolStr); err != nil {
+		if err.Error() == "no tienes permiso para eliminar uno de los reportes seleccionados" {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Reportes eliminados correctamente"})
+}
+
+func (h *ReporteMascotaHandler) GetHistorial(c *gin.Context) {
+	id := c.Param("id")
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	offset := (page - 1) * limit
+
+	historiales, total, err := h.useCase.GetHistorial(c.Request.Context(), id, limit, offset)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":     historiales,
+		"total":    total,
+		"page":     page,
+		"limit":    limit,
+		"has_more": int64(page*limit) < total,
+	})
+}
+func (h *ReporteMascotaHandler) GetMapPoints(c *gin.Context) {
+	lat, _ := strconv.ParseFloat(c.Query("lat"), 64)
+	lng, _ := strconv.ParseFloat(c.Query("lng"), 64)
+	radio, _ := strconv.ParseFloat(c.Query("radio"), 64)
+	estado, _ := strconv.Atoi(c.Query("estado"))
+
+	filtros := repository.ReporteFiltros{
+		Latitud:   lat,
+		Longitud:  lng,
+		Radio:     radio,
+		Estado:    estado,
+		IDEspecie: c.Query("id_especie"),
+		StartDate: c.Query("start_date"),
+		EndDate:   c.Query("end_date"),
+	}
+
+	reportes, err := h.useCase.GetMapPoints(c.Request.Context(), filtros)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": dto.ToReporteMascotaPuntoMapaDTOList(reportes),
+	})
+}
+
+func (h *ReporteMascotaHandler) Compartir(c *gin.Context) {
+	idReporte := c.Param("id")
+	idUsuarioAuth, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autorizado"})
+		return
+	}
+
+	if err := h.useCase.Compartir(c.Request.Context(), idUsuarioAuth.(string), idReporte); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Reporte compartido correctamente"})
+}
+
+func (h *ReporteMascotaHandler) Descompartir(c *gin.Context) {
+	idReporte := c.Param("id")
+	idUsuarioAuth, exists := c.Get("id_usuario")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autorizado"})
+		return
+	}
+
+	if err := h.useCase.Descompartir(c.Request.Context(), idUsuarioAuth.(string), idReporte); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Compartido eliminado correctamente"})
+}
+
+func (h *ReporteMascotaHandler) CompartidosPorUsuario(c *gin.Context) {
+	idUsuario := c.Param("id")
+
+	compartidos, err := h.useCase.GetCompartidosPorUsuario(c.Request.Context(), idUsuario)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, compartidos)
+}

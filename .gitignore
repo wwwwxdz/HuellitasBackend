@@ -1,0 +1,17 @@
+# Binaries
+*.exe
+api
+bootstrap
+
+# Environment variables
+.env
+
+# Tooling
+/tmp
+/.air.toml
+.env
+.env.*
+!.env.example
+api.exe
+tmp/
+firebase-service-account.json

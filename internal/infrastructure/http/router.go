@@ -1,0 +1,286 @@
+package http
+
+import (
+	"os"
+	"strings"
+
+	"mascotas/internal/domain/repository"
+	"mascotas/internal/infrastructure/http/handlers"
+	"mascotas/internal/infrastructure/http/middleware"
+
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
+)
+
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+	r := gin.Default()
+	r.RedirectTrailingSlash = false
+
+	// Configuración de CORS dinámica y flexible para desarrollo y producción
+	allowedOriginsEnv := os.Getenv("ALLOWED_ORIGINS")
+	var allowedOrigins []string
+	if allowedOriginsEnv != "" {
+		allowedOrigins = strings.Split(allowedOriginsEnv, ",")
+		for i, origin := range allowedOrigins {
+			allowedOrigins[i] = strings.TrimSpace(origin)
+		}
+	}
+
+	r.Use(cors.New(cors.Config{
+		AllowOriginFunc: func(origin string) bool {
+			// Normalizar origin eliminando barra al final si estuviese presente
+			cleanOrigin := strings.TrimSuffix(origin, "/")
+
+			// 1. Permitir siempre entornos de desarrollo local en cualquier puerto
+			if strings.HasPrefix(cleanOrigin, "http://localhost:") || 
+			   strings.HasPrefix(cleanOrigin, "http://127.0.0.1:") || 
+			   strings.Contains(cleanOrigin, "192.168.") {
+				return true
+			}
+
+			// 2. Permitir cualquier dominio o subdominio en Netlify (.netlify.app)
+			if strings.HasSuffix(cleanOrigin, ".netlify.app") {
+				return true
+			}
+
+			// 3. Permitir orígenes configurados explícitamente en el entorno
+			for _, o := range allowedOrigins {
+				cleanAllowed := strings.TrimSuffix(o, "/")
+				if cleanAllowed == cleanOrigin || cleanAllowed == "*" {
+					return true
+				}
+			}
+
+			return false
+		},
+		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin"},
+		ExposeHeaders:    []string{"Content-Length"},
+		AllowCredentials: true,
+		MaxAge:           12 * 3600,
+	}))
+
+
+	// Swagger documentation
+	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+
+	api := r.Group("/api/v1")
+	{
+		// Auth
+		auth := api.Group("/auth")
+		{
+			auth.POST("/login", ah.Login)
+			auth.POST("/request-code", uh.RequestCode)
+			auth.POST("/reset-password", uh.ResetPasswordWithCode)
+			auth.POST("/request-register-code", uh.RequestRegisterCode)
+			auth.POST("/register-with-code", uh.RegisterWithCode)
+			auth.GET("/me", middleware.JWTAuth(), ah.Me)
+			auth.POST("/logout", middleware.JWTAuth(), ah.Logout)
+			auth.POST("/heartbeat", middleware.JWTAuth(), ah.Heartbeat)
+		}
+
+		reportes := api.Group("/reportes")
+		{
+			reportes.POST("", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "reportes", "crear"), h.Create)
+			reportes.GET("", middleware.JWTOptional(), h.GetAll)
+			reportes.GET("/mapa", middleware.JWTOptional(), h.GetMapPoints)
+			reportes.GET("/stats", h.GetStats)
+			reportes.GET("/ranking", h.GetRanking)
+			reportes.POST("/:id/view", h.RegistrarVista)
+			reportes.GET("/:id", h.GetByID)
+			reportes.GET("/:id/historial", h.GetHistorial)
+			reportes.PUT("/:id", middleware.JWTAuth(), h.Update)
+			reportes.DELETE("/:id", middleware.JWTAuth(), h.Delete)
+			reportes.DELETE("/bulk", middleware.JWTAuth(), h.DeleteBulk)
+			// Comentarios
+			reportes.POST("/:id/comentarios", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Comentar)
+			reportes.GET("/:id/comentarios", middleware.JWTOptional(), ch.Listar)
+			reportes.POST("/:id/comentarios/:comentario_id/responder", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Responder)
+			reportes.DELETE("/:id/comentarios/:comentario_id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "comentarios", "eliminar"), ch.Eliminar)
+			// Likes
+			reportes.POST("/:id/likes", middleware.JWTAuth(), lh.Toggle)
+			reportes.GET("/:id/likes", middleware.JWTOptional(), lh.GetLikes)
+			// Compartir (reposts)
+			reportes.POST("/:id/compartir", middleware.JWTAuth(), h.Compartir)
+			reportes.DELETE("/:id/compartir", middleware.JWTAuth(), h.Descompartir)
+			// Avistamientos
+			reportes.POST("/:id/avistamientos", middleware.JWTAuth(), avh.Create)
+			reportes.GET("/:id/avistamientos", middleware.JWTOptional(), avh.GetByReporte)
+		}
+
+		// Likes de comentarios
+		comentarios := api.Group("/comentarios")
+		{
+			comentarios.POST("/:comentario_id/likes", middleware.JWTAuth(), lch.Toggle)
+			comentarios.GET("/:comentario_id/likes", middleware.JWTOptional(), lch.GetLikes)
+		}
+
+		usuarios := api.Group("/usuarios")
+		{
+			usuarios.POST("", uh.Register)
+			usuarios.GET("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "leer"), uh.GetAll)
+			usuarios.GET("/menciones", middleware.JWTAuth(), uh.SearchMentions)
+			usuarios.GET("/stats", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "leer"), uh.GetStats)
+			usuarios.GET("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "leer"), uh.GetByID)
+			usuarios.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "editar"), uh.Update)
+			usuarios.PUT("/:id/password", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "editar"), uh.UpdatePassword)
+			usuarios.PUT("/:id/permisos", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), uh.UpdatePermisos)
+			usuarios.PUT("/fcm-token", middleware.JWTAuth(), uh.UpdateFCMToken)
+			usuarios.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "eliminar"), uh.Delete)
+			// Posts creados por el usuario
+			usuarios.GET("/:id/reportes", h.GetByUsuario)
+			// Likes dados por el usuario
+			usuarios.GET("/:id/likes", middleware.JWTAuth(), lh.LikesPorUsuario)
+			// Posts compartidos por el usuario (reposts)
+			usuarios.GET("/:id/compartidos", middleware.JWTAuth(), h.CompartidosPorUsuario)
+			// Historial de actividad y auditoría
+			usuarios.GET("/:id/actividad", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "leer"), uh.GetActividad)
+		}
+
+		roles := api.Group("/roles")
+		roles.Use(middleware.JWTAuth())
+		{
+			roles.GET("", middleware.RequiereAlMenosUnPermiso(userRepo, "permisos", "leer", "usuarios", "leer"), rh.GetAll)
+			roles.POST("", middleware.RequierePermiso(userRepo, "permisos", "editar"), rh.Create)
+			roles.PUT("/:id", middleware.RequierePermiso(userRepo, "permisos", "editar"), rh.Update)
+			roles.DELETE("/:id", middleware.RequierePermiso(userRepo, "permisos", "editar"), rh.Delete)
+		}
+
+		solicitudes := api.Group("/solicitudes-desbaneo")
+		{
+			solicitudes.POST("", middleware.JWTAuth(), sdh.Crear)
+			solicitudes.GET("/mia", middleware.JWTAuth(), sdh.GetMia)
+			solicitudes.GET("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "mod_desbaneos", "leer"), sdh.GetAll)
+			solicitudes.PUT("/:id/resolver", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "mod_desbaneos", "editar"), sdh.Resolver)
+		}
+
+		amistades := api.Group("/amistades")
+		amistades.Use(middleware.JWTAuth())
+		{
+			amistades.GET("", amh.GetAmigos)
+			amistades.POST("/solicitar", amh.EnviarSolicitud)
+			amistades.GET("/solicitudes/recibidas", amh.GetSolicitudesRecibidas)
+			amistades.GET("/solicitudes/enviadas", amh.GetSolicitudesEnviadas)
+			amistades.GET("/estado/:id", amh.GetEstadoConUsuario)
+			amistades.PUT("/:id/aceptar", amh.Aceptar)
+			amistades.PUT("/:id/rechazar", amh.Rechazar)
+			amistades.DELETE("/:id", amh.Eliminar)
+		}
+
+		chats := api.Group("/chats")
+		chats.Use(middleware.JWTAuth())
+		{
+			chats.POST("", middleware.CheckRestricciones(userRepo), chh.ObtenerOCrearChat)
+			chats.GET("", chh.GetMisChats)
+			chats.GET("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.GetMensajes)
+			chats.POST("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.EnviarMensaje)
+			chats.PUT("/:id/leidos", chh.MarcarLeidos)
+			chats.DELETE("/:id", chh.OcultarChat)
+			// WebSocket — el JWT se pasa como query param ?token=...
+			chats.GET("/:id/ws", chh.ConectarWS)
+		}
+
+		avistamientos := api.Group("/avistamientos")
+		avistamientos.Use(middleware.JWTAuth())
+		{
+			avistamientos.PUT("/:id/estado", avh.UpdateEstado)
+			avistamientos.DELETE("/:id", avh.Delete)
+		}
+
+		// Moderación — solo moderadores y admins
+		moderacion := api.Group("/moderacion")
+		moderacion.Use(middleware.JWTAuth())
+		{
+			moderacion.POST("/acciones", middleware.RequierePermiso(userRepo, "mod_contenido", "ejecutar"), mh.EjecutarAccion)
+			moderacion.GET("/acciones", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), mh.GetAll)
+			moderacion.GET("/acciones/:id", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), mh.GetByID)
+			moderacion.PUT("/acciones/:id/revertir", middleware.RequierePermiso(userRepo, "mod_contenido", "revertir"), mh.RevertirAccion)
+			moderacion.DELETE("/acciones/:id", middleware.RequierePermiso(userRepo, "mod_contenido", "eliminar"), mh.EliminarAccion)
+		}
+
+		// Denuncias — cualquier usuario autenticado puede crear, solo staff puede leer/gestionar
+		denuncias := api.Group("/denuncias")
+		denuncias.Use(middleware.JWTAuth())
+		{
+			denuncias.POST("", dh.Crear)
+			denuncias.GET("", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), dh.GetAll)
+			denuncias.GET("/:id", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), dh.GetByID)
+			denuncias.PUT("/:id/estado", middleware.RequierePermiso(userRepo, "mod_contenido", "ejecutar"), dh.UpdateEstado)
+		}
+
+		// Notificaciones
+		notificaciones := api.Group("/notificaciones")
+		notificaciones.Use(middleware.JWTAuth())
+		{
+			notificaciones.GET("", nh.GetMisNotificaciones)
+			notificaciones.GET("/unread-count", nh.GetConteoNoLeidas)
+			notificaciones.PUT("/marcar-leida/:id", nh.MarcarLeida)
+			notificaciones.PUT("/marcar-todas-leidas", nh.MarcarTodasLeidas)
+			notificaciones.DELETE("/limpiar-todas", nh.OcultarTodas)
+			notificaciones.DELETE("/:id", nh.Ocultar)
+			notificaciones.DELETE("/hard-delete/:id", nh.Eliminar)
+			notificaciones.GET("/ws", nh.ConectarWS)
+		}
+
+		// Maestros (Especies y Razas)
+		especies := api.Group("/especies")
+		{
+			especies.GET("", eh.GetAll)
+			especies.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), eh.Create)
+			especies.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), eh.Update)
+			especies.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), eh.Delete)
+		}
+
+		razas := api.Group("/razas")
+		{
+			razas.GET("", rzh.GetAll)
+			razas.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Create)
+			razas.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Update)
+			razas.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), rzh.Delete)
+		}
+
+		colores := api.Group("/colores")
+		{
+			colores.GET("", colh.GetAll)
+			colores.GET("/:id", colh.GetByID)
+			colores.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), colh.Create)
+			colores.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), colh.Update)
+			colores.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), colh.Delete)
+		}
+
+		tamanios := api.Group("/tamanios")
+		{
+			tamanios.GET("", tamh.GetAll)
+			tamanios.GET("/:id", tamh.GetByID)
+			tamanios.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), tamh.Create)
+			tamanios.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), tamh.Update)
+			tamanios.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), tamh.Delete)
+		}
+
+		pelajes := api.Group("/pelajes")
+		{
+			pelajes.GET("", pelh.GetAll)
+			pelajes.GET("/:id", pelh.GetByID)
+			pelajes.POST("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), pelh.Create)
+			pelajes.PUT("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), pelh.Update)
+			pelajes.DELETE("/:id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "permisos", "editar"), pelh.Delete)
+		}
+
+		// Ubicación / Geocoding
+		location := api.Group("/location")
+		{
+			location.GET("/reverse", loch.ReverseGeocode)
+		}
+
+		// Admin
+		admin := api.Group("/admin")
+		admin.Use(middleware.JWTAuth())
+		{
+			admin.GET("/stats", middleware.RequierePermiso(userRepo, "dashboard", "leer"), h.GetAdminStats)
+		}
+	}
+
+	return r
+}
