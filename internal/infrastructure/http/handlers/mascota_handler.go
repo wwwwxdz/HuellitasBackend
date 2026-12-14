@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
@@ -12,6 +13,43 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+var condicionesEncontradoPermitidas = map[string]struct{}{
+	"deambulando":     {},
+	"abandonado":      {},
+	"en_riesgo":       {},
+	"no_identificado": {},
+}
+
+// sanitizarCondicionEncontrado valida y normaliza caracteristicas.condicion_encontrado.
+// Solo se permite cuando estado == 1 (encontrado); en otros estados se elimina antes de guardar.
+func sanitizarCondicionEncontrado(caracteristicas map[string]interface{}, estado int) (json.RawMessage, error) {
+	if caracteristicas == nil {
+		return json.Marshal(caracteristicas)
+	}
+
+	raw, exists := caracteristicas["condicion_encontrado"]
+	if exists {
+		if estado != 1 {
+			delete(caracteristicas, "condicion_encontrado")
+		} else {
+			valor, ok := raw.(string)
+			if !ok {
+				return nil, fmt.Errorf("caracteristicas.condicion_encontrado debe ser un texto válido: deambulando, abandonado, en_riesgo o no_identificado")
+			}
+			slug := strings.TrimSpace(valor)
+			if slug == "" {
+				delete(caracteristicas, "condicion_encontrado")
+			} else if _, valido := condicionesEncontradoPermitidas[slug]; !valido {
+				return nil, fmt.Errorf("valor inválido para caracteristicas.condicion_encontrado (%q). Valores permitidos: deambulando, abandonado, en_riesgo, no_identificado", slug)
+			} else {
+				caracteristicas["condicion_encontrado"] = slug
+			}
+		}
+	}
+
+	return json.Marshal(caracteristicas)
+}
 
 type ReporteMascotaHandler struct {
 	useCase usecase.ReporteMascotaUseCase
@@ -68,7 +106,11 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
 	}
 
-	cfData, _ := json.Marshal(req.Caracteristicas)
+	cfData, err := sanitizarCondicionEncontrado(req.Caracteristicas, req.Estado)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	reporte.Caracteristicas = cfData
 
 	reporte.Imagenes = make([]entity.ImagenMascota, len(req.Imagenes))
@@ -104,6 +146,7 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 // @Produce      json
 // @Param        estado  query     int     false  "Estado del reporte"
 // @Param        search  query     string  false  "Búsqueda por nombre"
+// @Param        view    query     string  false  "Formato de respuesta: omitir para simplificado o 'card' para tarjeta ligera (ReporteMascotaCardDTO)"
 // @Success      200     {object}  map[string]interface{}
 // @Router       /reportes [get]
 func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
@@ -155,8 +198,15 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		return
 	}
 
+	var data interface{}
+	if c.Query("view") == "card" {
+		data = dto.ToReporteMascotaCardDTOList(reportes)
+	} else {
+		data = dto.ToReporteMascotaSimplificadoDTOList(reportes)
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"data":        dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"data":        data,
 		"total":       total,
 		"page":        page,
 		"limit":       limit,
@@ -185,7 +235,7 @@ func (h *ReporteMascotaHandler) GetByID(c *gin.Context) {
 
 // Update godoc
 // @Summary      Actualizar reporte
-// @Description  Modifica los datos de un reporte existente (Solo autor o Staff)
+// @Description  Modifica los datos de un reporte existente (Solo autor o Staff). Si estado = 1 (encontrado), acepta caracteristicas.condicion_encontrado con valores: deambulando, abandonado, en_riesgo, no_identificado. Si estado != 1, se elimina/ignora condicion_encontrado.
 // @Tags         reportes
 // @Accept       json
 // @Produce      json
@@ -236,7 +286,11 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
 	}
 
-	cfUpdate, _ := json.Marshal(req.Caracteristicas)
+	cfUpdate, err := sanitizarCondicionEncontrado(req.Caracteristicas, req.Estado)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	reporte.Caracteristicas = cfUpdate
 	if req.EstaArchivado != nil {
 		reporte.EstaArchivado = *req.EstaArchivado
@@ -374,11 +428,12 @@ func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 	id := c.Param("id")
 	idUsuario, _ := c.Get("id_usuario")
 	rol, _ := c.Get("rol")
+	permanent := c.Query("permanent") == "true"
 
 	idUsuarioStr, _ := idUsuario.(string)
 	rolStr, _ := rol.(string)
 
-	if err := h.useCase.Delete(c.Request.Context(), id, idUsuarioStr, rolStr); err != nil {
+	if err := h.useCase.Delete(c.Request.Context(), id, idUsuarioStr, rolStr, permanent); err != nil {
 		if err.Error() == "no tienes permiso para eliminar este reporte" {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return
@@ -387,17 +442,24 @@ func (h *ReporteMascotaHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Reporte eliminado correctamente"})
+	msg := "Reporte movido a la papelera correctamente"
+	if permanent {
+		msg = "Reporte eliminado definitivamente de la base de datos"
+	}
+	c.JSON(http.StatusOK, gin.H{"message": msg, "permanent": permanent})
 }
 
 func (h *ReporteMascotaHandler) DeleteBulk(c *gin.Context) {
 	var req struct {
-		IDs []string `json:"ids"`
+		IDs       []string `json:"ids"`
+		Permanent bool     `json:"permanent"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+
+	permanent := req.Permanent || c.Query("permanent") == "true"
 
 	idUsuario, _ := c.Get("id_usuario")
 	rol, _ := c.Get("rol")
@@ -405,7 +467,7 @@ func (h *ReporteMascotaHandler) DeleteBulk(c *gin.Context) {
 	idUsuarioStr, _ := idUsuario.(string)
 	rolStr, _ := rol.(string)
 
-	if err := h.useCase.DeleteBulk(c.Request.Context(), req.IDs, idUsuarioStr, rolStr); err != nil {
+	if err := h.useCase.DeleteBulk(c.Request.Context(), req.IDs, idUsuarioStr, rolStr, permanent); err != nil {
 		if err.Error() == "no tienes permiso para eliminar uno de los reportes seleccionados" {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 			return
@@ -414,7 +476,11 @@ func (h *ReporteMascotaHandler) DeleteBulk(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Reportes eliminados correctamente"})
+	msg := "Reportes movidos a la papelera correctamente"
+	if permanent {
+		msg = "Reportes eliminados definitivamente de la base de datos"
+	}
+	c.JSON(http.StatusOK, gin.H{"message": msg, "permanent": permanent})
 }
 
 func (h *ReporteMascotaHandler) GetHistorial(c *gin.Context) {

@@ -3,26 +3,23 @@
 Este documento describe la estructura completa de la base de datos de **Huellitas al Rescate**, organizada por módulos funcionales para facilitar su comprensión.
 
 ---
-
+v
 ## 🏗️ Arquitectura General (Diagrama Entidad-Relación)
 
 ```mermaid
 erDiagram
     %% Usuarios
     ROLES ||--o{ USUARIOS : "1 Rol agrupa Muchos Usuarios"
-    USUARIOS ||--o{ AMISTADS : "1 Usuario tiene Muchas Amistades"
+    USUARIOS ||--o{ AMISTAD : "1 Usuario tiene Muchas Amistades"
     USUARIOS ||--o{ USUARIO_BLOQUEADOS : "1 Usuario tiene Muchos Bloqueos"
     
     %% Reportes
     ESPECIES ||--o{ RAZAS : "1 Especie tiene Muchas Razas"
     ESPECIES ||--o{ REPORTE_MASCOTAS : "1 Especie agrupa Muchos Reportes"
     RAZAS ||--o{ REPORTE_MASCOTAS : "1 Raza agrupa Muchos Reportes"
-    TAMANIOS ||--o{ REPORTE_MASCOTAS : "1 Tamaño agrupa Muchos Reportes"
-    PELAJES ||--o{ REPORTE_MASCOTAS : "1 Pelaje agrupa Muchos Reportes"
     USUARIOS ||--o{ REPORTE_MASCOTAS : "1 Usuario publica Muchos Reportes"
     REPORTE_MASCOTAS ||--o{ IMAGEN_MASCOTA : "1 Reporte tiene Muchas Imágenes"
     REPORTE_MASCOTAS ||--o{ HISTORIAL_REPORTE_MASCOTA : "1 Reporte tiene Mucho Historial"
-    REPORTE_MASCOTAS ||--o{ REPORTE_VISTAS_DIARIAS : "1 Reporte acumula Vistas Diarias"
     REPORTE_MASCOTAS ||--o{ AVISTAMIENTOS : "1 Reporte tiene Muchos Avistamientos"
     USUARIOS ||--o{ AVISTAMIENTOS : "1 Usuario informa Muchos Avistamientos"
     AVISTAMIENTOS ||--o{ IMAGEN_AVISTAMIENTOS : "1 Avistamiento tiene Muchas Imágenes"
@@ -91,19 +88,18 @@ Tabla principal de autenticación y perfil de usuario.
 | permisos | jsonb | DEFAULT '[]' | Permisos específicos del usuario |
 | esta_baneado | boolean | DEFAULT false | Si está baneado del sistema |
 | baneado_hasta | timestamp | NULL | Fecha límite del baneo |
-| restricciones | jsonb | DEFAULT '{}' | Restricciones temporales (mapa por tipo: `comentario`, `publicacion`, `chat`, etc.) |
+| restricciones | jsonb | DEFAULT '[]' | Restricciones temporales |
 | ultimo_login | timestamp | NULL | Último inicio de sesión |
 | ultimo_ping | timestamp | NULL | Último ping online |
 | ubicacion | geography | NULL | Coordenadas GPS del usuario |
 | radio | numeric | NULL | Radio de alcance (metros) |
 | recovery_code | varchar(6) | NULL | Código de recuperación |
 | recovery_expires | timestamp | NULL | Expiración del código |
-| fcm_token | text | NULL | Token de Firebase Cloud Messaging (push móviles) |
 | ultimo_cambio_nombre | timestamp | NULL | Última fecha en que cambió su nombre de usuario |
 | creado_en | timestamp | NULL | Fecha y hora de creación |
 | actualizado_en | timestamp | NULL | Fecha y hora de última actualización |
 
-### `amistads`
+### `amistad`
 Gestión de amistades entre usuarios.
 
 | Campo | Tipo | Restricciones | Descripción |
@@ -175,32 +171,8 @@ Catálogo de colores disponibles para asignar a las características físicas de
 | creado_en | timestamp | AUTO | Fecha de registro |
 | actualizado_en | timestamp | AUTO | Fecha de actualización |
 
-### `tamanios`
-Catálogo maestro de tamaños de mascotas (usado en reportes y comparaciones).
-
-| Campo | Tipo | Restricciones | Descripción |
-|---|---|---|---|
-| id_tamanio | uuid | PK, DEFAULT | ID único generado (`gen_random_uuid()`) |
-| nombre | varchar(100) | NOT NULL, UNIQUE | Nombre visible (Mini / Toy, Pequeño, Mediano, Grande, Gigante) |
-| slug | varchar(50) | NOT NULL, UNIQUE | Identificador corto (`toy`, `pequeno`, `mediano`, `grande`, `gigante`) |
-| descripcion | text | NULL | Descripción orientativa de peso |
-| creado_en | timestamp | AUTO | Fecha de creación |
-| actualizado_en | timestamp | AUTO | Fecha de actualización |
-
-### `pelajes`
-Catálogo maestro de tipos de pelaje de mascotas.
-
-| Campo | Tipo | Restricciones | Descripción |
-|---|---|---|---|
-| id_pelaje | uuid | PK, DEFAULT | ID único generado (`gen_random_uuid()`) |
-| nombre | varchar(100) | NOT NULL, UNIQUE | Nombre visible (Sin pelo, Corto, Semilargo, Largo, Duro / Alambre, Rizado) |
-| slug | varchar(50) | NOT NULL, UNIQUE | Identificador corto (`sin_pelo`, `corto`, `semilargo`, `largo`, `duro`, `rizado`) |
-| descripcion | text | NULL | Descripción de textura o largo |
-| creado_en | timestamp | AUTO | Fecha de creación |
-| actualizado_en | timestamp | AUTO | Fecha de actualización |
-
 ### `reporte_mascotas`
-Reportes de mascotas perdidas, encontradas, avistadas, reunidas o en adopción.
+Reportes de mascotas perdidas, encontradas o avistadas.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
@@ -208,12 +180,10 @@ Reportes de mascotas perdidas, encontradas, avistadas, reunidas o en adopción.
 | id_usuario | uuid | FK → usuarios, NOT NULL | Autor del reporte |
 | id_especie | uuid | FK → especies, NOT NULL | Tipo de mascota |
 | id_raza | uuid | FK → razas, NOT NULL | Raza de la mascota |
-| id_tamanio | uuid | FK → tamanios, NULL | Tamaño de la mascota |
-| id_pelaje | uuid | FK → pelajes, NULL | Tipo de pelaje de la mascota |
 | nombre | text | NULL | Nombre de la mascota |
-| caracteristicas | jsonb | NOT NULL | Datos físicos adicionales en JSON |
+| caracteristicas | jsonb | NOT NULL | Datos físicos y adicionales (sexo, tamanio, color, pelo, etc.). Campo opcional `condicion_encontrado` (string, solo aplica si `estado = 1` / encontrado): `deambulando`, `abandonado`, `en_riesgo`, `no_identificado` |
 | descripcion | text | NULL | Descripción detallada |
-| estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido, 5=adopcion |
+| estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido |
 | latitud | numeric | NULL | Coordenada de latitud |
 | longitud | numeric | NULL | Coordenada de longitud |
 | radio | numeric | NULL | Radio de búsqueda/avistamiento |
@@ -229,13 +199,7 @@ Reportes de mascotas perdidas, encontradas, avistadas, reunidas o en adopción.
 | direccion | text | NULL | Texto legible de la dirección geocodificada |
 | total_comentarios | bigint | DEFAULT 0 | Total de comentarios (cache) |
 | total_likes | bigint | DEFAULT 0 | Total de likes (cache) |
-| total_vistas | bigint | DEFAULT 0 | Total de vistas acumuladas (cache) |
 | id_chat | uuid | NULL, FK → chats | Chat asociado |
-| collar | boolean | DEFAULT false | Si la mascota llevaba collar |
-| collar_color | text | NULL | Color del collar |
-| recompensa | boolean | DEFAULT false | Si ofrece recompensa |
-| monto_recompensa | numeric | DEFAULT 0 | Monto de la recompensa |
-| eliminado | int | DEFAULT 0 | Soft delete (0=activo, 1=eliminado) |
 
 ### `imagen_mascota`
 Fotos asociadas a un reporte.
@@ -301,19 +265,6 @@ Registra cuando un usuario comparte una publicación (repost) de mascota en su p
 | id_reporte_mascota | uuid | FK → reporte_mascotas, NOT NULL | Reporte compartido |
 | creado_en | timestamp | AUTO | Fecha de compartición |
 
-> **Restricción e índices:** `UNIQUE (id_usuario, id_reporte_mascota)`, índices `idx_compartido_usuario` e `idx_compartido_reporte`.
-
-### `reporte_vistas_diarias`
-Agregación diaria de vistas por reporte (Daily Rollup) para rankings y analítica sin sobrecargar la tabla principal.
-
-| Campo | Tipo | Restricciones | Descripción |
-|---|---|---|---|
-| id_reporte_mascota | uuid | PK, FK → reporte_mascotas | Reporte visualizado |
-| fecha | date | PK, DEFAULT CURRENT_DATE | Día de la métrica |
-| total_vistas | bigint | NOT NULL, DEFAULT 1 | Cantidad de vistas en ese día |
-
-> **Índice:** `idx_reporte_vistas_diarias_fecha` sobre `(fecha)`. La lógica atómica de incremento vive en `SP/sp_reportes.sql` (`fn_registrar_vista_reporte`).
-
 ---
 
 ## 💬 3. Módulo de Interacciones
@@ -362,13 +313,27 @@ Likes otorgados a comentarios.
 | id_comentario | uuid | PK, FK → comentario_reportes | Comentario que recibió like |
 | creado_en | timestamp | AUTO | Fecha del like |
 
+### `colecciones`
+Colecciones personalizadas creadas por los usuarios para organizar sus reportes guardados (ej. "Bonitos", "Por buscar", etc.).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_coleccion | uuid | PK | ID único generado (UUID v4) |
+| id_usuario | uuid | FK → usuarios, NOT NULL, UNIQUE(id_usuario, nombre) | Usuario propietario de la colección |
+| nombre | varchar(100) | NOT NULL, UNIQUE(id_usuario, nombre) | Nombre de la colección |
+| descripcion | text | NULL | Descripción opcional |
+| es_privada | boolean | DEFAULT true | Indica si la colección es privada |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de última actualización |
+
 ### `guardado_reportes`
-Almacena los reportes marcados como favoritos o guardados por los usuarios (bookmarks).
+Almacena los reportes marcados como favoritos o guardados por los usuarios (bookmarks), opcionalmente asociados a una colección.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_usuario | uuid | PK, FK → usuarios | Usuario que guarda el reporte |
 | id_reporte_mascota | uuid | PK, FK → reporte_mascotas | Reporte guardado |
+| id_coleccion | uuid | FK → colecciones, NULL, ON DELETE SET NULL | Colección opcional a la que pertenece el guardado |
 | creado_en | timestamp | AUTO | Fecha de guardado |
 
 ---

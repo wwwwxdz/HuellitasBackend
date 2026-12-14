@@ -1,7 +1,6 @@
 -- =============================================================================
--- ESQUEMA COMPLETO DE BASE DE DATOS - HUELLITAS BACKEND (32 TABLAS)
+-- ESQUEMA COMPLETO DE BASE DE DATOS - HUELLITAS BACKEND (29 TABLAS)
 -- Generado para ejecucion directa en el SQL Editor de Supabase Studio
--- Todos los Stored Procedures / funciones (BEGIN...END) viven separados en SP/*.sql
 -- =============================================================================
 
 -- Extensiones requeridas
@@ -42,27 +41,7 @@ CREATE TABLE IF NOT EXISTS public.colores (
     actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- 4. tamanios
-CREATE TABLE IF NOT EXISTS public.tamanios (
-    id_tamanio UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    nombre VARCHAR(100) NOT NULL UNIQUE,
-    slug VARCHAR(50) NOT NULL UNIQUE,
-    descripcion TEXT,
-    creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- 5. pelajes
-CREATE TABLE IF NOT EXISTS public.pelajes (
-    id_pelaje UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    nombre VARCHAR(100) NOT NULL UNIQUE,
-    slug VARCHAR(50) NOT NULL UNIQUE,
-    descripcion TEXT,
-    creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- 6. codigos_registro
+-- 4. codigos_registro
 CREATE TABLE IF NOT EXISTS public.codigos_registro (
     email VARCHAR(255) PRIMARY KEY,
     codigo VARCHAR(6) NOT NULL,
@@ -104,7 +83,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
     permisos JSONB DEFAULT '[]'::jsonb,
     esta_baneado BOOLEAN DEFAULT false,
     baneado_hasta TIMESTAMP WITH TIME ZONE,
-    restricciones JSONB DEFAULT '{}'::jsonb,
+    restricciones JSONB DEFAULT '[]'::jsonb,
     ultimo_login TIMESTAMP WITH TIME ZONE,
     ultimo_ping TIMESTAMP WITH TIME ZONE,
     ubicacion GEOGRAPHY(Point, 4326),
@@ -241,8 +220,6 @@ CREATE TABLE IF NOT EXISTS public.reporte_mascotas (
     id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
     id_especie UUID REFERENCES public.especies(id_especie) ON DELETE SET NULL,
     id_raza UUID REFERENCES public.razas(id_raza) ON DELETE SET NULL,
-    id_tamanio UUID REFERENCES public.tamanios(id_tamanio) ON DELETE SET NULL,
-    id_pelaje UUID REFERENCES public.pelajes(id_pelaje) ON DELETE SET NULL,
     nombre TEXT,
     caracteristicas JSONB NOT NULL DEFAULT '{}'::jsonb,
     descripcion TEXT,
@@ -262,7 +239,6 @@ CREATE TABLE IF NOT EXISTS public.reporte_mascotas (
     direccion TEXT,
     total_comentarios BIGINT DEFAULT 0,
     total_likes BIGINT DEFAULT 0,
-    total_vistas BIGINT DEFAULT 0,
     id_chat UUID REFERENCES public.chats(id_chat) ON DELETE SET NULL,
     collar BOOLEAN DEFAULT false,
     collar_color TEXT,
@@ -337,13 +313,31 @@ CREATE TABLE IF NOT EXISTS public.compartido_reportes (
     CONSTRAINT compartido_usuario_reporte_unique UNIQUE(id_usuario, id_reporte_mascota)
 );
 
--- 24. guardado_reportes
+-- 24. colecciones
+CREATE TABLE IF NOT EXISTS public.colecciones (
+    id_coleccion UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
+    nombre VARCHAR(100) NOT NULL,
+    descripcion TEXT,
+    es_privada BOOLEAN NOT NULL DEFAULT true,
+    creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    CONSTRAINT colecciones_usuario_nombre_unique UNIQUE(id_usuario, nombre)
+);
+
+CREATE INDEX IF NOT EXISTS idx_colecciones_id_usuario ON public.colecciones(id_usuario);
+
+-- 25. guardado_reportes
 CREATE TABLE IF NOT EXISTS public.guardado_reportes (
     id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
     id_reporte_mascota UUID NOT NULL REFERENCES public.reporte_mascotas(id_reporte_mascota) ON DELETE CASCADE,
+    id_coleccion UUID REFERENCES public.colecciones(id_coleccion) ON DELETE SET NULL,
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     PRIMARY KEY (id_usuario, id_reporte_mascota)
 );
+
+CREATE INDEX IF NOT EXISTS idx_guardado_reportes_id_usuario ON public.guardado_reportes(id_usuario);
+CREATE INDEX IF NOT EXISTS idx_guardado_reportes_id_coleccion ON public.guardado_reportes(id_coleccion);
 
 -- 25. coincidencia_comparacions
 CREATE TABLE IF NOT EXISTS public.coincidencia_comparacions (
@@ -392,27 +386,10 @@ CREATE TABLE IF NOT EXISTS public.imagen_comentarios (
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- 32. like_comentarios
+-- 29. like_comentarios
 CREATE TABLE IF NOT EXISTS public.like_comentarios (
     id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
     id_comentario UUID NOT NULL REFERENCES public.comentario_reportes(id_comentario) ON DELETE CASCADE,
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     PRIMARY KEY (id_usuario, id_comentario)
 );
-
--- reporte_vistas_diarias (Daily Rollup para ranking y analítica)
-CREATE TABLE IF NOT EXISTS public.reporte_vistas_diarias (
-    id_reporte_mascota UUID NOT NULL REFERENCES public.reporte_mascotas(id_reporte_mascota) ON DELETE CASCADE,
-    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
-    total_vistas BIGINT NOT NULL DEFAULT 1,
-    PRIMARY KEY (id_reporte_mascota, fecha)
-);
-
--- ==========================================
--- 6. ÍNDICES DE OPTIMIZACIÓN
--- ==========================================
-CREATE INDEX IF NOT EXISTS idx_compartido_usuario ON public.compartido_reportes(id_usuario);
-CREATE INDEX IF NOT EXISTS idx_compartido_reporte ON public.compartido_reportes(id_reporte_mascota);
-CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_id_tamanio ON public.reporte_mascotas(id_tamanio);
-CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_id_pelaje ON public.reporte_mascotas(id_pelaje);
-CREATE INDEX IF NOT EXISTS idx_reporte_vistas_diarias_fecha ON public.reporte_vistas_diarias(fecha);

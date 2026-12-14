@@ -202,12 +202,15 @@ Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`):
 
 ---
 
-## 7. Organización de la Base de Datos y Estado de Sincronización
+## 7. Auditoría de Base de Datos y Discrepancias Encontradas
 
-Todo el esquema y la lógica SQL quedaron separados de forma limpia y consolidada:
-- **`docs/db_schema.md.md`:** Diccionario de datos actualizado con las **32 tablas**.
-- **`docs/schema_completo.sql`:** DDL puro (extensiones, **32 tablas** e índices de optimización, **sin bloques `BEGIN...END`**).
-- **`SP/*.sql`:** Única fuente de verdad para los **30 Stored Procedures / funciones PL/pgSQL**:
+Se compararon `bd.md`, `docs/db_schema.md.md`, `docs/schema_completo.sql`, `cmd/api/main.go`, `internal/domain/entity/` y `SP/*.sql`.
+
+### Estado de los documentos de BD
+- **`bd.md` (raíz):** **Obsoleto.** Describe un esquema antiguo (ej. `rol varchar` en vez de `id_role uuid` + `roles`, `reportes_mascotas` con columnas viejas `tipo`, `raza`, `color` en vez de `id_especie`, `id_raza`, `caracteristicas jsonb`, etc.).
+- **`docs/db_schema.md.md`:** **Parcialmente desactualizado.** Es el diccionario principal, pero le faltan tablas y columnas agregadas recientemente.
+- **`docs/schema_completo.sql`:** **Parcialmente desactualizado.** Tiene 29 tablas, pero le faltan las 3 tablas más recientes.
+- **`SP/*.sql`:** Contiene **30 funciones SQL** en total:
   - `sp_amistad.sql` (2): `fn_obtener_amigos_usuario`, `fn_buscar_usuarios_cercanos`
   - `sp_chats.sql` (5): `fn_enviar_mensaje`, `fn_obtener_o_crear_chat`, `fn_obtener_mensajes_chat`, `fn_obtener_mis_chats_v2`, `fn_ocultar_chat`
   - `sp_comentarios.sql` (3): `fn_obtener_comentarios_reporte`, `fn_crear_comentario`, `fn_eliminar_comentario`
@@ -217,10 +220,18 @@ Todo el esquema y la lógica SQL quedaron separados de forma limpia y consolidad
   - `sp_interacciones.sql` (2): `fn_toggle_like_reporte`, `fn_toggle_like_comentario`
   - `sp_notificaciones.sql` (3): `fn_obtener_usuarios_para_alerta_mascota`, `fn_marcar_notificaciones_leidas`, `fn_obtener_notificaciones_usuario`
   - `sp_reportes.sql` (10): `fn_obtener_feed_mascotas`, `fn_crear_reporte`, `fn_actualizar_reporte`, `fn_eliminar_reporte`, `fn_eliminar_reportes_bulk`, `fn_obtener_puntos_mapa`, `fn_obtener_reportes_gustados`, `fn_buscar_reportes_cercanos`, `fn_registrar_vista_reporte`, `fn_obtener_ranking_reportes`
-- **`docs/seed_inicial.sql`** y **`docs/seed_especies_razas_colores.sql`:** Seeds iniciales separados.
-- Se eliminaron `bd.md`, `docs/migrations/` y `docs/add_fcm_token.sql` para evitar migraciones sueltas o duplicadas.
-- Se corrigió `avistamientos.estado` en `cmd/api/main.go` a `INT DEFAULT 2` (antes `TEXT DEFAULT 'pendiente'`) y se añadieron `Tamanio` y `Pelaje` al bloque comentado `AutoMigrate`.
 
-### Pendiente menor por confirmar
-- `registro_usos.metadata`: existe en el DDL de `main.go` (`JSONB DEFAULT '{}'`), pero no está en `entity/registro_uso.go` ni en `docs/schema_completo.sql`.
-- `Dockerfile`: aún no copia la carpeta `SP/` a la imagen runtime (por lo que en Dokploy `filepath.Glob("SP/*.sql")` no encuentra los scripts al arrancar).
+### Tabla de Discrepancias Exactas
+
+| Elemento | Código Real (`entity/` + `main.go`) | `db_schema.md.md` | `schema_completo.sql` | Impacto / Acción Recomendada |
+|---|---|---|---|---|
+| Tablas **`tamanios`**, **`pelajes`**, **`reporte_vistas_diarias`** | Existen (`main.go` las crea con DDL; `tamanios`/`pelajes` tienen entidades, repos, handlers y rutas) | **Faltan** | **Faltan** | Agregarlas a `db_schema.md.md`, `schema_completo.sql` y al bloque `AutoMigrate` |
+| `reporte_mascotas`: `id_tamanio`, `id_pelaje`, `total_vistas` | Existen en `entity/reporte_mascota.go` y `main.go` | **Faltan** | **Faltan** | Actualizar ambos archivos |
+| `reporte_mascotas`: `collar`, `collar_color`, `recompensa`, `monto_recompensa`, `eliminado`, estado `5=adopcion` | Existen en `entity/reporte_mascota.go` | **Faltan** | Sí existen | Actualizar `db_schema.md.md` |
+| `usuarios.fcm_token` | Existe en `entity/usuario.go` y `main.go` | **Falta** | Sí existe | Actualizar `db_schema.md.md` |
+| `usuarios.restricciones` | En `entity/usuario.go` es `RestriccionesMap` (`default:'{}'`, objeto JSONB) | Dice `DEFAULT '[]'` (array) | Dice `DEFAULT '[]'` (array) | Corregir a `DEFAULT '{}'::jsonb` (aunque `Scan()` soporta ambos formatos) |
+| `avistamientos.estado` | En `entity/avistamiento.go` es `int` (`default:2`) | `bigint DEFAULT 2` | `INT DEFAULT 2` | **Bug en `main.go:179`:** el DDL dice `estado TEXT DEFAULT 'pendiente'`. En una BD creada desde cero por `main.go`, fallará el scan a `int` |
+| `registro_usos.metadata` | En `main.go:125` crea `metadata JSONB DEFAULT '{}'` | **Falta** | **Falta** | Definir si se usa; agregar a `entity/registro_uso.go` y docs o eliminar del DDL |
+| Nombre de tabla `amistad` vs `amistads` | `entity/amistad.go` no define `TableName()`, por lo que GORM pluraliza a **`amistads`** | Dice **`amistad`** | Dice **`amistads`** | Renombrar en `db_schema.md.md` a `amistads` |
+| Bloque `db.AutoMigrate` (comentado en `main.go`) | No incluye `Tamanio` ni `Pelaje` | — | — | Añadirlos si se reactiva la automigración |
+| `docs/guia.md` (anterior) | Solo cubría despliegue básico y `NotificationHub` | — | — | Reemplazado por esta guía actualizada |

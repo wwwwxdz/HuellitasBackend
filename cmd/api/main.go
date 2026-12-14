@@ -176,7 +176,7 @@ func main() {
 			hora_avistamiento TEXT,
 			ubicacion TEXT,
 			descripcion TEXT,
-			estado INT DEFAULT 2, -- 1=aceptado, 2=pendiente, 3=rechazado
+			estado TEXT DEFAULT 'pendiente',
 			creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
@@ -247,6 +247,26 @@ func main() {
 	_ = db.Exec("ALTER TABLE avistamientos ADD CONSTRAINT fk_avistamientos_usuario FOREIGN KEY (id_usuario_informante) REFERENCES usuarios(id_usuario) ON DELETE CASCADE").Error
 	_ = db.Exec("ALTER TABLE imagen_avistamientos ADD CONSTRAINT fk_imagen_avistamientos_avistamiento FOREIGN KEY (id_avistamiento) REFERENCES avistamientos(id_avistamiento) ON DELETE CASCADE").Error
 
+	// Asegurar tabla colecciones y columna id_coleccion en guardado_reportes
+	if err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS colecciones (
+			id_coleccion UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_usuario UUID NOT NULL REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+			nombre VARCHAR(100) NOT NULL,
+			descripcion TEXT,
+			es_privada BOOLEAN NOT NULL DEFAULT true,
+			creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+			actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+			CONSTRAINT colecciones_usuario_nombre_unique UNIQUE(id_usuario, nombre)
+		);
+		CREATE INDEX IF NOT EXISTS idx_colecciones_id_usuario ON colecciones(id_usuario);
+		ALTER TABLE guardado_reportes ADD COLUMN IF NOT EXISTS id_coleccion UUID REFERENCES colecciones(id_coleccion) ON DELETE SET NULL;
+		CREATE INDEX IF NOT EXISTS idx_guardado_reportes_id_usuario ON guardado_reportes(id_usuario);
+		CREATE INDEX IF NOT EXISTS idx_guardado_reportes_id_coleccion ON guardado_reportes(id_coleccion);
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudo asegurar el esquema de colecciones/guardado_reportes: %v", err)
+	}
+
 	// Ejecutar scripts SQL de funciones/stored procedures de la carpeta SP
 	sqlFiles, err := filepath.Glob("SP/*.sql")
 	if err != nil {
@@ -273,8 +293,6 @@ func main() {
 		&entity.Role{},
 		&entity.Especie{},
 		&entity.Color{},
-		&entity.Tamanio{},
-		&entity.Pelaje{},
 		&entity.CodigoRegistro{},
 		&entity.RegistroUso{},
 
@@ -411,8 +429,13 @@ func main() {
 	locationUC := usecase.NewLocationUseCase(geoProvider)
 	locationHandler := handlers.NewLocationHandler(locationUC)
 
+	coleccionRepo := persistence.NewPostgresColeccionRepository(db)
+	guardadoRepo := persistence.NewPostgresGuardadoReporteRepository(db)
+	coleccionUC := usecase.NewColeccionUseCase(coleccionRepo, guardadoRepo, reporteRepo)
+	coleccionHandler := handlers.NewColeccionHandler(coleccionUC)
+
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

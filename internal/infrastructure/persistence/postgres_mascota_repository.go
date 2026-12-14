@@ -343,6 +343,83 @@ func (r *postgresReporteMascotaRepository) DeleteBulk(ctx context.Context, ids [
 		Updates(map[string]interface{}{"eliminado": 1, "esta_archivado": true}).Error
 }
 
+func (r *postgresReporteMascotaRepository) HardDelete(ctx context.Context, id string) error {
+	return r.HardDeleteBulk(ctx, []string{id})
+}
+
+func (r *postgresReporteMascotaRepository) HardDeleteBulk(ctx context.Context, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Limpiar avistamientos y sus imágenes
+		var avistamientoIDs []string
+		if err := tx.Model(&entity.Avistamiento{}).
+			Where("id_reporte_mascota IN ?", ids).
+			Pluck("id_avistamiento", &avistamientoIDs).Error; err != nil {
+			return err
+		}
+		if len(avistamientoIDs) > 0 {
+			if err := tx.Where("id_avistamiento IN ?", avistamientoIDs).Delete(&entity.ImagenAvistamiento{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("id_avistamiento IN ?", avistamientoIDs).Delete(&entity.Avistamiento{}).Error; err != nil {
+				return err
+			}
+		}
+
+		// 2. Limpiar comentarios, sus likes y sus imágenes
+		var comentarioIDs []string
+		if err := tx.Model(&entity.ComentarioReporte{}).
+			Where("id_reporte_mascota IN ?", ids).
+			Pluck("id_comentario", &comentarioIDs).Error; err != nil {
+			return err
+		}
+		if len(comentarioIDs) > 0 {
+			if err := tx.Where("id_comentario IN ?", comentarioIDs).Delete(&entity.LikeComentario{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("id_comentario IN ?", comentarioIDs).Delete(&entity.ImagenComentario{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("id_comentario IN ?", comentarioIDs).Delete(&entity.ComentarioReporte{}).Error; err != nil {
+				return err
+			}
+		}
+
+		// 3. Limpiar relaciones directas del reporte
+		if err := tx.Where("id_reporte_mascota IN ?", ids).Delete(&entity.ImagenMascota{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("id_reporte_mascota IN ?", ids).Delete(&entity.HistorialReporteMascota{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("id_reporte_mascota IN ?", ids).Delete(&entity.LikeReporte{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("id_reporte_mascota IN ?", ids).Delete(&entity.GuardadoReporte{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("id_reporte_mascota IN ?", ids).Delete(&entity.Compartir{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("id_reporte_mascota_coincidente IN ?", ids).Delete(&entity.CoincidenciaComparacion{}).Error; err != nil {
+			return err
+		}
+
+		// 4. Desvincular mensajes de chat (sin eliminar las conversaciones)
+		if err := tx.Model(&entity.Mensaje{}).
+			Where("id_reporte_mascota IN ?", ids).
+			Update("id_reporte_mascota", nil).Error; err != nil {
+			return err
+		}
+
+		// 5. Eliminar el/los reporte(s) definitivamente
+		return tx.Where("id_reporte_mascota IN ?", ids).Delete(&entity.ReporteMascota{}).Error
+	})
+}
+
 func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {
 	var actualTotal int64
 	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
