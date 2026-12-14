@@ -869,6 +869,9 @@ definitions:
     properties:
       caracteristicas:
         additionalProperties: true
+        description: 'JSONB dinámico. Opcional si estado=1 (encontrado): condicion_encontrado
+          ("deambulando" | "abandonado" | "en_riesgo" | "no_identificado"). Si estado!=1
+          se elimina.'
         type: object
       collar:
         type: boolean
@@ -3414,6 +3417,11 @@ paths:
         in: query
         name: search
         type: string
+      - description: 'Formato de respuesta: omitir para simplificado o ''card'' para
+          tarjeta ligera (ReporteMascotaCardDTO)'
+        in: query
+        name: view
+        type: string
       produces:
       - application/json
       responses:
@@ -3448,7 +3456,10 @@ paths:
     put:
       consumes:
       - application/json
-      description: Modifica los datos de un reporte existente (Solo autor o Staff)
+      description: 'Modifica los datos de un reporte existente (Solo autor o Staff).
+        Si estado = 1 (encontrado), acepta caracteristicas.condicion_encontrado con
+        valores: deambulando, abandonado, en_riesgo, no_identificado. Si estado !=
+        1, se elimina/ignora condicion_encontrado.'
       parameters:
       - description: ID del reporte
         in: path

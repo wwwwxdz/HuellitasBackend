@@ -90,3 +90,20 @@ type ReporteMascotaPuntoMapaDTO struct {
 	IDEspecie        string  `json:"id_especie"`
 	FotoPrincipal    string  `json:"foto_principal"`
 }
+
+// ReporteMascotaCardDTO contiene únicamente los datos necesarios para renderizar la tarjeta pet-card.
+type ReporteMascotaCardDTO struct {
+	IDReporteMascota string    `json:"id_reporte_mascota"`
+	Nombre           string    `json:"nombre"`
+	Tipo             string    `json:"tipo"`
+	Estado           int       `json:"estado"`
+	Sexo                string    `json:"sexo,omitempty"`
+	CondicionEncontrado string    `json:"condicion_encontrado,omitempty"`
+	CreadoEn            time.Time `json:"creado_en"`
+	Ubicacion        string    `json:"ubicacion"`
+	Distrito         string    `json:"distrito"`
+	Departamento     string    `json:"departamento"`
+	Recompensa       *bool     `json:"recompensa"`
+	MontoRecompensa  float64   `json:"monto_recompensa"`
+	Imagenes         []string  `json:"imagenes"`
+}

@@ -2782,6 +2782,12 @@ const docTemplate = `{
                         "description": "Búsqueda por nombre",
                         "name": "search",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Formato de respuesta: omitir para simplificado o 'card' para tarjeta ligera (ReporteMascotaCardDTO)",
+                        "name": "view",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2824,7 +2830,7 @@ const docTemplate = `{
                 }
             },
             "put": {
-                "description": "Modifica los datos de un reporte existente (Solo autor o Staff)",
+                "description": "Modifica los datos de un reporte existente (Solo autor o Staff). Si estado = 1 (encontrado), acepta caracteristicas.condicion_encontrado con valores: deambulando, abandonado, en_riesgo, no_identificado. Si estado != 1, se elimina/ignora condicion_encontrado.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4411,6 +4417,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "caracteristicas": {
+                    "description": "JSONB dinámico. Opcional si estado=1 (encontrado): condicion_encontrado (\"deambulando\" | \"abandonado\" | \"en_riesgo\" | \"no_identificado\"). Si estado!=1 se elimina.",
                     "type": "object",
                     "additionalProperties": true
                 },

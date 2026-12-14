@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"encoding/json"
 	"mascotas/internal/domain/entity"
 	"time"
 )
@@ -450,6 +451,65 @@ func ToReporteMascotaPuntoMapaDTOList(reportes []entity.ReporteMascota) []Report
 	dtos := make([]ReporteMascotaPuntoMapaDTO, len(reportes))
 	for i, r := range reportes {
 		dtos[i] = ToReporteMascotaPuntoMapaDTO(r)
+	}
+	return dtos
+}
+
+func ToReporteMascotaCardDTO(r entity.ReporteMascota) ReporteMascotaCardDTO {
+	const maxImagenesCard = 6
+	imagenes := make([]string, 0, min(len(r.Imagenes), maxImagenesCard))
+	for _, img := range r.Imagenes {
+		if img.URL != "" {
+			imagenes = append(imagenes, img.URL)
+			if len(imagenes) == maxImagenesCard {
+				break
+			}
+		}
+	}
+
+	sexo := ""
+	condicionEncontrado := ""
+	recompensa := r.Recompensa
+	if len(r.Caracteristicas) > 0 {
+		var car map[string]interface{}
+		if err := json.Unmarshal(r.Caracteristicas, &car); err == nil {
+			if rawSexo, ok := car["sexo"].(string); ok {
+				sexo = rawSexo
+			}
+			if r.Estado == 1 {
+				if rawCond, ok := car["condicion_encontrado"].(string); ok {
+					condicionEncontrado = rawCond
+				}
+			}
+			if recompensa == nil {
+				if rawRec, ok := car["recompensa"].(bool); ok {
+					recompensa = &rawRec
+				}
+			}
+		}
+	}
+
+	return ReporteMascotaCardDTO{
+		IDReporteMascota:    r.IDReporteMascota,
+		Nombre:              r.Nombre,
+		Tipo:                r.Especie.Nombre,
+		Estado:              r.Estado,
+		Sexo:                sexo,
+		CondicionEncontrado: condicionEncontrado,
+		CreadoEn:            r.CreadoEn,
+		Ubicacion:           r.Direccion,
+		Distrito:            r.Distrito,
+		Departamento:        r.Departamento,
+		Recompensa:          recompensa,
+		MontoRecompensa:     r.MontoRecompensa,
+		Imagenes:            imagenes,
+	}
+}
+
+func ToReporteMascotaCardDTOList(reportes []entity.ReporteMascota) []ReporteMascotaCardDTO {
+	dtos := make([]ReporteMascotaCardDTO, len(reportes))
+	for i, r := range reportes {
+		dtos[i] = ToReporteMascotaCardDTO(r)
 	}
 	return dtos
 }
