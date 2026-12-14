@@ -135,6 +135,7 @@ CREATE TABLE IF NOT EXISTS public.notificacions (
     id_entidad UUID,
     leido BOOLEAN DEFAULT false,
     leido_en TIMESTAMP WITH TIME ZONE,
+    esta_eliminado BOOLEAN NOT NULL DEFAULT false,
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

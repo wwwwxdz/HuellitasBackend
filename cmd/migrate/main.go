@@ -21,11 +21,8 @@ func main() {
 	}
 
 	migrations := []string{
-		`ALTER TABLE usuarios ALTER COLUMN permisos DROP DEFAULT`,
-		`ALTER TABLE usuarios ALTER COLUMN permisos TYPE jsonb USING '[]'::jsonb`,
-		`ALTER TABLE usuarios ALTER COLUMN permisos SET DEFAULT '[]'::jsonb`,
 		`ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ultimo_cambio_nombre timestamp`,
-		`ALTER TABLE notificacions ADD COLUMN IF NOT EXISTS esta_eliminado BOOLEAN DEFAULT false`,
+		`ALTER TABLE notificacions ADD COLUMN IF NOT EXISTS esta_eliminado BOOLEAN NOT NULL DEFAULT false`,
 	}
 
 	for _, sql := range migrations {
@@ -35,5 +32,5 @@ func main() {
 		fmt.Println("✅", sql)
 	}
 
-	fmt.Println("\n✅ Migración completada: permisos ahora es jsonb")
+	fmt.Println("\n✅ Migraciones completadas de forma segura")
 }
