@@ -145,8 +145,9 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 		return fmt.Errorf("el reporte debe contener al menos una imagen para ser publicado")
 	}
 
-	id := uuid.New().String()
-	reporte.IDReporteMascota = id
+	if reporte.IDReporteMascota == "" {
+		reporte.IDReporteMascota = uuid.New().String()
+	}
 
 	if reporte.Ubicacion != nil {
 		// Si falta alguno de los datos de dirección estructurada, los resolvemos automáticamente
@@ -170,7 +171,7 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 	for i := range reporte.Imagenes {
 		imgID := uuid.New().String()
 		reporte.Imagenes[i].IDImagenMascota = imgID
-		reporte.Imagenes[i].IDReporteMascota = id
+		reporte.Imagenes[i].IDReporteMascota = reporte.IDReporteMascota
 	}
 
 	if err := uc.repo.Create(ctx, reporte); err != nil {

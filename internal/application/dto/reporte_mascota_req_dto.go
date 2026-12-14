@@ -2,6 +2,7 @@ package dto
 
 // CreateReporteMascotaRequest define los campos necesarios para crear un nuevo reporte.
 type CreateReporteMascotaRequest struct {
+	IDReporteMascota          *string `json:"id_reporte_mascota,omitempty"`
 	IDUsuario                 string  `json:"id_usuario" binding:"required"`
 	IDEspecie                 string  `json:"id_especie" binding:"required"`
 	Estado                    int     `json:"estado" binding:"required,oneof=1 2 3 4 5" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion

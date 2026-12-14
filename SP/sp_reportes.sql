@@ -140,16 +140,18 @@ $$ LANGUAGE plpgsql;
 DROP FUNCTION IF EXISTS fn_crear_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[]);
 DROP FUNCTION IF EXISTS fn_crear_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[], boolean, text);
 DROP FUNCTION IF EXISTS fn_crear_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[], boolean, text, boolean, numeric);
+DROP FUNCTION IF EXISTS fn_crear_reporte(uuid, uuid, uuid, text, text, bigint, numeric, numeric, text, numeric, text, text, text, text, text, jsonb, text[], boolean, text, boolean, numeric, uuid);
 CREATE OR REPLACE FUNCTION fn_crear_reporte(
     p_id_usuario UUID, p_id_especie UUID, p_id_raza UUID, p_nombre TEXT, p_descripcion TEXT,
     p_estado BIGINT, p_lat NUMERIC, p_lng NUMERIC, p_ubicacion TEXT, p_radio NUMERIC,
     p_fecha TEXT, p_hora TEXT, p_depto TEXT, p_prov TEXT, p_dist TEXT,
     p_caracteristicas JSONB, p_imagenes TEXT[], p_collar BOOLEAN, p_collar_color TEXT,
-    p_recompensa BOOLEAN, p_monto_recompensa NUMERIC
+    p_recompensa BOOLEAN, p_monto_recompensa NUMERIC,
+    p_id_reporte UUID DEFAULT NULL
 )
 RETURNS UUID AS $$
 DECLARE
-    v_id_reporte UUID := gen_random_uuid();
+    v_id_reporte UUID := COALESCE(p_id_reporte, gen_random_uuid());
     v_img TEXT;
 BEGIN
     IF p_id_raza IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.razas WHERE id_raza = p_id_raza) THEN

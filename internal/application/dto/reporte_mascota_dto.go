@@ -78,6 +78,7 @@ type ReporteMascotaSimplificadoDTO struct {
 	CollarColor               *string            `json:"collar_color"`
 	Recompensa                *bool              `json:"recompensa"`
 	MontoRecompensa           float64            `json:"monto_recompensa"`
+	Caracteristicas           interface{}        `json:"caracteristicas"`
 }
 
 type ReporteMascotaPuntoMapaDTO struct {
@@ -89,4 +90,3 @@ type ReporteMascotaPuntoMapaDTO struct {
 	IDEspecie        string  `json:"id_especie"`
 	FotoPrincipal    string  `json:"foto_principal"`
 }
-

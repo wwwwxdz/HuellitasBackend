@@ -35,7 +35,7 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 
 	var idReporte string
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"SELECT fn_crear_reporte(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		reporte.IDUsuario,
 		validUUIDOrNil(reporte.IDEspecie),
 		validUUIDOrNil(reporte.IDRaza),
@@ -57,6 +57,7 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 		reporte.CollarColor,
 		reporte.Recompensa,
 		reporte.MontoRecompensa,
+		validUUIDOrNil(reporte.IDReporteMascota),
 	).Scan(&idReporte).Error
 
 	if err == nil {

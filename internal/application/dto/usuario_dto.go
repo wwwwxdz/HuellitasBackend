@@ -37,6 +37,7 @@ type UsuarioPublicoDTO struct {
 }
 
 type CreateUsuarioRequest struct {
+	IDUsuario     *string  `json:"id_usuario,omitempty"`
 	Nombre        string   `json:"nombre" binding:"required"`
 	Email         string   `json:"email" binding:"required,email"`
 	Password      string   `json:"password" binding:"required,min=6"`

@@ -298,7 +298,8 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Collar:            dto.Collar,
 		CollarColor:       dto.CollarColor,
 		Recompensa:        dto.Recompensa,
-		MontoRecompensa:   dto.MontoRecompensa,
+			MontoRecompensa:   dto.MontoRecompensa,
+		Caracteristicas:   dto.Caracteristicas,
 	}
 }
 

@@ -38,8 +38,14 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 		return
 	}
 
+	var idUsuarioReq string
+	if req.IDUsuario != nil {
+		idUsuarioReq = *req.IDUsuario
+	}
+
 	// Mapear DTO a Entidad
 	usuario := entity.Usuario{
+		IDUsuario:  idUsuarioReq,
 		Nombre:     req.Nombre,
 		Email:      req.Email,
 		Password:   req.Password,

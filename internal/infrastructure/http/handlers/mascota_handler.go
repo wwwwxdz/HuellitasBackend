@@ -36,7 +36,13 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		direccionFinal = req.Ubicacion
 	}
 
+	var idReporteReq string
+	if req.IDReporteMascota != nil {
+		idReporteReq = *req.IDReporteMascota
+	}
+
 	reporte := entity.ReporteMascota{
+		IDReporteMascota:          idReporteReq,
 		IDUsuario:                 idUsuarioAuth.(string),
 		IDEspecie:                 req.IDEspecie,
 		Estado:                    req.Estado,

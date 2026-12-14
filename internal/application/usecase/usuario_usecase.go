@@ -47,8 +47,10 @@ func NewUsuarioUseCase(repo repository.UsuarioRepository, roleRepo repository.Ro
 }
 
 func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario) error {
-	// Generar UUID
-	usuario.IDUsuario = uuid.New().String()
+	// Respetar UUID provisto o generar uno nuevo
+	if usuario.IDUsuario == "" {
+		usuario.IDUsuario = uuid.New().String()
+	}
 
 	// Setear valores por defecto si no vienen especificados
 	if usuario.IDRol == "" {
