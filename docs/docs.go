@@ -18,6 +18,226 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/colecciones": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Obtiene todas las colecciones (públicas y privadas) del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "colecciones"
+                ],
+                "summary": "Listar mis colecciones",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.ColeccionDTO"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Crea una nueva colección para organizar reportes guardados del usuario autenticado",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "colecciones"
+                ],
+                "summary": "Crear colección",
+                "parameters": [
+                    {
+                        "description": "Datos de la colección",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateColeccionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ColeccionDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/colecciones/{id}": {
+            "get": {
+                "description": "Devuelve los detalles de una colección (si es privada solo el dueño puede verla)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "colecciones"
+                ],
+                "summary": "Obtener colección por ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la colección",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ColeccionDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Modifica el nombre, descripción o privacidad de una colección propia",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "colecciones"
+                ],
+                "summary": "Actualizar colección",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la colección",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Campos a actualizar",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateColeccionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ColeccionDTO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Elimina una colección propia. Los reportes guardados en ella no se eliminan, quedan sin colección.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "colecciones"
+                ],
+                "summary": "Eliminar colección",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la colección",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/colecciones/{id}/guardados": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Devuelve los reportes guardados dentro de una colección específica del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "colecciones"
+                ],
+                "summary": "Listar reportes guardados de una colección",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la colección",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Límite por página (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/comentarios/{comentario_id}/likes": {
             "get": {
                 "tags": [
@@ -111,7 +331,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filtrar por tipo: reporte | comentario | perfil",
+                        "description": "Filtrar por tipo: reporte | comentario | perfil | chat",
                         "name": "tipo_objetivo",
                         "in": "query"
                     },
@@ -161,7 +381,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Permite a cualquier usuario autenticado denunciar un reporte, comentario o perfil",
+                "description": "Permite a cualquier usuario autenticado denunciar un reporte, comentario, perfil o chat",
                 "consumes": [
                     "application/json"
                 ],
@@ -325,6 +545,187 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/especies": {
+            "get": {
+                "description": "Obtiene todas las especies registradas",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "maestros"
+                ],
+                "summary": "Listar especies",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entity.Especie"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Crea una nueva especie (Perro, Gato, etc.)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "maestros"
+                ],
+                "summary": "Crear especie",
+                "parameters": [
+                    {
+                        "description": "Nombre de la especie",
+                        "name": "req",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/entity.Especie"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/especies/{id}": {
+            "put": {
+                "description": "Actualiza el nombre de una especie existente",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "maestros"
+                ],
+                "summary": "Actualizar especie",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la especie",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Nuevo nombre",
+                        "name": "req",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entity.Especie"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Elimina una especie por su ID",
+                "tags": [
+                    "maestros"
+                ],
+                "summary": "Eliminar especie",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la especie",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/guardados": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Lista los reportes guardados del usuario autenticado. Permite filtrar por colección o solo sin colección.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guardados"
+                ],
+                "summary": "Listar mis reportes guardados",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filtrar por ID de colección",
+                        "name": "id_coleccion",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Si es true, devuelve solo guardados sin colección",
+                        "name": "sin_coleccion",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Límite por página (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -516,6 +917,50 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Elimina físicamente un registro del audit log de moderación por su ID",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "moderacion"
+                ],
+                "summary": "Eliminar registro de moderación",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del registro",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/moderacion/acciones/{id}/revertir": {
@@ -585,66 +1030,21 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/reportes/": {
+        "/api/v1/razas": {
             "get": {
-                "description": "Obtiene una lista de reportes con filtros opcionales",
+                "description": "Obtiene todas las razas registradas",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "reportes"
+                    "maestros"
                 ],
-                "summary": "Listar reportes de mascotas",
+                "summary": "Listar razas",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Buscar por nombre",
-                        "name": "search",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Filtrar por estado (1=encontrado 2=perdido 3=avistado)",
-                        "name": "estado",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Filtrar por ubicación",
-                        "name": "ubicacion",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Fecha inicio (YYYY-MM-DD)",
-                        "name": "start_date",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Fecha fin (YYYY-MM-DD)",
-                        "name": "end_date",
-                        "in": "query"
-                    },
-                    {
-                        "type": "number",
-                        "format": "float64",
-                        "description": "Latitud del centro para búsqueda por radio",
-                        "name": "lat",
-                        "in": "query"
-                    },
-                    {
-                        "type": "number",
-                        "format": "float64",
-                        "description": "Longitud del centro para búsqueda por radio",
-                        "name": "lng",
-                        "in": "query"
-                    },
-                    {
-                        "type": "number",
-                        "format": "float64",
-                        "description": "Radio en kilómetros para búsqueda",
-                        "name": "radio",
+                        "description": "Filtrar por especie",
+                        "name": "id_especie",
                         "in": "query"
                     }
                 ],
@@ -654,23 +1054,14 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
+                                "$ref": "#/definitions/entity.Raza"
                             }
                         }
                     }
                 }
             },
             "post": {
-                "description": "Crea un nuevo reporte de mascota con los datos proporcionados",
+                "description": "Crea una nueva raza asociada a una especie",
                 "consumes": [
                     "application/json"
                 ],
@@ -678,17 +1069,20 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "reportes"
+                    "maestros"
                 ],
-                "summary": "Crear un reporte de mascota",
+                "summary": "Crear raza",
                 "parameters": [
                     {
-                        "description": "Datos del reporte",
-                        "name": "reporte",
+                        "description": "Datos de la raza",
+                        "name": "req",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/dto.CreateReporteMascotaRequest"
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 ],
@@ -696,93 +1090,15 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/dto.ReporteMascotaDTO"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/entity.Raza"
                         }
                     }
                 }
             }
         },
-        "/api/v1/reportes/stats": {
-            "get": {
-                "description": "Obtiene el conteo total, perdidos, encontrados y avistados",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "reportes"
-                ],
-                "summary": "Obtener estadísticas de reportes",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "integer",
-                                "format": "int64"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/reportes/{id}": {
-            "get": {
-                "description": "Obtiene los detalles de un reporte por su ID",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "reportes"
-                ],
-                "summary": "Obtener reporte de mascota",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del reporte",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ReporteMascotaDTO"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            },
+        "/api/v1/razas/{id}": {
             "put": {
-                "description": "Actualiza los datos de un reporte existente",
+                "description": "Actualiza los datos de una raza existente",
                 "consumes": [
                     "application/json"
                 ],
@@ -790,24 +1106,27 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "reportes"
+                    "maestros"
                 ],
-                "summary": "Actualizar reporte de mascota",
+                "summary": "Actualizar raza",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID de la raza",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "Datos actualizados",
-                        "name": "reporte",
+                        "description": "Nuevos datos",
+                        "name": "req",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/dto.UpdateReporteMascotaRequest"
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 ],
@@ -815,42 +1134,21 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.ReporteMascotaDTO"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/entity.Raza"
                         }
                     }
                 }
             },
             "delete": {
-                "description": "Elimina un reporte por su ID",
-                "produces": [
-                    "application/json"
-                ],
+                "description": "Elimina una raza por su ID",
                 "tags": [
-                    "reportes"
+                    "maestros"
                 ],
-                "summary": "Eliminar reporte de mascota",
+                "summary": "Eliminar raza",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID de la raza",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -859,15 +1157,6 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1036,16 +1325,51 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/reportes/{id}/historial": {
+        "/api/v1/reportes/{id}/guardar": {
             "get": {
-                "description": "Lista todos los cambios realizados en un reporte",
+                "description": "Indica si el usuario autenticado guardó el reporte y a qué colección pertenece",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "reportes"
+                    "guardados"
                 ],
-                "summary": "Obtener historial de cambios de un reporte",
+                "summary": "Estado de guardado de un reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.EstadoGuardadoDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Asigna un reporte ya guardado a otra colección, o lo deja sin colección enviando id_coleccion: null",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guardados"
+                ],
+                "summary": "Mover reporte guardado de colección",
                 "parameters": [
                     {
                         "type": "string",
@@ -1055,33 +1379,95 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "type": "integer",
-                        "description": "Página (default 1)",
-                        "name": "page",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Límite por página (default 20)",
-                        "name": "limit",
-                        "in": "query"
+                        "description": "Colección destino",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.MoverGuardadoRequest"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/dto.EstadoGuardadoDTO"
                         }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Guarda un reporte en marcadores, opcionalmente asignado a una colección",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guardados"
+                ],
+                "summary": "Guardar reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
                     },
-                    "404": {
-                        "description": "Not Found",
+                    {
+                        "description": "Colección opcional",
+                        "name": "body",
+                        "in": "body",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/dto.GuardarReporteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.EstadoGuardadoDTO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Elimina un reporte de los guardados del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "guardados"
+                ],
+                "summary": "Quitar reporte de guardados",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.EstadoGuardadoDTO"
                         }
                     }
                 }
@@ -1387,13 +1773,13 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filtrar por rol (admin, moderator, user)",
+                        "description": "Filtrar por rol (id_role, staff, none)",
                         "name": "rol",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "Filtrar por estado (ACTIVO, BANEADO, INACTIVO)",
+                        "description": "Filtrar por estado (ONLINE, OFFLINE, BANEADO, LIMPIO)",
                         "name": "estado",
                         "in": "query"
                     },
@@ -1458,6 +1844,38 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/usuarios/menciones": {
+            "get": {
+                "description": "Busca usuarios por nombre para sugerencias de menciones (@). Requiere estar autenticado.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Buscar usuarios para menciones",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Nombre a buscar",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.UsuarioMencionDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/usuarios/stats": {
             "get": {
                 "description": "Obtiene el conteo total, activos, inactivos y baneados",
@@ -1507,7 +1925,7 @@ const docTemplate = `{
                 }
             },
             "put": {
-                "description": "Actualiza los datos del perfil de un usuario",
+                "description": "Actualiza los datos del perfil de un usuario, incluyendo su rol (id_role)",
                 "consumes": [
                     "application/json"
                 ],
@@ -1517,7 +1935,7 @@ const docTemplate = `{
                 "tags": [
                     "usuarios"
                 ],
-                "summary": "Actualizar perfil",
+                "summary": "Actualizar perfil y rol",
                 "parameters": [
                     {
                         "type": "string",
@@ -1570,6 +1988,85 @@ const docTemplate = `{
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/{id}/actividad": {
+            "get": {
+                "description": "Retorna los eventos cronológicos de auditoría y moderación del usuario",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Obtener historial de actividad de un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Número de página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Límite de resultados (default 10)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filtro por tipo: todos, seguridad, moderacion, actividad",
+                        "name": "tipo",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UsuarioActividadResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/{id}/colecciones": {
+            "get": {
+                "description": "Devuelve las colecciones públicas de un usuario, o todas si el solicitante es el propietario",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "colecciones"
+                ],
+                "summary": "Listar colecciones de un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.ColeccionDTO"
                             }
                         }
                     }
@@ -1688,38 +2185,6 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.UsuarioPublicoDTO"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/usuarios/{id}/reportes": {
-            "get": {
-                "description": "Lista todos los reportes creados por un usuario",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "reportes"
-                ],
-                "summary": "Reportes de un usuario",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del usuario",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
-                            }
                         }
                     }
                 }
@@ -2000,6 +2465,79 @@ const docTemplate = `{
                 }
             }
         },
+        "/avistamientos/{id}": {
+            "delete": {
+                "description": "Elimina permanentemente un avistamiento del sistema",
+                "tags": [
+                    "avistamientos"
+                ],
+                "summary": "Eliminar un avistamiento",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Avistamiento ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/avistamientos/{id}/estado": {
+            "put": {
+                "description": "Permite cambiar el estado de un avistamiento ('aceptado', 'rechazado')",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "avistamientos"
+                ],
+                "summary": "Aceptar o rechazar un avistamiento",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Avistamiento ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Nuevo estado",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateAvistamientoEstadoRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/chats": {
             "post": {
                 "description": "Inicia una nueva conversación con otro usuario",
@@ -2222,6 +2760,109 @@ const docTemplate = `{
                 }
             }
         },
+        "/reportes": {
+            "get": {
+                "description": "Obtiene una lista paginada de reportes de mascotas con filtros",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Listar reportes",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Estado del reporte",
+                        "name": "estado",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Búsqueda por nombre",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/reportes/{id}": {
+            "get": {
+                "description": "Obtiene la información completa de un reporte por su ID, incluyendo especie y raza",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Obtener detalle de reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReporteMascotaDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Modifica los datos de un reporte existente (Solo autor o Staff)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Actualizar reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del reporte",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Nuevos datos",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateReporteMascotaRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReporteMascotaDTO"
+                        }
+                    }
+                }
+            }
+        },
         "/reportes/{id}/archivar": {
             "post": {
                 "description": "Cambia el estado de un reporte a archivado para que no aparezca en búsquedas públicas",
@@ -2246,6 +2887,77 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/reportes/{id}/avistamientos": {
+            "get": {
+                "description": "Obtiene la lista completa de avistamientos reportados de una mascota",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "avistamientos"
+                ],
+                "summary": "Listar avistamientos de un reporte",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reporte ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.AvistamientoDTO"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Reporta un nuevo avistamiento de una mascota perdida",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "avistamientos"
+                ],
+                "summary": "Reportar un avistamiento",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Reporte ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Datos del avistamiento",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateAvistamientoRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.AvistamientoDTO"
                         }
                     }
                 }
@@ -2463,6 +3175,59 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.AvistamientoDTO": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "integer"
+                },
+                "fecha_avistamiento": {
+                    "type": "string"
+                },
+                "hora_avistamiento": {
+                    "type": "string"
+                },
+                "id_avistamiento": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_usuario_informante": {
+                    "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ImagenAvistamientoDTO"
+                    }
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
+                "radio": {
+                    "type": "number"
+                },
+                "ubicacion": {
+                    "type": "string"
+                },
+                "usuario_informante": {
+                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
         "dto.BloquearUsuarioRequest": {
             "type": "object",
             "properties": {
@@ -2480,6 +3245,9 @@ const docTemplate = `{
                 },
                 "id_chat": {
                     "type": "string"
+                },
+                "mensajes_sin_leer": {
+                    "type": "integer"
                 },
                 "ultimo_mensaje": {
                     "$ref": "#/definitions/dto.ChatUltimoMensajeDTO"
@@ -2499,6 +3267,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "creado_en": {
+                    "type": "string"
+                },
+                "id_remitente": {
                     "type": "string"
                 },
                 "leido": {
@@ -2526,6 +3297,38 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.ColeccionDTO": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "es_privada": {
+                    "type": "boolean"
+                },
+                "id_coleccion": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "portada_url": {
+                    "type": "string"
+                },
+                "total_reportes": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.ComentarioDTO": {
             "type": "object",
             "properties": {
@@ -2544,14 +3347,20 @@ const docTemplate = `{
                 "id_reporte_mascota": {
                     "type": "string"
                 },
+                "is_liked": {
+                    "type": "boolean"
+                },
                 "respuestas": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dto.ComentarioDTO"
                     }
                 },
+                "total_likes": {
+                    "type": "integer"
+                },
                 "usuario": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                    "$ref": "#/definitions/dto.UsuarioMencionDTO"
                 }
             }
         },
@@ -2587,9 +3396,45 @@ const docTemplate = `{
                     "enum": [
                         "reporte",
                         "comentario",
-                        "perfil"
+                        "perfil",
+                        "chat"
                     ],
                     "example": "reporte"
+                }
+            }
+        },
+        "dto.CreateAvistamientoRequest": {
+            "type": "object",
+            "required": [
+                "fecha_avistamiento"
+            ],
+            "properties": {
+                "descripcion": {
+                    "type": "string"
+                },
+                "fecha_avistamiento": {
+                    "type": "string"
+                },
+                "hora_avistamiento": {
+                    "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
+                "radio": {
+                    "type": "number"
+                },
+                "ubicacion": {
+                    "type": "string"
                 }
             }
         },
@@ -2602,6 +3447,25 @@ const docTemplate = `{
                 "id_usuario_dos": {
                     "type": "string",
                     "example": "uuid-de-otro-usuario"
+                }
+            }
+        },
+        "dto.CreateColeccionRequest": {
+            "type": "object",
+            "required": [
+                "nombre"
+            ],
+            "properties": {
+                "descripcion": {
+                    "type": "string"
+                },
+                "es_privada": {
+                    "type": "boolean"
+                },
+                "nombre": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 1
                 }
             }
         },
@@ -2665,108 +3529,6 @@ const docTemplate = `{
                 "tipo": {
                     "type": "string",
                     "example": "comentario"
-                }
-            }
-        },
-        "dto.CreateReporteMascotaRequest": {
-            "type": "object",
-            "required": [
-                "estado",
-                "id_usuario",
-                "tipo"
-            ],
-            "properties": {
-                "caracteristicas_especiales": {
-                    "type": "string",
-                    "example": "mancha en la oreja"
-                },
-                "color": {
-                    "type": "string",
-                    "example": "dorado"
-                },
-                "color_secundario": {
-                    "type": "string",
-                    "example": "blanco"
-                },
-                "departamento": {
-                    "type": "string"
-                },
-                "descripcion": {
-                    "type": "string",
-                    "example": "Se perdió cerca del parque"
-                },
-                "distrito": {
-                    "type": "string"
-                },
-                "estado": {
-                    "description": "1=encontrado 2=perdido 3=avistado",
-                    "type": "integer",
-                    "enum": [
-                        1,
-                        2,
-                        3
-                    ],
-                    "example": 2
-                },
-                "fecha_avistamiento": {
-                    "type": "string",
-                    "example": "2024-04-08"
-                },
-                "hora_avistamiento": {
-                    "type": "string",
-                    "example": "14:30"
-                },
-                "id_usuario": {
-                    "type": "string"
-                },
-                "imagenes": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "latitud": {
-                    "type": "number",
-                    "example": -12.046374
-                },
-                "longitud": {
-                    "type": "number",
-                    "example": -77.042793
-                },
-                "nombre": {
-                    "type": "string",
-                    "example": "Fido"
-                },
-                "pelo": {
-                    "type": "string",
-                    "example": "corto"
-                },
-                "provincia": {
-                    "type": "string"
-                },
-                "radio": {
-                    "type": "number",
-                    "example": 500
-                },
-                "raza": {
-                    "type": "string",
-                    "example": "Labrador"
-                },
-                "sexo": {
-                    "type": "string",
-                    "example": "M"
-                },
-                "tamanio": {
-                    "type": "string",
-                    "example": "grande"
-                },
-                "tipo": {
-                    "type": "string",
-                    "example": "perro"
-                },
-                "ubicacion": {
-                    "type": "string",
-                    "example": "Miraflores, Lima"
                 }
             }
         },
@@ -2849,6 +3611,15 @@ const docTemplate = `{
                 "id_role": {
                     "type": "string"
                 },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
                 "nombre": {
                     "type": "string"
                 },
@@ -2858,6 +3629,9 @@ const docTemplate = `{
                 },
                 "provincia": {
                     "type": "string"
+                },
+                "radio": {
+                    "type": "number"
                 },
                 "telefono": {
                     "type": "string"
@@ -2897,6 +3671,12 @@ const docTemplate = `{
                 "objetivo_nombre": {
                     "type": "string"
                 },
+                "objetivo_usuario_id": {
+                    "type": "string"
+                },
+                "objetivo_usuario_nombre": {
+                    "type": "string"
+                },
                 "revisado_en": {
                     "type": "string"
                 },
@@ -2922,6 +3702,39 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.EstadoGuardadoDTO": {
+            "type": "object",
+            "properties": {
+                "guardado": {
+                    "type": "boolean"
+                },
+                "id_coleccion": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.GuardarReporteRequest": {
+            "type": "object",
+            "properties": {
+                "id_coleccion": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ImagenAvistamientoDTO": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_imagen_avistamiento": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
                 }
             }
         },
@@ -3055,6 +3868,14 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.MoverGuardadoRequest": {
+            "type": "object",
+            "properties": {
+                "id_coleccion": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.PermisoDTO": {
             "type": "object",
             "properties": {
@@ -3120,6 +3941,9 @@ const docTemplate = `{
                 "moderador": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
                 },
+                "nombre_objetivo": {
+                    "type": "string"
+                },
                 "razon": {
                     "type": "string"
                 },
@@ -3146,19 +3970,26 @@ const docTemplate = `{
                 "actualizado_en": {
                     "type": "string"
                 },
-                "caracteristicas_especiales": {
-                    "type": "string"
-                },
+                "caracteristicas": {},
                 "chat": {
                     "$ref": "#/definitions/dto.ChatDTO"
                 },
-                "color": {
+                "collar": {
+                    "type": "boolean"
+                },
+                "collar_color": {
                     "type": "string"
                 },
-                "color_secundario": {
+                "compartido_por_id": {
+                    "type": "string"
+                },
+                "compartido_por_nombre": {
                     "type": "string"
                 },
                 "creado_en": {
+                    "type": "string"
+                },
+                "creado_en_feed": {
                     "type": "string"
                 },
                 "departamento": {
@@ -3173,8 +4004,11 @@ const docTemplate = `{
                 "esta_archivado": {
                     "type": "boolean"
                 },
+                "esta_compartido": {
+                    "type": "boolean"
+                },
                 "estado": {
-                    "description": "1=encontrado 2=perdido 3=avistado",
+                    "description": "1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion",
                     "type": "integer"
                 },
                 "fecha_avistamiento": {
@@ -3186,7 +4020,19 @@ const docTemplate = `{
                 "id_chat": {
                     "type": "string"
                 },
+                "id_especie": {
+                    "type": "string"
+                },
+                "id_pelaje": {
+                    "type": "string"
+                },
+                "id_raza": {
+                    "type": "string"
+                },
                 "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_tamanio": {
                     "type": "string"
                 },
                 "id_usuario": {
@@ -3204,13 +4050,16 @@ const docTemplate = `{
                 "latitud": {
                     "type": "number"
                 },
+                "liked_por_usuario": {
+                    "type": "boolean"
+                },
                 "longitud": {
                     "type": "number"
                 },
-                "nombre": {
-                    "type": "string"
+                "monto_recompensa": {
+                    "type": "number"
                 },
-                "pelo": {
+                "nombre": {
                     "type": "string"
                 },
                 "provincia": {
@@ -3219,14 +4068,20 @@ const docTemplate = `{
                 "raza": {
                     "type": "string"
                 },
-                "sexo": {
-                    "type": "string"
-                },
-                "tamanio": {
-                    "type": "string"
+                "recompensa": {
+                    "type": "boolean"
                 },
                 "tipo": {
                     "type": "string"
+                },
+                "total_comentarios": {
+                    "type": "integer"
+                },
+                "total_compartidos": {
+                    "type": "integer"
+                },
+                "total_likes": {
+                    "type": "integer"
                 },
                 "ubicacion": {
                     "type": "string"
@@ -3239,7 +4094,23 @@ const docTemplate = `{
         "dto.ReporteMascotaSimplificadoDTO": {
             "type": "object",
             "properties": {
+                "caracteristicas": {},
+                "collar": {
+                    "type": "boolean"
+                },
+                "collar_color": {
+                    "type": "string"
+                },
+                "compartido_por_id": {
+                    "type": "string"
+                },
+                "compartido_por_nombre": {
+                    "type": "string"
+                },
                 "creado_en": {
+                    "type": "string"
+                },
+                "creado_en_feed": {
                     "type": "string"
                 },
                 "departamento": {
@@ -3251,14 +4122,35 @@ const docTemplate = `{
                 "distrito": {
                     "type": "string"
                 },
+                "esta_compartido": {
+                    "type": "boolean"
+                },
                 "estado": {
                     "type": "integer"
+                },
+                "id_especie": {
+                    "type": "string"
+                },
+                "id_pelaje": {
+                    "type": "string"
+                },
+                "id_raza": {
+                    "type": "string"
                 },
                 "id_reporte_mascota": {
                     "type": "string"
                 },
+                "id_tamanio": {
+                    "type": "string"
+                },
                 "imagen_principal": {
                     "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                    }
                 },
                 "latitud": {
                     "type": "number"
@@ -3269,13 +4161,28 @@ const docTemplate = `{
                 "longitud": {
                     "type": "number"
                 },
+                "monto_recompensa": {
+                    "type": "number"
+                },
                 "nombre": {
                     "type": "string"
                 },
                 "provincia": {
                     "type": "string"
                 },
+                "raza": {
+                    "type": "string"
+                },
+                "recompensa": {
+                    "type": "boolean"
+                },
+                "tipo": {
+                    "type": "string"
+                },
                 "total_comentarios": {
+                    "type": "integer"
+                },
+                "total_compartidos": {
                     "type": "integer"
                 },
                 "total_likes": {
@@ -3420,6 +4327,39 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.UpdateAvistamientoEstadoRequest": {
+            "type": "object",
+            "required": [
+                "estado"
+            ],
+            "properties": {
+                "estado": {
+                    "description": "1=aceptado, 2=pendiente, 3=rechazado",
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2,
+                        3
+                    ]
+                }
+            }
+        },
+        "dto.UpdateColeccionRequest": {
+            "type": "object",
+            "properties": {
+                "descripcion": {
+                    "type": "string"
+                },
+                "es_privada": {
+                    "type": "boolean"
+                },
+                "nombre": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 1
+                }
+            }
+        },
         "dto.UpdateEstadoDenunciaRequest": {
             "type": "object",
             "required": [
@@ -3430,7 +4370,8 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "revisada",
-                        "descartada"
+                        "descartada",
+                        "castigada"
                     ],
                     "example": "revisada"
                 }
@@ -3469,17 +4410,15 @@ const docTemplate = `{
         "dto.UpdateReporteMascotaRequest": {
             "type": "object",
             "properties": {
-                "caracteristicas_especiales": {
-                    "type": "string",
-                    "example": "mancha en la oreja"
+                "caracteristicas": {
+                    "type": "object",
+                    "additionalProperties": true
                 },
-                "color": {
-                    "type": "string",
-                    "example": "dorado"
+                "collar": {
+                    "type": "boolean"
                 },
-                "color_secundario": {
-                    "type": "string",
-                    "example": "blanco"
+                "collar_color": {
+                    "type": "string"
                 },
                 "departamento": {
                     "type": "string"
@@ -3487,6 +4426,9 @@ const docTemplate = `{
                 "descripcion": {
                     "type": "string",
                     "example": "Se alcanzó a ver por el mercado"
+                },
+                "direccion": {
+                    "type": "string"
                 },
                 "distrito": {
                     "type": "string"
@@ -3496,7 +4438,7 @@ const docTemplate = `{
                     "example": false
                 },
                 "estado": {
-                    "description": "1=encontrado 2=perdido 3=avistado",
+                    "description": "1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion",
                     "type": "integer",
                     "example": 2
                 },
@@ -3508,8 +4450,26 @@ const docTemplate = `{
                     "type": "string",
                     "example": "14:30"
                 },
+                "id_especie": {
+                    "type": "string"
+                },
+                "id_pelaje": {
+                    "type": "string"
+                },
+                "id_raza": {
+                    "type": "string"
+                },
+                "id_tamanio": {
+                    "type": "string"
+                },
                 "id_usuario": {
                     "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "latitud": {
                     "type": "number",
@@ -3519,13 +4479,12 @@ const docTemplate = `{
                     "type": "number",
                     "example": -77.042793
                 },
+                "monto_recompensa": {
+                    "type": "number"
+                },
                 "nombre": {
                     "type": "string",
                     "example": "Fido"
-                },
-                "pelo": {
-                    "type": "string",
-                    "example": "corto"
                 },
                 "provincia": {
                     "type": "string"
@@ -3534,21 +4493,8 @@ const docTemplate = `{
                     "type": "number",
                     "example": 500
                 },
-                "raza": {
-                    "type": "string",
-                    "example": "Labrador"
-                },
-                "sexo": {
-                    "type": "string",
-                    "example": "M"
-                },
-                "tamanio": {
-                    "type": "string",
-                    "example": "grande"
-                },
-                "tipo": {
-                    "type": "string",
-                    "example": "perro"
+                "recompensa": {
+                    "type": "boolean"
                 },
                 "ubicacion": {
                     "type": "string",
@@ -3607,7 +4553,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "id_role": {
+                    "description": "ID del nuevo rol a asignar",
                     "type": "string"
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
                 },
                 "nombre": {
                     "type": "string"
@@ -3618,8 +4571,66 @@ const docTemplate = `{
                 "provincia": {
                     "type": "string"
                 },
+                "radio": {
+                    "type": "number"
+                },
                 "telefono": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.UsuarioActividadDTO": {
+            "type": "object",
+            "properties": {
+                "descripcion": {
+                    "type": "string"
+                },
+                "fecha": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "metadata": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "severidad": {
+                    "description": "warn | danger | info | success",
+                    "type": "string"
+                },
+                "tipo": {
+                    "description": "seguridad | moderacion | actividad",
+                    "type": "string"
+                },
+                "titulo": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UsuarioActividadResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.UsuarioActividadDTO"
+                    }
+                },
+                "has_more": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -3646,6 +4657,20 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.UsuarioMencionDTO": {
+            "type": "object",
+            "properties": {
+                "foto_perfil": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.UsuarioPublicoDTO": {
             "type": "object",
             "properties": {
@@ -3664,11 +4689,20 @@ const docTemplate = `{
                 "creado_en": {
                     "type": "string"
                 },
+                "denuncias_hechas": {
+                    "type": "integer"
+                },
+                "denuncias_recibidas": {
+                    "type": "integer"
+                },
                 "departamento": {
                     "type": "string"
                 },
                 "distrito": {
                     "type": "string"
+                },
+                "dni_verificado": {
+                    "type": "boolean"
                 },
                 "email": {
                     "type": "string"
@@ -3685,6 +4719,12 @@ const docTemplate = `{
                 "id_usuario": {
                     "type": "string"
                 },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
                 "nombre": {
                     "type": "string"
                 },
@@ -3696,6 +4736,12 @@ const docTemplate = `{
                 },
                 "provincia": {
                     "type": "string"
+                },
+                "radio": {
+                    "type": "number"
+                },
+                "reportes_creados": {
+                    "type": "integer"
                 },
                 "restricciones": {
                     "type": "array",
@@ -3732,6 +4778,65 @@ const docTemplate = `{
                 }
             }
         },
+        "entity.Avistamiento": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "estado": {
+                    "description": "1=aceptado, 2=pendiente, 3=rechazado",
+                    "type": "integer"
+                },
+                "fecha_avistamiento": {
+                    "type": "string"
+                },
+                "hora_avistamiento": {
+                    "type": "string"
+                },
+                "id_avistamiento": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_usuario_informante": {
+                    "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.ImagenAvistamiento"
+                    }
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
+                "radio": {
+                    "type": "number"
+                },
+                "ubicacion": {
+                    "type": "string"
+                },
+                "usuario_informante": {
+                    "description": "Relaciones",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entity.Usuario"
+                        }
+                    ]
+                }
+            }
+        },
         "entity.Chat": {
             "type": "object",
             "properties": {
@@ -3746,6 +4851,9 @@ const docTemplate = `{
                 },
                 "id_usuario_uno": {
                     "type": "string"
+                },
+                "mensajes_sin_leer": {
+                    "type": "integer"
                 },
                 "oculto_por_dos": {
                     "type": "boolean"
@@ -3799,6 +4907,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/entity.ImagenComentario"
                     }
                 },
+                "is_liked": {
+                    "type": "boolean"
+                },
                 "reporte_mascota": {
                     "$ref": "#/definitions/entity.ReporteMascota"
                 },
@@ -3808,6 +4919,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/entity.ComentarioReporte"
                     }
                 },
+                "total_likes": {
+                    "description": "Campos calculados (IsLiked sigue siendo dinámico por usuario)",
+                    "type": "integer"
+                },
                 "usuario": {
                     "description": "Relaciones",
                     "allOf": [
@@ -3815,6 +4930,41 @@ const docTemplate = `{
                             "$ref": "#/definitions/entity.Usuario"
                         }
                     ]
+                }
+            }
+        },
+        "entity.Especie": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_especie": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "description": "Perro, Gato, etc.",
+                    "type": "string"
+                }
+            }
+        },
+        "entity.ImagenAvistamiento": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_avistamiento": {
+                    "type": "string"
+                },
+                "id_imagen_avistamiento": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
                 }
             }
         },
@@ -3896,6 +5046,9 @@ const docTemplate = `{
                     "description": "REPORTE | COMENTARIO | DENUNCIA | USUARIO",
                     "type": "string"
                 },
+                "esta_eliminado": {
+                    "type": "boolean"
+                },
                 "id_actor": {
                     "description": "Quien dispara la acción (opcional para sist.)",
                     "type": "string"
@@ -3934,6 +5087,29 @@ const docTemplate = `{
                 }
             }
         },
+        "entity.Pelaje": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "id_pelaje": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
         "entity.Permiso": {
             "type": "object",
             "properties": {
@@ -3949,25 +5125,82 @@ const docTemplate = `{
                 }
             }
         },
+        "entity.Point": {
+            "type": "object",
+            "properties": {
+                "lat": {
+                    "type": "number",
+                    "format": "float64"
+                },
+                "lng": {
+                    "type": "number",
+                    "format": "float64"
+                }
+            }
+        },
+        "entity.Raza": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "especie": {
+                    "description": "Relación",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entity.Especie"
+                        }
+                    ]
+                },
+                "id_especie": {
+                    "type": "string"
+                },
+                "id_raza": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "description": "Pitbull, Persa, etc.",
+                    "type": "string"
+                }
+            }
+        },
         "entity.ReporteMascota": {
             "type": "object",
             "properties": {
                 "actualizado_en": {
                     "type": "string"
                 },
-                "caracteristicas_especiales": {
-                    "type": "string"
+                "avistamientos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.Avistamiento"
+                    }
+                },
+                "caracteristicas": {
+                    "type": "object"
                 },
                 "chat": {
                     "$ref": "#/definitions/entity.Chat"
                 },
-                "color": {
+                "collar": {
+                    "type": "boolean"
+                },
+                "collar_color": {
                     "type": "string"
                 },
-                "color_secundario": {
+                "compartido_por_id": {
+                    "type": "string"
+                },
+                "compartido_por_nombre": {
                     "type": "string"
                 },
                 "creado_en": {
+                    "type": "string"
+                },
+                "creado_en_feed": {
                     "type": "string"
                 },
                 "departamento": {
@@ -3976,14 +5209,27 @@ const docTemplate = `{
                 "descripcion": {
                     "type": "string"
                 },
+                "direccion": {
+                    "description": "Dirección textual legible",
+                    "type": "string"
+                },
                 "distrito": {
                     "type": "string"
+                },
+                "eliminado": {
+                    "type": "integer"
+                },
+                "especie": {
+                    "$ref": "#/definitions/entity.Especie"
                 },
                 "esta_archivado": {
                     "type": "boolean"
                 },
+                "esta_compartido": {
+                    "type": "boolean"
+                },
                 "estado": {
-                    "description": "1=encontrado 2=perdido 3=avistado",
+                    "description": "1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion",
                     "type": "integer"
                 },
                 "fecha_avistamiento": {
@@ -3995,7 +5241,19 @@ const docTemplate = `{
                 "id_chat": {
                     "type": "string"
                 },
+                "id_especie": {
+                    "type": "string"
+                },
+                "id_pelaje": {
+                    "type": "string"
+                },
+                "id_raza": {
+                    "type": "string"
+                },
                 "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_tamanio": {
                     "type": "string"
                 },
                 "id_usuario": {
@@ -4011,16 +5269,20 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "liked_por_usuario": {
+                    "description": "Campos virtuales calculados (no columnas de DB)",
                     "type": "boolean"
                 },
                 "longitud": {
                     "type": "number"
                 },
+                "monto_recompensa": {
+                    "type": "number"
+                },
                 "nombre": {
                     "type": "string"
                 },
-                "pelo": {
-                    "type": "string"
+                "pelaje": {
+                    "$ref": "#/definitions/entity.Pelaje"
                 },
                 "provincia": {
                     "type": "string"
@@ -4029,27 +5291,34 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "raza": {
-                    "type": "string"
+                    "$ref": "#/definitions/entity.Raza"
                 },
-                "sexo": {
-                    "description": "H | M",
-                    "type": "string"
+                "recompensa": {
+                    "type": "boolean"
                 },
                 "tamanio": {
-                    "type": "string"
-                },
-                "tipo": {
-                    "type": "string"
+                    "$ref": "#/definitions/entity.Tamanio"
                 },
                 "total_comentarios": {
-                    "description": "Campos calculados (no columnas de DB)",
+                    "description": "Columnas de caché persistidas en base de datos",
+                    "type": "integer"
+                },
+                "total_compartidos": {
                     "type": "integer"
                 },
                 "total_likes": {
                     "type": "integer"
                 },
+                "total_vistas": {
+                    "type": "integer"
+                },
                 "ubicacion": {
-                    "type": "string"
+                    "description": "Ubicación física georreferenciada de PostGIS",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entity.Point"
+                        }
+                    ]
                 },
                 "usuario": {
                     "description": "Relaciones",
@@ -4061,22 +5330,30 @@ const docTemplate = `{
                 }
             }
         },
-        "entity.Restriccion": {
+        "entity.RestriccionDetalle": {
             "type": "object",
             "properties": {
-                "creado_en": {
+                "activo": {
+                    "type": "boolean"
+                },
+                "baneado_en": {
                     "type": "string"
                 },
-                "hasta": {
+                "baneado_hasta": {
                     "type": "string"
                 },
-                "razon": {
+                "baneado_por": {
                     "type": "string"
                 },
-                "tipo": {
-                    "description": "comentario | publicacion | perfil | chat",
+                "motivo": {
                     "type": "string"
                 }
+            }
+        },
+        "entity.RestriccionesMap": {
+            "type": "object",
+            "additionalProperties": {
+                "$ref": "#/definitions/entity.RestriccionDetalle"
             }
         },
         "entity.Role": {
@@ -4112,9 +5389,36 @@ const docTemplate = `{
                 }
             }
         },
+        "entity.Tamanio": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "id_tamanio": {
+                    "type": "string"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
         "entity.Usuario": {
             "type": "object",
             "properties": {
+                "activo": {
+                    "description": "Campo virtual calculado",
+                    "type": "boolean"
+                },
                 "actualizado_en": {
                     "type": "string"
                 },
@@ -4129,6 +5433,12 @@ const docTemplate = `{
                 },
                 "creado_en": {
                     "type": "string"
+                },
+                "denuncias_hechas": {
+                    "type": "integer"
+                },
+                "denuncias_recibidas": {
+                    "type": "integer"
                 },
                 "departamento": {
                     "type": "string"
@@ -4145,6 +5455,9 @@ const docTemplate = `{
                 "esta_baneado": {
                     "type": "boolean"
                 },
+                "fcm_token": {
+                    "type": "string"
+                },
                 "foto_perfil": {
                     "type": "string"
                 },
@@ -4153,6 +5466,9 @@ const docTemplate = `{
                 },
                 "id_usuario": {
                     "type": "string"
+                },
+                "is_verificado": {
+                    "type": "boolean"
                 },
                 "nombre": {
                     "type": "string"
@@ -4167,16 +5483,25 @@ const docTemplate = `{
                 "provincia": {
                     "type": "string"
                 },
+                "radio": {
+                    "type": "number"
+                },
+                "reportes_creados": {
+                    "type": "integer"
+                },
                 "restricciones": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/entity.Restriccion"
-                    }
+                    "$ref": "#/definitions/entity.RestriccionesMap"
                 },
                 "role": {
                     "$ref": "#/definitions/entity.Role"
                 },
                 "telefono": {
+                    "type": "string"
+                },
+                "ubicacion": {
+                    "$ref": "#/definitions/entity.Point"
+                },
+                "ultimo_cambio_nombre": {
                     "type": "string"
                 },
                 "ultimo_login": {

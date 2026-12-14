@@ -313,13 +313,31 @@ CREATE TABLE IF NOT EXISTS public.compartido_reportes (
     CONSTRAINT compartido_usuario_reporte_unique UNIQUE(id_usuario, id_reporte_mascota)
 );
 
--- 24. guardado_reportes
+-- 24. colecciones
+CREATE TABLE IF NOT EXISTS public.colecciones (
+    id_coleccion UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
+    nombre VARCHAR(100) NOT NULL,
+    descripcion TEXT,
+    es_privada BOOLEAN NOT NULL DEFAULT true,
+    creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    CONSTRAINT colecciones_usuario_nombre_unique UNIQUE(id_usuario, nombre)
+);
+
+CREATE INDEX IF NOT EXISTS idx_colecciones_id_usuario ON public.colecciones(id_usuario);
+
+-- 25. guardado_reportes
 CREATE TABLE IF NOT EXISTS public.guardado_reportes (
     id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
     id_reporte_mascota UUID NOT NULL REFERENCES public.reporte_mascotas(id_reporte_mascota) ON DELETE CASCADE,
+    id_coleccion UUID REFERENCES public.colecciones(id_coleccion) ON DELETE SET NULL,
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     PRIMARY KEY (id_usuario, id_reporte_mascota)
 );
+
+CREATE INDEX IF NOT EXISTS idx_guardado_reportes_id_usuario ON public.guardado_reportes(id_usuario);
+CREATE INDEX IF NOT EXISTS idx_guardado_reportes_id_coleccion ON public.guardado_reportes(id_coleccion);
 
 -- 25. coincidencia_comparacions
 CREATE TABLE IF NOT EXISTS public.coincidencia_comparacions (

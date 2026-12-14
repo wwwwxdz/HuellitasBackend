@@ -35,7 +35,7 @@ type ReporteMascota struct {
 	Departamento      string          `gorm:"column:departamento;default:''" json:"departamento"`
 	Provincia         string          `gorm:"column:provincia;default:''" json:"provincia"`
 	Distrito          string          `gorm:"column:distrito;default:''" json:"distrito"`
-	Caracteristicas   json.RawMessage `gorm:"column:caracteristicas;type:jsonb;not null" json:"caracteristicas"`
+	Caracteristicas   json.RawMessage `gorm:"column:caracteristicas;type:jsonb;not null" json:"caracteristicas" swaggertype:"object"`
 	Collar            *bool           `gorm:"column:collar;default:false" json:"collar"`
 	CollarColor       *string         `gorm:"column:collar_color" json:"collar_color"`
 	Recompensa        *bool           `gorm:"column:recompensa;default:false" json:"recompensa"`

@@ -14,7 +14,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, userRepo repository.UsuarioRepository) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -105,6 +105,11 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			// Compartir (reposts)
 			reportes.POST("/:id/compartir", middleware.JWTAuth(), h.Compartir)
 			reportes.DELETE("/:id/compartir", middleware.JWTAuth(), h.Descompartir)
+			// Guardados / Marcadores
+			reportes.POST("/:id/guardar", middleware.JWTAuth(), coleh.GuardarReporte)
+			reportes.PUT("/:id/guardar", middleware.JWTAuth(), coleh.MoverGuardado)
+			reportes.DELETE("/:id/guardar", middleware.JWTAuth(), coleh.QuitarGuardado)
+			reportes.GET("/:id/guardar", middleware.JWTOptional(), coleh.EstadoGuardado)
 			// Avistamientos
 			reportes.POST("/:id/avistamientos", middleware.JWTAuth(), avh.Create)
 			reportes.GET("/:id/avistamientos", middleware.JWTOptional(), avh.GetByReporte)
@@ -135,6 +140,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			usuarios.GET("/:id/likes", middleware.JWTAuth(), lh.LikesPorUsuario)
 			// Posts compartidos por el usuario (reposts)
 			usuarios.GET("/:id/compartidos", middleware.JWTAuth(), h.CompartidosPorUsuario)
+			// Colecciones del usuario
+			usuarios.GET("/:id/colecciones", middleware.JWTOptional(), coleh.ListarColeccionesUsuario)
 			// Historial de actividad y auditoría
 			usuarios.GET("/:id/actividad", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "leer"), uh.GetActividad)
 		}
@@ -272,6 +279,24 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		location := api.Group("/location")
 		{
 			location.GET("/reverse", loch.ReverseGeocode)
+		}
+
+		// Colecciones de guardados
+		colecciones := api.Group("/colecciones")
+		{
+			colecciones.POST("", middleware.JWTAuth(), coleh.CrearColeccion)
+			colecciones.GET("", middleware.JWTAuth(), coleh.ListarMisColecciones)
+			colecciones.GET("/:id", middleware.JWTOptional(), coleh.ObtenerColeccion)
+			colecciones.PUT("/:id", middleware.JWTAuth(), coleh.ActualizarColeccion)
+			colecciones.DELETE("/:id", middleware.JWTAuth(), coleh.EliminarColeccion)
+			colecciones.GET("/:id/guardados", middleware.JWTAuth(), coleh.ListarGuardadosColeccion)
+		}
+
+		// Guardados / Marcadores
+		guardados := api.Group("/guardados")
+		guardados.Use(middleware.JWTAuth())
+		{
+			guardados.GET("", coleh.ListarGuardados)
 		}
 
 		// Admin

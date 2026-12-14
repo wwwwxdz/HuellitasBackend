@@ -454,3 +454,49 @@ func ToReporteMascotaPuntoMapaDTOList(reportes []entity.ReporteMascota) []Report
 	return dtos
 }
 
+func ToColeccionDTO(c entity.Coleccion) ColeccionDTO {
+	return ColeccionDTO{
+		IDColeccion:   c.IDColeccion,
+		IDUsuario:     c.IDUsuario,
+		Nombre:        c.Nombre,
+		Descripcion:   c.Descripcion,
+		EsPrivada:     c.EsPrivada,
+		TotalReportes: c.TotalReportes,
+		PortadaURL:    c.PortadaURL,
+		CreadoEn:      c.CreadoEn,
+		ActualizadoEn: c.ActualizadoEn,
+	}
+}
+
+func ToColeccionDTOList(colecciones []entity.Coleccion) []ColeccionDTO {
+	dtos := make([]ColeccionDTO, len(colecciones))
+	for i, c := range colecciones {
+		dtos[i] = ToColeccionDTO(c)
+	}
+	return dtos
+}
+
+func ToGuardadoReporteDTO(g entity.GuardadoReporte) GuardadoReporteDTO {
+	nombreColeccion := ""
+	if g.Coleccion != nil {
+		nombreColeccion = g.Coleccion.Nombre
+	}
+	return GuardadoReporteDTO{
+		IDUsuario:        g.IDUsuario,
+		IDReporteMascota: g.IDReporteMascota,
+		IDColeccion:      g.IDColeccion,
+		NombreColeccion:  nombreColeccion,
+		CreadoEn:         g.CreadoEn,
+		ReporteMascota:   ToReporteMascotaSimplificadoDTO(g.ReporteMascota),
+	}
+}
+
+func ToGuardadoReporteDTOList(guardados []entity.GuardadoReporte) []GuardadoReporteDTO {
+	dtos := make([]GuardadoReporteDTO, len(guardados))
+	for i, g := range guardados {
+		dtos[i] = ToGuardadoReporteDTO(g)
+	}
+	return dtos
+}
+
+

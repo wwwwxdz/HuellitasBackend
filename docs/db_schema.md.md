@@ -313,13 +313,27 @@ Likes otorgados a comentarios.
 | id_comentario | uuid | PK, FK → comentario_reportes | Comentario que recibió like |
 | creado_en | timestamp | AUTO | Fecha del like |
 
+### `colecciones`
+Colecciones personalizadas creadas por los usuarios para organizar sus reportes guardados (ej. "Bonitos", "Por buscar", etc.).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_coleccion | uuid | PK | ID único generado (UUID v4) |
+| id_usuario | uuid | FK → usuarios, NOT NULL, UNIQUE(id_usuario, nombre) | Usuario propietario de la colección |
+| nombre | varchar(100) | NOT NULL, UNIQUE(id_usuario, nombre) | Nombre de la colección |
+| descripcion | text | NULL | Descripción opcional |
+| es_privada | boolean | DEFAULT true | Indica si la colección es privada |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de última actualización |
+
 ### `guardado_reportes`
-Almacena los reportes marcados como favoritos o guardados por los usuarios (bookmarks).
+Almacena los reportes marcados como favoritos o guardados por los usuarios (bookmarks), opcionalmente asociados a una colección.
 
 | Campo | Tipo | Restricciones | Descripción |
 |---|---|---|---|
 | id_usuario | uuid | PK, FK → usuarios | Usuario que guarda el reporte |
 | id_reporte_mascota | uuid | PK, FK → reporte_mascotas | Reporte guardado |
+| id_coleccion | uuid | FK → colecciones, NULL, ON DELETE SET NULL | Colección opcional a la que pertenece el guardado |
 | creado_en | timestamp | AUTO | Fecha de guardado |
 
 ---
