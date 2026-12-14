@@ -9,3 +9,9 @@ bootstrap
 # Tooling
 /tmp
 /.air.toml
+.env
+.env.*
+!.env.example
+api.exe
+tmp/
+firebase-service-account.json
