@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
+func buildPermisosAndRole(u entity.Usuario) ([]PermisoDTO, *RoleDTO) {
 	permisos := make([]PermisoDTO, 0)
-	
+
 	// Permisos heredados del ROL (si existe)
 	if u.Role != nil {
 		for _, p := range u.Role.Permisos {
@@ -21,7 +21,6 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 
 	// Permisos manuales del usuario (si los tuviera, aunque ahora priorizamos roles)
 	for _, p := range u.Permisos {
-		// Evitar duplicados si ya existen por rol
 		exists := false
 		for _, ep := range permisos {
 			if ep.Vista == p.Vista {
@@ -42,6 +41,37 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		dto := ToRoleDTO(*u.Role)
 		roleDTO = &dto
 	}
+
+	return permisos, roleDTO
+}
+
+func ToUsuarioSesionDTO(u entity.Usuario) UsuarioSesionDTO {
+	permisos, roleDTO := buildPermisosAndRole(u)
+	var lat, lng *float64
+	if u.Ubicacion != nil {
+		latVal := u.Ubicacion.Lat
+		lngVal := u.Ubicacion.Lng
+		lat = &latVal
+		lng = &lngVal
+	}
+	return UsuarioSesionDTO{
+		IDUsuario:     u.IDUsuario,
+		Nombre:        u.Nombre,
+		Email:         u.Email,
+		FotoPerfil:    u.FotoPerfil,
+		DNIVerificado: u.DNIVerificado,
+		EstaBaneado:   u.EstaBaneado,
+		IDRol:         u.IDRol,
+		Role:          roleDTO,
+		Permisos:      permisos,
+		Latitud:       lat,
+		Longitud:      lng,
+		Radio:         u.Radio,
+	}
+}
+
+func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
+	permisos, roleDTO := buildPermisosAndRole(u)
 
 	// Filtrar permisos dinámicamente según restricciones activas
 	permisosFiltrados := make([]PermisoDTO, 0)
@@ -489,6 +519,14 @@ func ToReporteMascotaCardDTO(r entity.ReporteMascota) ReporteMascotaCardDTO {
 		}
 	}
 
+	var lat, lng *float64
+	if r.Ubicacion != nil {
+		latVal := r.Ubicacion.Lat
+		lngVal := r.Ubicacion.Lng
+		lat = &latVal
+		lng = &lngVal
+	}
+
 	return ReporteMascotaCardDTO{
 		IDReporteMascota:    r.IDReporteMascota,
 		Nombre:              r.Nombre,
@@ -500,6 +538,8 @@ func ToReporteMascotaCardDTO(r entity.ReporteMascota) ReporteMascotaCardDTO {
 		Ubicacion:           r.Direccion,
 		Distrito:            r.Distrito,
 		Departamento:        r.Departamento,
+		Latitud:             lat,
+		Longitud:            lng,
 		Recompensa:          recompensa,
 		MontoRecompensa:     r.MontoRecompensa,
 		Imagenes:            imagenes,

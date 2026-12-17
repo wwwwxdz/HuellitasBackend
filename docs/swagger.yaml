@@ -467,7 +467,7 @@ definitions:
       token:
         type: string
       usuario:
-        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+        $ref: '#/definitions/dto.UsuarioSesionDTO'
     type: object
   dto.MensajeDTO:
     properties:
@@ -1103,6 +1103,35 @@ definitions:
       telefono:
         type: string
     type: object
+  dto.UsuarioSesionDTO:
+    properties:
+      dni_verificado:
+        type: boolean
+      email:
+        type: string
+      esta_baneado:
+        type: boolean
+      foto_perfil:
+        type: string
+      id_role:
+        type: string
+      id_usuario:
+        type: string
+      latitud:
+        type: number
+      longitud:
+        type: number
+      nombre:
+        type: string
+      permisos:
+        items:
+          $ref: '#/definitions/dto.PermisoDTO'
+        type: array
+      radio:
+        type: number
+      role:
+        $ref: '#/definitions/dto.RoleDTO'
+    type: object
   dto.UsuarioStatsDTO:
     properties:
       activos:
@@ -1606,6 +1635,25 @@ info:
   title: Huellitas API
   version: "1.0"
 paths:
+  /api/v1/chats/unread-count:
+    get:
+      description: Devuelve el total de mensajes sin leer en los chats visibles del
+        usuario autenticado
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              format: int64
+              type: integer
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Contar mensajes no leídos
+      tags:
+      - mensajeria
   /api/v1/colecciones:
     get:
       description: Obtiene todas las colecciones (públicas y privadas) del usuario
@@ -3099,14 +3147,17 @@ paths:
       - auth
   /auth/me:
     get:
-      description: Devuelve el perfil y permisos actuales del usuario autenticado
+      description: |-
+        Devuelve el perfil y permisos actuales del usuario autenticado
+        Devuelve los datos esenciales de sesión y permisos del usuario autenticado (ligero, sin conteos de perfil)
       produces:
+      - application/json
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/dto.UsuarioPublicoDTO'
+            $ref: '#/definitions/dto.UsuarioSesionDTO'
         "401":
           description: Unauthorized
           schema:
@@ -3115,8 +3166,10 @@ paths:
             type: object
       security:
       - BearerAuth: []
-      summary: Obtener usuario autenticado
+      - BearerAuth: []
+      summary: Obtener perfil autenticado
       tags:
+      - auth
       - auth
   /auth/register-with-code:
     post:

@@ -270,6 +270,22 @@ func (r *postgresChatRepository) MarcarLeidos(ctx context.Context, idChat, idUsu
 		Update("leido", true).Error
 }
 
+func (r *postgresChatRepository) CountUnreadMensajes(ctx context.Context, idUsuario string) (int64, error) {
+	var total int64
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT COUNT(m.id_mensaje)
+		FROM mensajes m
+		JOIN chats c ON c.id_chat = m.id_chat
+		WHERE m.leido = false
+		  AND m.id_remitente <> ?
+		  AND (
+			(c.id_usuario_uno = ? AND c.oculto_por_uno = false) OR
+			(c.id_usuario_dos = ? AND c.oculto_por_dos = false)
+		  )
+	`, idUsuario, idUsuario, idUsuario).Scan(&total).Error
+	return total, err
+}
+
 func (r *postgresChatRepository) GetMensajeByID(ctx context.Context, idMensaje string) (*entity.Mensaje, error) {
 	var m entity.Mensaje
 	err := r.db.WithContext(ctx).

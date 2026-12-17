@@ -103,6 +103,8 @@ type ReporteMascotaCardDTO struct {
 	Ubicacion        string    `json:"ubicacion"`
 	Distrito         string    `json:"distrito"`
 	Departamento     string    `json:"departamento"`
+	Latitud          *float64  `json:"latitud,omitempty"`
+	Longitud         *float64  `json:"longitud,omitempty"`
 	Recompensa       *bool     `json:"recompensa"`
 	MontoRecompensa  float64   `json:"monto_recompensa"`
 	Imagenes         []string  `json:"imagenes"`

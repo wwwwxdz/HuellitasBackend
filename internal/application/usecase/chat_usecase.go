@@ -29,6 +29,9 @@ type ChatUseCase interface {
 	// MarcarLeidos marca como leídos los mensajes del otro usuario en el chat.
 	MarcarLeidos(ctx context.Context, idChat, idUsuario string) error
 
+	// GetUnreadCount devuelve el total de mensajes no leídos para el usuario autenticado.
+	GetUnreadCount(ctx context.Context, idUsuario string) (int64, error)
+
 	// OcultarChat oculta un chat para el usuario especificado.
 	OcultarChat(ctx context.Context, idChat, idUsuario string) error
 }
@@ -217,5 +220,9 @@ func (uc *chatUseCase) OcultarChat(ctx context.Context, idChat, idUsuario string
 		return err
 	}
 	return uc.repo.OcultarChat(ctx, idChat, idUsuario)
+}
+
+func (uc *chatUseCase) GetUnreadCount(ctx context.Context, idUsuario string) (int64, error) {
+	return uc.repo.CountUnreadMensajes(ctx, idUsuario)
 }
 

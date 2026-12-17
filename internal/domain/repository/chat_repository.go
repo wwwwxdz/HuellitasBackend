@@ -32,6 +32,9 @@ type ChatRepository interface {
 	// MarcarLeidos marca como leídos todos los mensajes de un chat que no fueron enviados por idUsuario.
 	MarcarLeidos(ctx context.Context, idChat, idUsuario string) error
 
+	// CountUnreadMensajes devuelve la cantidad total de mensajes no leídos para el usuario en sus chats visibles.
+	CountUnreadMensajes(ctx context.Context, idUsuario string) (int64, error)
+
 	// OcultarChat marca el chat como oculto para un usuario en específico.
 	OcultarChat(ctx context.Context, idChat, idUsuario string) error
 

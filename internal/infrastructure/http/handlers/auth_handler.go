@@ -22,7 +22,12 @@ func NewAuthHandler(uc usecase.AuthUseCase) *AuthHandler {
 // @Tags         auth
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200  {object}  dto.UsuarioPublicoDTO
+// @Summary      Obtener perfil autenticado
+// @Description  Devuelve los datos esenciales de sesión y permisos del usuario autenticado (ligero, sin conteos de perfil)
+// @Tags         auth
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  dto.UsuarioSesionDTO
 // @Failure      401  {object}  map[string]string
 // @Router       /auth/me [get]
 func (h *AuthHandler) Me(c *gin.Context) {

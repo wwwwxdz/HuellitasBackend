@@ -85,6 +85,21 @@ func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*en
 	return &usuario, nil
 }
 
+// GetAuthByID obtiene únicamente los datos mínimos de sesión y rol del usuario (sin conteos de reportes/denuncias).
+func (r *postgresUsuarioRepository) GetAuthByID(ctx context.Context, id string) (*entity.Usuario, error) {
+	var usuario entity.Usuario
+	if err := r.db.WithContext(ctx).
+		Select("id_usuario", "nombre", "email", "foto_perfil", "dni_verificado", "esta_baneado", "baneado_hasta", "id_role", "permisos", "ubicacion", "radio").
+		Preload("Role").
+		First(&usuario, "id_usuario = ?", id).Error; err != nil {
+		return nil, err
+	}
+	if usuario.EstaBaneado {
+		r.checkAndReleaseBan(ctx, &usuario)
+	}
+	return &usuario, nil
+}
+
 func (r *postgresUsuarioRepository) GetByEmail(ctx context.Context, email string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
 	emailClean := strings.ToLower(strings.TrimSpace(email))

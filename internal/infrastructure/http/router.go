@@ -3,6 +3,7 @@ package http
 import (
 	"os"
 	"strings"
+	"time"
 
 	"mascotas/internal/domain/repository"
 	"mascotas/internal/infrastructure/http/handlers"
@@ -59,7 +60,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin"},
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
-		MaxAge:           12 * 3600,
+		MaxAge:           24 * time.Hour,
 	}))
 
 
@@ -181,6 +182,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		{
 			chats.POST("", middleware.CheckRestricciones(userRepo), chh.ObtenerOCrearChat)
 			chats.GET("", chh.GetMisChats)
+			chats.GET("/unread-count", chh.GetUnreadCount)
 			chats.GET("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.GetMensajes)
 			chats.POST("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.EnviarMensaje)
 			chats.PUT("/:id/leidos", chh.MarcarLeidos)

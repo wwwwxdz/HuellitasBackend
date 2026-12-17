@@ -58,6 +58,30 @@ func (h *ChatHandler) GetMisChats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": dtos, "total": len(dtos)})
 }
 
+// GetUnreadCount godoc
+// @Summary      Contar mensajes no leídos
+// @Description  Devuelve el total de mensajes sin leer en los chats visibles del usuario autenticado
+// @Tags         mensajeria
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  map[string]int64
+// @Router       /api/v1/chats/unread-count [get]
+func (h *ChatHandler) GetUnreadCount(c *gin.Context) {
+	idUsuario := c.GetString("id_usuario")
+	if idUsuario == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
+	count, err := h.useCase.GetUnreadCount(c.Request.Context(), idUsuario)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"count": count})
+}
+
 func (h *ChatHandler) GetMensajes(c *gin.Context) {
 	idUsuario, _ := c.Get("id_usuario")
 	idChat := c.Param("id")

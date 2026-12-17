@@ -12,6 +12,35 @@
     "host": "localhost:8080",
     "basePath": "/api/v1",
     "paths": {
+        "/api/v1/chats/unread-count": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Devuelve el total de mensajes sin leer en los chats visibles del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "mensajeria"
+                ],
+                "summary": "Contar mensajes no leídos",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer",
+                                "format": "int64"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/colecciones": {
             "get": {
                 "security": [
@@ -2285,21 +2314,26 @@
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "BearerAuth": []
                     }
                 ],
-                "description": "Devuelve el perfil y permisos actuales del usuario autenticado",
+                "description": "Devuelve el perfil y permisos actuales del usuario autenticado\nDevuelve los datos esenciales de sesión y permisos del usuario autenticado (ligero, sin conteos de perfil)",
                 "produces": [
+                    "application/json",
                     "application/json"
                 ],
                 "tags": [
+                    "auth",
                     "auth"
                 ],
-                "summary": "Obtener usuario autenticado",
+                "summary": "Obtener perfil autenticado",
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                            "$ref": "#/definitions/dto.UsuarioSesionDTO"
                         }
                     },
                     "401": {
@@ -3811,7 +3845,7 @@
                     "type": "string"
                 },
                 "usuario": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                    "$ref": "#/definitions/dto.UsuarioSesionDTO"
                 }
             }
         },
@@ -4753,6 +4787,50 @@
                 },
                 "telefono": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.UsuarioSesionDTO": {
+            "type": "object",
+            "properties": {
+                "dni_verificado": {
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "esta_baneado": {
+                    "type": "boolean"
+                },
+                "foto_perfil": {
+                    "type": "string"
+                },
+                "id_role": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "permisos": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PermisoDTO"
+                    }
+                },
+                "radio": {
+                    "type": "number"
+                },
+                "role": {
+                    "$ref": "#/definitions/dto.RoleDTO"
                 }
             }
         },

@@ -18,7 +18,7 @@ type AuthUseCase interface {
 	Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error)
 	Logout(ctx context.Context, idUsuario string) error
 	Heartbeat(ctx context.Context, idUsuario string) error
-	Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error)
+	Me(ctx context.Context, idUsuario string) (*dto.UsuarioSesionDTO, error)
 }
 
 type authUseCase struct {
@@ -79,12 +79,12 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 
 	return &dto.LoginResponse{
 		Token:   tokenString,
-		Usuario: dto.ToUsuarioPublicoDTO(*usuario),
+		Usuario: dto.ToUsuarioSesionDTO(*usuario),
 	}, nil
 }
 
-func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error) {
-	usuario, err := uc.repo.GetByID(ctx, idUsuario)
+func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioSesionDTO, error) {
+	usuario, err := uc.repo.GetAuthByID(ctx, idUsuario)
 	if err != nil {
 		return nil, errors.New("usuario no encontrado")
 	}
@@ -92,7 +92,7 @@ func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPu
 		println("[AUTH] Sesión bloqueada en /me: usuario baneado (ID: " + idUsuario + ")")
 		return nil, errors.New("usuario baneado")
 	}
-	result := dto.ToUsuarioPublicoDTO(*usuario)
+	result := dto.ToUsuarioSesionDTO(*usuario)
 	return &result, nil
 }
 
