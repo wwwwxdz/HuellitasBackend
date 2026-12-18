@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 
 	"mascotas/internal/application/usecase"
-	// "mascotas/internal/domain/entity"
 	router_http "mascotas/internal/infrastructure/http"
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/persistence"
@@ -176,7 +175,7 @@ func main() {
 			hora_avistamiento TEXT,
 			ubicacion TEXT,
 			descripcion TEXT,
-			estado TEXT DEFAULT 'pendiente',
+			estado INT DEFAULT 2, -- 1=aceptado, 2=pendiente, 3=rechazado
 			creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		)
@@ -285,54 +284,6 @@ func main() {
 			}
 		}
 	}
-
-	// Migrar el esquema en orden de dependencias (primero tablas sin FK)
-	/*
-	if err := db.AutoMigrate(
-		// Nivel 0 - Sin dependencias
-		&entity.Role{},
-		&entity.Especie{},
-		&entity.Color{},
-		&entity.CodigoRegistro{},
-		&entity.RegistroUso{},
-
-		// Nivel 1 - Dependen de Nivel 0
-		&entity.Usuario{},
-		&entity.Raza{},
-
-		// Nivel 2 - Dependen de Usuario, Raza o Especie
-		&entity.Chat{},
-		&entity.LimiteComparacionUsuario{},
-		&entity.Notificacion{},
-		&entity.RegistroModeracion{},
-		&entity.SolicitudDesbaneo{},
-		&entity.UsuarioBloqueado{},
-		&entity.Denuncia{},
-		&entity.Amistad{},
-		&entity.IntentoComparacion{},
-
-		// Nivel 3 - Dependen de ReporteMascota o Chat
-		&entity.ReporteMascota{},
-		&entity.Mensaje{},
-
-		// Nivel 4 - Dependen de ReporteMascota o IntentoComparacion
-		&entity.ImagenMascota{},
-		&entity.HistorialReporteMascota{},
-		&entity.ComentarioReporte{},
-		&entity.LikeReporte{},
-		&entity.Compartir{},
-		&entity.GuardadoReporte{},
-		&entity.CoincidenciaComparacion{},
-		&entity.Avistamiento{},
-
-		// Nivel 5 - Dependen de Avistamiento o ComentarioReporte
-		&entity.ImagenAvistamiento{},
-		&entity.ImagenComentario{},
-		&entity.LikeComentario{},
-	); err != nil {
-		log.Fatal("Failed to run migrations:", err)
-	}
-	*/
 
 	// Inicializar dependencias (Inyección de dependencias)
 	especieRepo := persistence.NewPostgresEspecieRepository(db)

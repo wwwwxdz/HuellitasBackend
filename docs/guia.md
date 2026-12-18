@@ -158,14 +158,15 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
 
 | Grupo | Prefijo | Operaciones Principales |
 |---|---|---|
-| **Auth** | `/auth` | `login`, `logout`, `me`, `heartbeat`, `request-code`, `reset-password`, `request-register-code`, `register-with-code` |
-| **Reportes** | `/reportes` | CRUD, `bulk` delete, `/mapa`, `/stats`, `/ranking`, `/:id/view`, `/:id/historial`, comentarios, likes, compartir (repost), avistamientos |
+| **Auth** | `/auth` | `login`, `logout`, `me` (ligero con `UsuarioSesionDTO`), `heartbeat`, `request-code`, `reset-password`, `request-register-code`, `register-with-code` |
+| **Reportes** | `/reportes` | CRUD (`?view=card` para tarjeta ligera), `bulk` delete, `/mapa`, `/stats`, `/ranking`, `/:id/view`, `/:id/historial`, comentarios, likes, compartir (repost), guardar/mover en colección (`POST/PUT/DELETE/GET /:id/guardar`), avistamientos |
+| **Colecciones y Guardados** | `/colecciones`, `/guardados` | CRUD de colecciones (`/colecciones`), guardados por colección (`/colecciones/:id/guardados`), colecciones públicas de usuario (`/usuarios/:id/colecciones`), listado general (`/guardados`) |
 | **Comentarios** | `/comentarios` | Likes de comentarios (`POST/GET /:comentario_id/likes`) |
 | **Avistamientos** | `/avistamientos` | `PUT /:id/estado`, `DELETE /:id` |
 | **Usuarios** | `/usuarios` | CRUD, `/menciones`, `/stats`, `/:id/password`, `/:id/permisos`, `/fcm-token`, `/:id/reportes`, `/:id/likes`, `/:id/compartidos`, `/:id/actividad` |
 | **Roles** | `/roles` | CRUD de roles y permisos |
 | **Amistades** | `/amistades` | Amigos, solicitar, recibidas, enviadas, estado, aceptar, rechazar, eliminar |
-| **Chats** | `/chats` | Obtener/crear, listar, mensajes, marcar leídos, ocultar, **WS `/:id/ws`** |
+| **Chats** | `/chats` | Obtener/crear, listar, `unread-count`, mensajes, marcar leídos, ocultar, **WS `/:id/ws`** |
 | **Notificaciones** | `/notificaciones` | Listar, `unread-count`, marcar leída(s), ocultar/limpiar, `hard-delete`, **WS `/ws`** |
 | **Moderación** | `/moderacion` | Ejecutar, listar, ver, revertir y eliminar acciones |
 | **Denuncias** | `/denuncias` | Crear, listar, ver, actualizar estado |
@@ -176,7 +177,7 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
 | **Swagger** | `/swagger/*any` | Documentación interactiva (fuera de `/api/v1`) |
 
 ### CORS (`router.go`)
-Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`):
+Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`, `MaxAge: 24 * time.Hour` → `Access-Control-Max-Age: 86400`):
 1. Cualquier origen local (`http://localhost:*`, `http://127.0.0.1:*`, `192.168.*`).
 2. Cualquier dominio o subdominio `*.netlify.app`.
 3. Cualquier origen configurado en la variable de entorno `ALLOWED_ORIGINS`.
@@ -196,20 +197,18 @@ Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`):
   - `RESEND_API_KEY`, `RESEND_FROM` (correo transaccional).
   - `CLOUDINARY_URL` (presente en `.env`, pero no consumida por el código Go actual).
 
-### Advertencias importantes detectadas en el despliegue
-1. **`Dockerfile` NO copia la carpeta `SP/`:** La etapa runtime solo copia `/huellitas-api` y `firebase-service-account.json`. Por lo tanto, en Dokploy el comando `filepath.Glob("SP/*.sql")` de `main.go` no encontrará ningún archivo y **no recargará los Stored Procedures automáticamente en producción**.
-2. **`Dockerfile` expone `8080`:** Si el servicio corre en `PORT=8081`, conviene mantener alineado `EXPOSE 8081` (informativo) y el `Container Port` en Dokploy (`8081`).
+### Notas de despliegue
+1. **`Dockerfile`:** Copia `/huellitas-api` y la carpeta `./SP` al runtime para que `main.go` recargue los Stored Procedures automáticamente en producción.
+2. **`Dockerfile` expone `8080`:** Si el servicio corre en `PORT=8081`, mantener alineado el `Container Port` en Dokploy (`8081`).
 
 ---
 
-## 7. Auditoría de Base de Datos y Discrepancias Encontradas
+## 7. Auditoría de Base de Datos y Estado de Documentos
 
-Se compararon `bd.md`, `docs/db_schema.md.md`, `docs/schema_completo.sql`, `cmd/api/main.go`, `internal/domain/entity/` y `SP/*.sql`.
+Se compararon `docs/db_schema.md.md`, `docs/schema_completo.sql`, `cmd/api/main.go`, `internal/domain/entity/` y `SP/*.sql`:
 
-### Estado de los documentos de BD
-- **`bd.md` (raíz):** **Obsoleto.** Describe un esquema antiguo (ej. `rol varchar` en vez de `id_role uuid` + `roles`, `reportes_mascotas` con columnas viejas `tipo`, `raza`, `color` en vez de `id_especie`, `id_raza`, `caracteristicas jsonb`, etc.).
-- **`docs/db_schema.md.md`:** **Parcialmente desactualizado.** Es el diccionario principal, pero le faltan tablas y columnas agregadas recientemente.
-- **`docs/schema_completo.sql`:** **Parcialmente desactualizado.** Tiene 29 tablas, pero le faltan las 3 tablas más recientes.
+- **`docs/db_schema.md.md` y `docs/schema_completo.sql`:** Sincronizados con el código real (33 tablas documentadas, incluyendo `tamanios`, `pelajes`, `colecciones`, `guardado_reportes`, `reporte_vistas_diarias`, columnas de `reporte_mascotas`, `usuarios.fcm_token`, `usuarios.restricciones DEFAULT '{}'`, `registro_usos.metadata` y `amistads`).
+- **`cmd/api/main.go`:** Corregido `avistamientos.estado` a `INT DEFAULT 2` para coincidir con `entity.Avistamiento` y `schema_completo.sql`.
 - **`SP/*.sql`:** Contiene **30 funciones SQL** en total:
   - `sp_amistad.sql` (2): `fn_obtener_amigos_usuario`, `fn_buscar_usuarios_cercanos`
   - `sp_chats.sql` (5): `fn_enviar_mensaje`, `fn_obtener_o_crear_chat`, `fn_obtener_mensajes_chat`, `fn_obtener_mis_chats_v2`, `fn_ocultar_chat`
@@ -220,18 +219,3 @@ Se compararon `bd.md`, `docs/db_schema.md.md`, `docs/schema_completo.sql`, `cmd/
   - `sp_interacciones.sql` (2): `fn_toggle_like_reporte`, `fn_toggle_like_comentario`
   - `sp_notificaciones.sql` (3): `fn_obtener_usuarios_para_alerta_mascota`, `fn_marcar_notificaciones_leidas`, `fn_obtener_notificaciones_usuario`
   - `sp_reportes.sql` (10): `fn_obtener_feed_mascotas`, `fn_crear_reporte`, `fn_actualizar_reporte`, `fn_eliminar_reporte`, `fn_eliminar_reportes_bulk`, `fn_obtener_puntos_mapa`, `fn_obtener_reportes_gustados`, `fn_buscar_reportes_cercanos`, `fn_registrar_vista_reporte`, `fn_obtener_ranking_reportes`
-
-### Tabla de Discrepancias Exactas
-
-| Elemento | Código Real (`entity/` + `main.go`) | `db_schema.md.md` | `schema_completo.sql` | Impacto / Acción Recomendada |
-|---|---|---|---|---|
-| Tablas **`tamanios`**, **`pelajes`**, **`reporte_vistas_diarias`** | Existen (`main.go` las crea con DDL; `tamanios`/`pelajes` tienen entidades, repos, handlers y rutas) | **Faltan** | **Faltan** | Agregarlas a `db_schema.md.md`, `schema_completo.sql` y al bloque `AutoMigrate` |
-| `reporte_mascotas`: `id_tamanio`, `id_pelaje`, `total_vistas` | Existen en `entity/reporte_mascota.go` y `main.go` | **Faltan** | **Faltan** | Actualizar ambos archivos |
-| `reporte_mascotas`: `collar`, `collar_color`, `recompensa`, `monto_recompensa`, `eliminado`, estado `5=adopcion` | Existen en `entity/reporte_mascota.go` | **Faltan** | Sí existen | Actualizar `db_schema.md.md` |
-| `usuarios.fcm_token` | Existe en `entity/usuario.go` y `main.go` | **Falta** | Sí existe | Actualizar `db_schema.md.md` |
-| `usuarios.restricciones` | En `entity/usuario.go` es `RestriccionesMap` (`default:'{}'`, objeto JSONB) | Dice `DEFAULT '[]'` (array) | Dice `DEFAULT '[]'` (array) | Corregir a `DEFAULT '{}'::jsonb` (aunque `Scan()` soporta ambos formatos) |
-| `avistamientos.estado` | En `entity/avistamiento.go` es `int` (`default:2`) | `bigint DEFAULT 2` | `INT DEFAULT 2` | **Bug en `main.go:179`:** el DDL dice `estado TEXT DEFAULT 'pendiente'`. En una BD creada desde cero por `main.go`, fallará el scan a `int` |
-| `registro_usos.metadata` | En `main.go:125` crea `metadata JSONB DEFAULT '{}'` | **Falta** | **Falta** | Definir si se usa; agregar a `entity/registro_uso.go` y docs o eliminar del DDL |
-| Nombre de tabla `amistad` vs `amistads` | `entity/amistad.go` no define `TableName()`, por lo que GORM pluraliza a **`amistads`** | Dice **`amistad`** | Dice **`amistads`** | Renombrar en `db_schema.md.md` a `amistads` |
-| Bloque `db.AutoMigrate` (comentado en `main.go`) | No incluye `Tamanio` ni `Pelaje` | — | — | Añadirlos si se reactiva la automigración |
-| `docs/guia.md` (anterior) | Solo cubría despliegue básico y `NotificationHub` | — | — | Reemplazado por esta guía actualizada |

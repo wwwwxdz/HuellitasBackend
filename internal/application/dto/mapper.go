@@ -320,37 +320,6 @@ func ToReporteMascotaDTOList(reportes []entity.ReporteMascota) []ReporteMascotaD
 	return dtos
 }
 
-func ToCoincidenciaComparacionDTO(c entity.CoincidenciaComparacion) CoincidenciaComparacionDTO {
-	// Para las coincidencias de IA, forzamos que el Chat e IDChat sean nil para no exponerlos en este contexto
-	reporteDTO := ToReporteMascotaDTO(c.ReporteMascota)
-	reporteDTO.Chat = nil
-	reporteDTO.IDChat = nil
-
-	return CoincidenciaComparacionDTO{
-		IDCoincidencia:            c.IDCoincidencia,
-		PuntajeSimilitud:          c.PuntajeSimilitud,
-		RevisadoPorUsuario:        c.RevisadoPorUsuario,
-		CreadoEn:                  c.CreadoEn,
-		ReporteMascotaCoincidente: reporteDTO,
-	}
-}
-
-func ToIntentoComparacionDTO(i entity.IntentoComparacion) IntentoComparacionDTO {
-	coincidenciasDTO := make([]CoincidenciaComparacionDTO, len(i.Coincidencias))
-	for idx, c := range i.Coincidencias {
-		coincidenciasDTO[idx] = ToCoincidenciaComparacionDTO(c)
-	}
-
-	return IntentoComparacionDTO{
-		IDIntentoComparacion: i.IDIntentoComparacion,
-		ImagenSubida:         i.ImagenSubida,
-		Estado:               i.Estado,
-		CreadoEn:             i.CreadoEn,
-		Usuario:              ToUsuarioPublicoDTO(i.Usuario),
-		Coincidencias:        coincidenciasDTO,
-	}
-}
-
 func ToMensajeDTO(m entity.Mensaje) MensajeDTO {
 	dto := MensajeDTO{
 		IDMensaje:        m.IDMensaje,

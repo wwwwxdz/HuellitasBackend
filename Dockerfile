@@ -27,8 +27,9 @@ RUN apk add --no-cache ca-certificates tzdata
 
 WORKDIR /app
 
-# Copiar el binario desde el builder
+# Copiar el binario y los Stored Procedures desde el builder
 COPY --from=builder /huellitas-api .
+COPY --from=builder /app/SP ./SP
 
 # Exponer el puerto por defecto
 EXPOSE 8080

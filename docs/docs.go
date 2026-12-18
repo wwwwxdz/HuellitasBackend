@@ -1703,7 +1703,7 @@ const docTemplate = `{
         },
         "/api/v1/solicitudes-desbaneo/{id}/resolver": {
             "put": {
-                "description": "Moderador/admin acepta o rechaza una solicitud de desbaneo. Si se acepta, el usuario es desbaneado automáticamente.",
+                "description": "Moderador/admin acepta o rechaza una solicitud. Si se acepta, el usuario es desbaneado automáticamente.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1713,7 +1713,7 @@ const docTemplate = `{
                 "tags": [
                     "solicitudes-desbaneo"
                 ],
-                "summary": "Resolver apelación",
+                "summary": "Resolver solicitud de desbaneo",
                 "parameters": [
                     {
                         "type": "string",
@@ -1736,7 +1736,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dto.SolicitudDesbaneoDTO"
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -2229,7 +2241,7 @@ const docTemplate = `{
         },
         "/auth/login": {
             "post": {
-                "description": "Autentica a un usuario y devuelve un token JWT con su perfil reducido",
+                "description": "Autentica a un moderador o admin y devuelve un token JWT",
                 "consumes": [
                     "application/json"
                 ],
@@ -2239,10 +2251,9 @@ const docTemplate = `{
                 "tags": [
                     "auth"
                 ],
-                "summary": "Iniciar sesión",
                 "parameters": [
                     {
-                        "description": "Credenciales de acceso",
+                        "description": "Credenciales",
                         "name": "credenciales",
                         "in": "body",
                         "required": true,
@@ -2257,6 +2268,24 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.LoginResponse"
                         }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -2265,10 +2294,13 @@ const docTemplate = `{
             "post": {
                 "security": [
                     {
-                        "ApiKeyAuth": []
+                        "BearerAuth": []
                     }
                 ],
-                "description": "Invalida el token actual del usuario",
+                "description": "Marca al usuario como inactivo (offline)",
+                "produces": [
+                    "application/json"
+                ],
                 "tags": [
                     "auth"
                 ],
@@ -2276,6 +2308,15 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -2538,228 +2579,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/chats": {
-            "post": {
-                "description": "Inicia una nueva conversación con otro usuario",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "mensajeria"
-                ],
-                "summary": "Crear chat",
-                "parameters": [
-                    {
-                        "description": "ID del destinatario",
-                        "name": "chat",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.CreateChatRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/dto.ChatDTO"
-                        }
-                    }
-                }
-            }
-        },
-        "/chats/": {
-            "get": {
-                "description": "Obtiene la lista de conversaciones del usuario autenticado",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "mensajeria"
-                ],
-                "summary": "Listar chats",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/dto.ChatDTO"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/chats/{id}/mensajes": {
-            "post": {
-                "description": "Envía un mensaje a un chat específico",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "mensajeria"
-                ],
-                "summary": "Enviar mensaje",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del chat",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Contenido del mensaje",
-                        "name": "mensaje",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.CreateMensajeRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/dto.MensajeDTO"
-                        }
-                    }
-                }
-            }
-        },
-        "/comentarios/{id}/responder": {
-            "post": {
-                "description": "Responde a un comentario existente",
-                "consumes": [
-                    "application/json"
-                ],
-                "tags": [
-                    "reportes"
-                ],
-                "summary": "Responder comentario",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del comentario original",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Contenido de la respuesta",
-                        "name": "respuesta",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.CreateComentarioRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/entity.ComentarioReporte"
-                        }
-                    }
-                }
-            }
-        },
-        "/ia/comparar": {
-            "post": {
-                "description": "Sube una foto para buscar mascotas similares usando IA",
-                "consumes": [
-                    "multipart/form-data"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "IA"
-                ],
-                "summary": "Búsqueda IA",
-                "parameters": [
-                    {
-                        "type": "file",
-                        "description": "Imagen de la mascota",
-                        "name": "imagen",
-                        "in": "formData",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "Accepted",
-                        "schema": {
-                            "$ref": "#/definitions/dto.IntentoComparacionDTO"
-                        }
-                    }
-                }
-            }
-        },
-        "/notificaciones": {
-            "post": {
-                "description": "Envía una notificación a un usuario (Uso interno/Sistema)",
-                "consumes": [
-                    "application/json"
-                ],
-                "tags": [
-                    "notificaciones"
-                ],
-                "summary": "Crear notificación",
-                "parameters": [
-                    {
-                        "description": "Datos de la notificación",
-                        "name": "datos",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.CreateNotificacionRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/entity.Notificacion"
-                        }
-                    }
-                }
-            }
-        },
-        "/notificaciones/": {
-            "get": {
-                "description": "Obtiene las notificaciones del usuario autenticado",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "notificaciones"
-                ],
-                "summary": "Listar notificaciones",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/entity.Notificacion"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/reportes": {
             "get": {
                 "description": "Obtiene una lista paginada de reportes de mascotas con filtros",
@@ -2869,35 +2688,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/reportes/{id}/archivar": {
-            "post": {
-                "description": "Cambia el estado de un reporte a archivado para que no aparezca en búsquedas públicas",
-                "tags": [
-                    "reportes"
-                ],
-                "summary": "Archivar reporte",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del reporte",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/reportes/{id}/avistamientos": {
             "get": {
                 "description": "Obtiene la lista completa de avistamientos reportados de una mascota",
@@ -2964,44 +2754,6 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/dto.AvistamientoDTO"
-                        }
-                    }
-                }
-            }
-        },
-        "/reportes/{id}/comentarios": {
-            "post": {
-                "description": "Agrega un comentario a un reporte de mascota",
-                "consumes": [
-                    "application/json"
-                ],
-                "tags": [
-                    "reportes"
-                ],
-                "summary": "Comentar reporte",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del reporte",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Contenido del comentario",
-                        "name": "comentario",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.CreateComentarioRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/entity.ComentarioReporte"
                         }
                     }
                 }
@@ -3078,46 +2830,6 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/usuarios/{id}/bloquear": {
-            "post": {
-                "description": "Bloquea a un usuario para no recibir más mensajes de él",
-                "consumes": [
-                    "application/json"
-                ],
-                "tags": [
-                    "usuarios"
-                ],
-                "summary": "Bloquear usuario",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID del usuario a bloquear",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Razón opcional",
-                        "name": "datos",
-                        "in": "body",
-                        "schema": {
-                            "$ref": "#/definitions/dto.BloquearUsuarioRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -3234,15 +2946,6 @@ const docTemplate = `{
                 }
             }
         },
-        "dto.BloquearUsuarioRequest": {
-            "type": "object",
-            "properties": {
-                "razon": {
-                    "type": "string",
-                    "example": "El usuario es spammer."
-                }
-            }
-        },
         "dto.ChatDTO": {
             "type": "object",
             "properties": {
@@ -3279,26 +2982,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "leido": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "dto.CoincidenciaComparacionDTO": {
-            "type": "object",
-            "properties": {
-                "creado_en": {
-                    "type": "string"
-                },
-                "id_coincidencia": {
-                    "type": "string"
-                },
-                "puntaje_similitud": {
-                    "type": "number"
-                },
-                "reporte_mascota_coincidente": {
-                    "$ref": "#/definitions/dto.ReporteMascotaDTO"
-                },
-                "revisado_por_usuario": {
                     "type": "boolean"
                 }
             }
@@ -3444,18 +3127,6 @@ const docTemplate = `{
                 }
             }
         },
-        "dto.CreateChatRequest": {
-            "type": "object",
-            "required": [
-                "id_usuario_dos"
-            ],
-            "properties": {
-                "id_usuario_dos": {
-                    "type": "string",
-                    "example": "uuid-de-otro-usuario"
-                }
-            }
-        },
         "dto.CreateColeccionRequest": {
             "type": "object",
             "required": [
@@ -3484,57 +3155,6 @@ const docTemplate = `{
                 "contenido": {
                     "type": "string",
                     "example": "He visto a esta mascota cerca de la plaza."
-                }
-            }
-        },
-        "dto.CreateMensajeRequest": {
-            "type": "object",
-            "properties": {
-                "contenido": {
-                    "type": "string",
-                    "example": "Hola, tengo información sobre tu mascota."
-                },
-                "id_reporte_mascota": {
-                    "type": "string",
-                    "example": "RPT0000001"
-                },
-                "tipo": {
-                    "description": "texto | reporte",
-                    "type": "string",
-                    "enum": [
-                        "texto",
-                        "reporte"
-                    ],
-                    "example": "texto"
-                }
-            }
-        },
-        "dto.CreateNotificacionRequest": {
-            "type": "object",
-            "required": [
-                "id_usuario",
-                "mensaje",
-                "tipo"
-            ],
-            "properties": {
-                "entidad_id": {
-                    "type": "string",
-                    "example": "uuid-del-reporte"
-                },
-                "entidad_tipo": {
-                    "type": "string",
-                    "example": "reporte"
-                },
-                "id_usuario": {
-                    "type": "string"
-                },
-                "mensaje": {
-                    "type": "string",
-                    "example": "Alguien comentó tu reporte"
-                },
-                "tipo": {
-                    "type": "string",
-                    "example": "comentario"
                 }
             }
         },
@@ -3767,32 +3387,6 @@ const docTemplate = `{
                 }
             }
         },
-        "dto.IntentoComparacionDTO": {
-            "type": "object",
-            "properties": {
-                "coincidencias": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dto.CoincidenciaComparacionDTO"
-                    }
-                },
-                "creado_en": {
-                    "type": "string"
-                },
-                "estado": {
-                    "type": "string"
-                },
-                "id_intento_comparacion": {
-                    "type": "string"
-                },
-                "imagen_subida": {
-                    "type": "string"
-                },
-                "usuario": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
-                }
-            }
-        },
         "dto.LoginRequest": {
             "type": "object",
             "required": [
@@ -3818,39 +3412,6 @@ const docTemplate = `{
                 },
                 "usuario": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
-                }
-            }
-        },
-        "dto.MensajeDTO": {
-            "type": "object",
-            "properties": {
-                "contenido": {
-                    "type": "string"
-                },
-                "creado_en": {
-                    "type": "string"
-                },
-                "id_chat": {
-                    "type": "string"
-                },
-                "id_mensaje": {
-                    "type": "string"
-                },
-                "id_reporte_mascota": {
-                    "type": "string"
-                },
-                "leido": {
-                    "type": "boolean"
-                },
-                "remitente": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
-                },
-                "reporte_mascota": {
-                    "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
-                },
-                "tipo": {
-                    "description": "texto | reporte",
-                    "type": "string"
                 }
             }
         },
@@ -4042,111 +3603,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "id_usuario": {
-                    "type": "string"
-                },
-                "imagen_principal": {
-                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
-                },
-                "imagenes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/dto.ImagenMascotaDTO"
-                    }
-                },
-                "latitud": {
-                    "type": "number"
-                },
-                "liked_por_usuario": {
-                    "type": "boolean"
-                },
-                "longitud": {
-                    "type": "number"
-                },
-                "monto_recompensa": {
-                    "type": "number"
-                },
-                "nombre": {
-                    "type": "string"
-                },
-                "provincia": {
-                    "type": "string"
-                },
-                "raza": {
-                    "type": "string"
-                },
-                "recompensa": {
-                    "type": "boolean"
-                },
-                "tipo": {
-                    "type": "string"
-                },
-                "total_comentarios": {
-                    "type": "integer"
-                },
-                "total_compartidos": {
-                    "type": "integer"
-                },
-                "total_likes": {
-                    "type": "integer"
-                },
-                "ubicacion": {
-                    "type": "string"
-                },
-                "usuario": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
-                }
-            }
-        },
-        "dto.ReporteMascotaSimplificadoDTO": {
-            "type": "object",
-            "properties": {
-                "caracteristicas": {},
-                "collar": {
-                    "type": "boolean"
-                },
-                "collar_color": {
-                    "type": "string"
-                },
-                "compartido_por_id": {
-                    "type": "string"
-                },
-                "compartido_por_nombre": {
-                    "type": "string"
-                },
-                "creado_en": {
-                    "type": "string"
-                },
-                "creado_en_feed": {
-                    "type": "string"
-                },
-                "departamento": {
-                    "type": "string"
-                },
-                "descripcion": {
-                    "type": "string"
-                },
-                "distrito": {
-                    "type": "string"
-                },
-                "esta_compartido": {
-                    "type": "boolean"
-                },
-                "estado": {
-                    "type": "integer"
-                },
-                "id_especie": {
-                    "type": "string"
-                },
-                "id_pelaje": {
-                    "type": "string"
-                },
-                "id_raza": {
-                    "type": "string"
-                },
-                "id_reporte_mascota": {
-                    "type": "string"
-                },
-                "id_tamanio": {
                     "type": "string"
                 },
                 "imagen_principal": {
@@ -4881,65 +4337,6 @@ const docTemplate = `{
                 }
             }
         },
-        "entity.ComentarioReporte": {
-            "type": "object",
-            "properties": {
-                "actualizado_en": {
-                    "type": "string"
-                },
-                "contenido": {
-                    "type": "string"
-                },
-                "creado_en": {
-                    "type": "string"
-                },
-                "esta_eliminado": {
-                    "type": "boolean"
-                },
-                "id_comentario": {
-                    "type": "string"
-                },
-                "id_comentario_padre": {
-                    "type": "string"
-                },
-                "id_reporte_mascota": {
-                    "type": "string"
-                },
-                "id_usuario": {
-                    "type": "string"
-                },
-                "imagenes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/entity.ImagenComentario"
-                    }
-                },
-                "is_liked": {
-                    "type": "boolean"
-                },
-                "reporte_mascota": {
-                    "$ref": "#/definitions/entity.ReporteMascota"
-                },
-                "respuestas": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/entity.ComentarioReporte"
-                    }
-                },
-                "total_likes": {
-                    "description": "Campos calculados (IsLiked sigue siendo dinámico por usuario)",
-                    "type": "integer"
-                },
-                "usuario": {
-                    "description": "Relaciones",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/entity.Usuario"
-                        }
-                    ]
-                }
-            }
-        },
         "entity.Especie": {
             "type": "object",
             "properties": {
@@ -4968,31 +4365,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "id_imagen_avistamiento": {
-                    "type": "string"
-                },
-                "url": {
-                    "type": "string"
-                }
-            }
-        },
-        "entity.ImagenComentario": {
-            "type": "object",
-            "properties": {
-                "comentario": {
-                    "description": "Relación",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/entity.ComentarioReporte"
-                        }
-                    ]
-                },
-                "creado_en": {
-                    "type": "string"
-                },
-                "id_comentario": {
-                    "type": "string"
-                },
-                "id_imagen_comentario": {
                     "type": "string"
                 },
                 "url": {
@@ -5037,60 +4409,6 @@ const docTemplate = `{
                 },
                 "reporte_mascota": {
                     "$ref": "#/definitions/entity.ReporteMascota"
-                }
-            }
-        },
-        "entity.Notificacion": {
-            "type": "object",
-            "properties": {
-                "actor": {
-                    "$ref": "#/definitions/entity.Usuario"
-                },
-                "creado_en": {
-                    "type": "string"
-                },
-                "entidad_tipo": {
-                    "description": "REPORTE | COMENTARIO | DENUNCIA | USUARIO",
-                    "type": "string"
-                },
-                "esta_eliminado": {
-                    "type": "boolean"
-                },
-                "id_actor": {
-                    "description": "Quien dispara la acción (opcional para sist.)",
-                    "type": "string"
-                },
-                "id_entidad": {
-                    "description": "ID del objeto relacionado",
-                    "type": "string"
-                },
-                "id_notificacion": {
-                    "type": "string"
-                },
-                "id_usuario": {
-                    "description": "Destinatario",
-                    "type": "string"
-                },
-                "leido": {
-                    "type": "boolean"
-                },
-                "leido_en": {
-                    "type": "string"
-                },
-                "mensaje": {
-                    "type": "string"
-                },
-                "tipo": {
-                    "description": "LIKE | COMENTARIO | RESPUESTA | MATCH_IA | MODERACION",
-                    "type": "string"
-                },
-                "usuario": {
-                    "description": "Relaciones",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/entity.Usuario"
-                        }
-                    ]
                 }
             }
         },

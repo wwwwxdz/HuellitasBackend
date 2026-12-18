@@ -1,5 +1,5 @@
 -- =============================================================================
--- ESQUEMA COMPLETO DE BASE DE DATOS - HUELLITAS BACKEND (29 TABLAS)
+-- ESQUEMA COMPLETO DE BASE DE DATOS - HUELLITAS BACKEND (33 TABLAS)
 -- Generado para ejecucion directa en el SQL Editor de Supabase Studio
 -- =============================================================================
 
@@ -57,7 +57,28 @@ CREATE TABLE IF NOT EXISTS public.registro_usos (
     entidad_tipo VARCHAR,
     id_entidad UUID,
     ip VARCHAR,
+    metadata JSONB DEFAULT '{}'::jsonb,
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 5b. tamanios
+CREATE TABLE IF NOT EXISTS public.tamanios (
+    id_tamanio UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre VARCHAR(100) NOT NULL UNIQUE,
+    slug VARCHAR(50) NOT NULL UNIQUE,
+    descripcion TEXT,
+    creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 5c. pelajes
+CREATE TABLE IF NOT EXISTS public.pelajes (
+    id_pelaje UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre VARCHAR(100) NOT NULL UNIQUE,
+    slug VARCHAR(50) NOT NULL UNIQUE,
+    descripcion TEXT,
+    creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 -- ==========================================
@@ -83,7 +104,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
     permisos JSONB DEFAULT '[]'::jsonb,
     esta_baneado BOOLEAN DEFAULT false,
     baneado_hasta TIMESTAMP WITH TIME ZONE,
-    restricciones JSONB DEFAULT '[]'::jsonb,
+    restricciones JSONB DEFAULT '{}'::jsonb,
     ultimo_login TIMESTAMP WITH TIME ZONE,
     ultimo_ping TIMESTAMP WITH TIME ZONE,
     ubicacion GEOGRAPHY(Point, 4326),
@@ -220,6 +241,8 @@ CREATE TABLE IF NOT EXISTS public.reporte_mascotas (
     id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
     id_especie UUID REFERENCES public.especies(id_especie) ON DELETE SET NULL,
     id_raza UUID REFERENCES public.razas(id_raza) ON DELETE SET NULL,
+    id_tamanio UUID REFERENCES public.tamanios(id_tamanio) ON DELETE SET NULL,
+    id_pelaje UUID REFERENCES public.pelajes(id_pelaje) ON DELETE SET NULL,
     nombre TEXT,
     caracteristicas JSONB NOT NULL DEFAULT '{}'::jsonb,
     descripcion TEXT,
@@ -239,6 +262,7 @@ CREATE TABLE IF NOT EXISTS public.reporte_mascotas (
     direccion TEXT,
     total_comentarios BIGINT DEFAULT 0,
     total_likes BIGINT DEFAULT 0,
+    total_vistas BIGINT DEFAULT 0,
     id_chat UUID REFERENCES public.chats(id_chat) ON DELETE SET NULL,
     collar BOOLEAN DEFAULT false,
     collar_color TEXT,
@@ -393,3 +417,13 @@ CREATE TABLE IF NOT EXISTS public.like_comentarios (
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     PRIMARY KEY (id_usuario, id_comentario)
 );
+
+-- 30. reporte_vistas_diarias
+CREATE TABLE IF NOT EXISTS public.reporte_vistas_diarias (
+    id_reporte_mascota UUID NOT NULL REFERENCES public.reporte_mascotas(id_reporte_mascota) ON DELETE CASCADE,
+    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+    total_vistas BIGINT NOT NULL DEFAULT 1,
+    PRIMARY KEY (id_reporte_mascota, fecha)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reporte_vistas_diarias_fecha ON public.reporte_vistas_diarias(fecha);

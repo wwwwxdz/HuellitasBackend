@@ -3,7 +3,6 @@
 Este documento describe la estructura completa de la base de datos de **Huellitas al Rescate**, organizada por módulos funcionales para facilitar su comprensión.
 
 ---
-v
 ## 🏗️ Arquitectura General (Diagrama Entidad-Relación)
 
 ```mermaid
@@ -88,18 +87,19 @@ Tabla principal de autenticación y perfil de usuario.
 | permisos | jsonb | DEFAULT '[]' | Permisos específicos del usuario |
 | esta_baneado | boolean | DEFAULT false | Si está baneado del sistema |
 | baneado_hasta | timestamp | NULL | Fecha límite del baneo |
-| restricciones | jsonb | DEFAULT '[]' | Restricciones temporales |
+| restricciones | jsonb | DEFAULT '{}' | Restricciones temporales por tipo (`publicacion`, `comentario`, `chat`) |
 | ultimo_login | timestamp | NULL | Último inicio de sesión |
 | ultimo_ping | timestamp | NULL | Último ping online |
 | ubicacion | geography | NULL | Coordenadas GPS del usuario |
 | radio | numeric | NULL | Radio de alcance (metros) |
 | recovery_code | varchar(6) | NULL | Código de recuperación |
 | recovery_expires | timestamp | NULL | Expiración del código |
+| fcm_token | text | NULL | Token de Firebase Cloud Messaging para push notifications |
 | ultimo_cambio_nombre | timestamp | NULL | Última fecha en que cambió su nombre de usuario |
 | creado_en | timestamp | NULL | Fecha y hora de creación |
 | actualizado_en | timestamp | NULL | Fecha y hora de última actualización |
 
-### `amistad`
+### `amistads`
 Gestión de amistades entre usuarios.
 
 | Campo | Tipo | Restricciones | Descripción |
@@ -171,6 +171,30 @@ Catálogo de colores disponibles para asignar a las características físicas de
 | creado_en | timestamp | AUTO | Fecha de registro |
 | actualizado_en | timestamp | AUTO | Fecha de actualización |
 
+### `tamanios`
+Catálogo maestro de tamaños de mascotas (Mini / Toy, Pequeño, Mediano, Grande, Gigante).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_tamanio | uuid | PK | ID único del tamaño |
+| nombre | varchar(100) | NOT NULL, UNIQUE | Nombre del tamaño |
+| slug | varchar(50) | NOT NULL, UNIQUE | Identificador slug (`toy`, `pequeno`, `mediano`, `grande`, `gigante`) |
+| descripcion | text | NULL | Descripción de referencia en kg |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de actualización |
+
+### `pelajes`
+Catálogo maestro de tipos de pelaje (Sin pelo, Corto, Semilargo, Largo, Duro / Alambre, Rizado).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_pelaje | uuid | PK | ID único del pelaje |
+| nombre | varchar(100) | NOT NULL, UNIQUE | Nombre del pelaje |
+| slug | varchar(50) | NOT NULL, UNIQUE | Identificador slug (`sin_pelo`, `corto`, `semilargo`, `largo`, `duro`, `rizado`) |
+| descripcion | text | NULL | Descripción del tipo de pelaje |
+| creado_en | timestamp | AUTO | Fecha de creación |
+| actualizado_en | timestamp | AUTO | Fecha de actualización |
+
 ### `reporte_mascotas`
 Reportes de mascotas perdidas, encontradas o avistadas.
 
@@ -180,10 +204,12 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | id_usuario | uuid | FK → usuarios, NOT NULL | Autor del reporte |
 | id_especie | uuid | FK → especies, NOT NULL | Tipo de mascota |
 | id_raza | uuid | FK → razas, NOT NULL | Raza de la mascota |
+| id_tamanio | uuid | FK → tamanios, NULL | Tamaño de la mascota |
+| id_pelaje | uuid | FK → pelajes, NULL | Pelaje de la mascota |
 | nombre | text | NULL | Nombre de la mascota |
 | caracteristicas | jsonb | NOT NULL | Datos físicos y adicionales (sexo, tamanio, color, pelo, etc.). Campo opcional `condicion_encontrado` (string, solo aplica si `estado = 1` / encontrado): `deambulando`, `abandonado`, `en_riesgo`, `no_identificado` |
 | descripcion | text | NULL | Descripción detallada |
-| estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido |
+| estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido, 5=adopcion |
 | latitud | numeric | NULL | Coordenada de latitud |
 | longitud | numeric | NULL | Coordenada de longitud |
 | radio | numeric | NULL | Radio de búsqueda/avistamiento |
@@ -199,7 +225,22 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | direccion | text | NULL | Texto legible de la dirección geocodificada |
 | total_comentarios | bigint | DEFAULT 0 | Total de comentarios (cache) |
 | total_likes | bigint | DEFAULT 0 | Total de likes (cache) |
+| total_vistas | bigint | DEFAULT 0 | Total acumulado de vistas |
 | id_chat | uuid | NULL, FK → chats | Chat asociado |
+| collar | boolean | DEFAULT false | Indica si lleva collar |
+| collar_color | text | NULL | Color del collar |
+| recompensa | boolean | DEFAULT false | Indica si ofrece recompensa |
+| monto_recompensa | numeric | DEFAULT 0 | Monto de la recompensa |
+| eliminado | int | DEFAULT 0 | Soft delete (`0` activo, `1` eliminado) |
+
+### `reporte_vistas_diarias`
+Agregación diaria de vistas por reporte para métricas sin sobrecarga.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_reporte_mascota | uuid | PK, FK → reporte_mascotas | Reporte visualizado |
+| fecha | date | PK, DEFAULT CURRENT_DATE | Día de la métrica |
+| total_vistas | bigint | NOT NULL, DEFAULT 1 | Cantidad de vistas en esa fecha |
 
 ### `imagen_mascota`
 Fotos asociadas a un reporte.
@@ -489,4 +530,5 @@ Analíticas internas de sistema.
 | entidad_tipo | varchar | | Tipo de entidad tocada |
 | id_entidad | uuid | | ID de la entidad |
 | ip | varchar | | IP de origen |
+| metadata | jsonb | DEFAULT '{}' | Metadatos adicionales del evento |
 | creado_en | timestamp | AUTO | Fecha de la acción |
