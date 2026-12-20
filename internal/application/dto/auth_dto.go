@@ -5,6 +5,10 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required" example:"segura123"`
 }
 
+type GoogleLoginRequest struct {
+	AccessToken string `json:"access_token" binding:"required" example:"ya29.a0AfH6SMC..."`
+}
+
 type LoginResponse struct {
 	Token   string            `json:"token"`
 	Usuario UsuarioPublicoDTO `json:"usuario"`

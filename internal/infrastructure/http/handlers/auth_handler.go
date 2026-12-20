@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"errors"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -96,6 +98,41 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		default:
 			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
+// GoogleLogin godoc
+// @Summary      Iniciar sesión o registrarse con Google
+// @Description  Verifica el access_token de Google OAuth 2.0, crea el usuario si no existe y devuelve un token JWT de sesión
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        body  body      dto.GoogleLoginRequest  true  "Access token de Google"
+// @Success      200   {object}  dto.LoginResponse
+// @Failure      400   {object}  map[string]string
+// @Failure      401   {object}  map[string]string
+// @Failure      403   {object}  map[string]string
+// @Router       /auth/google [post]
+func (h *AuthHandler) GoogleLogin(c *gin.Context) {
+	var req dto.GoogleLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.AccessToken) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "access_token es requerido"})
+		return
+	}
+
+	resp, err := h.useCase.LoginWithGoogle(c.Request.Context(), req.AccessToken)
+	if err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrUsuarioBaneado):
+			c.JSON(http.StatusForbidden, gin.H{"error": "usuario baneado"})
+		case errors.Is(err, usecase.ErrGoogleTokenInvalido):
+			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "error autenticando con Google"})
 		}
 		return
 	}

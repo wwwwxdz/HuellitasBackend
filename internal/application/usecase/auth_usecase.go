@@ -2,20 +2,36 @@ package usecase
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"mascotas/internal/application/dto"
+	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
+const defaultUserRoleID = "c0000000-0000-0000-0000-000000000002"
+
+var (
+	ErrGoogleTokenInvalido = errors.New("token de Google inválido o no verificado")
+	ErrUsuarioBaneado      = errors.New("usuario baneado")
+)
 
 type AuthUseCase interface {
 	Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error)
+	LoginWithGoogle(ctx context.Context, accessToken string) (*dto.LoginResponse, error)
 	Logout(ctx context.Context, idUsuario string) error
 	Heartbeat(ctx context.Context, idUsuario string) error
 	Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error)
@@ -46,6 +62,160 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 		println("[AUTH] Login permitido para usuario baneado (solo para apelación): " + usuario.Email)
 	}
 
+	return uc.generarSesionLogin(ctx, usuario)
+}
+
+type googleUserInfo struct {
+	Email         string `json:"email"`
+	EmailVerified bool   `json:"email_verified"`
+	Name          string `json:"name"`
+	Picture       string `json:"picture"`
+}
+
+type googleTokenInfo struct {
+	Aud string `json:"aud"`
+}
+
+func (uc *authUseCase) LoginWithGoogle(ctx context.Context, accessToken string) (*dto.LoginResponse, error) {
+	tokenClean := strings.TrimSpace(accessToken)
+	if tokenClean == "" {
+		return nil, ErrGoogleTokenInvalido
+	}
+
+	userInfo, err := uc.fetchGoogleUserInfo(ctx, tokenClean)
+	if err != nil {
+		return nil, err
+	}
+
+	if clientID := strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")); clientID != "" {
+		if err := uc.verifyGoogleTokenAudience(ctx, tokenClean, clientID); err != nil {
+			return nil, err
+		}
+	}
+
+	email := strings.ToLower(strings.TrimSpace(userInfo.Email))
+	usuario, err := uc.repo.GetByEmail(ctx, email)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+
+		usuario, err = uc.createGoogleUser(ctx, email, userInfo)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		if usuario.EstaBaneado {
+			return nil, ErrUsuarioBaneado
+		}
+		if strings.TrimSpace(usuario.FotoPerfil) == "" && strings.TrimSpace(userInfo.Picture) != "" {
+			usuario.FotoPerfil = strings.TrimSpace(userInfo.Picture)
+			usuario.ActualizadoEn = time.Now()
+			_ = uc.repo.Update(ctx, usuario)
+		}
+	}
+
+	return uc.generarSesionLogin(ctx, usuario)
+}
+
+func (uc *authUseCase) fetchGoogleUserInfo(ctx context.Context, accessToken string) (*googleUserInfo, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.googleapis.com/oauth2/v3/userinfo", nil)
+	if err != nil {
+		return nil, ErrGoogleTokenInvalido
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, ErrGoogleTokenInvalido
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, ErrGoogleTokenInvalido
+	}
+
+	var info googleUserInfo
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return nil, ErrGoogleTokenInvalido
+	}
+
+	if strings.TrimSpace(info.Email) == "" || !info.EmailVerified {
+		return nil, ErrGoogleTokenInvalido
+	}
+
+	return &info, nil
+}
+
+func (uc *authUseCase) verifyGoogleTokenAudience(ctx context.Context, accessToken, expectedClientID string) error {
+	endpoint := "https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=" + url.QueryEscape(accessToken)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ErrGoogleTokenInvalido
+	}
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ErrGoogleTokenInvalido
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return ErrGoogleTokenInvalido
+	}
+
+	var info googleTokenInfo
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return ErrGoogleTokenInvalido
+	}
+
+	if info.Aud != expectedClientID {
+		return ErrGoogleTokenInvalido
+	}
+
+	return nil
+}
+
+func (uc *authUseCase) createGoogleUser(ctx context.Context, email string, info *googleUserInfo) (*entity.Usuario, error) {
+	nombre := strings.TrimSpace(info.Name)
+	if nombre == "" {
+		nombre = strings.Split(email, "@")[0]
+	}
+
+	randomBytes := make([]byte, 32)
+	if _, err := rand.Read(randomBytes); err != nil {
+		return nil, fmt.Errorf("error generando credenciales: %w", err)
+	}
+	hashed, err := bcrypt.GenerateFromPassword([]byte(hex.EncodeToString(randomBytes)), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, errors.New("error procesando contraseña")
+	}
+
+	now := time.Now()
+	nuevo := &entity.Usuario{
+		IDUsuario:     uuid.New().String(),
+		Nombre:        nombre,
+		Email:         email,
+		Telefono:      "",
+		Password:      string(hashed),
+		FotoPerfil:    strings.TrimSpace(info.Picture),
+		IDRol:         defaultUserRoleID,
+		IsVerificado:  true,
+		CreadoEn:      now,
+		ActualizadoEn: now,
+	}
+
+	if err := uc.repo.Create(ctx, nuevo); err != nil {
+		return nil, err
+	}
+
+	// Recargar con Role pre-cargado para emitir el JWT y la respuesta completos
+	return uc.repo.GetByEmail(ctx, email)
+}
+
+func (uc *authUseCase) generarSesionLogin(ctx context.Context, usuario *entity.Usuario) (*dto.LoginResponse, error) {
 	// Determinar rol y permisos finales
 	rolSlug := "user"
 	permisos := usuario.Permisos
@@ -58,8 +228,8 @@ func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.Lo
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"id_usuario": usuario.IDUsuario,
-		"email":      usuario.Email,
+		"id_usuario":   usuario.IDUsuario,
+		"email":        usuario.Email,
 		"rol":          rolSlug,
 		"permisos":     permisos,
 		"esta_baneado": usuario.EstaBaneado,

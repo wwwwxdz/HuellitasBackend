@@ -340,6 +340,14 @@ definitions:
       id_coleccion:
         type: string
     type: object
+  dto.GoogleLoginRequest:
+    properties:
+      access_token:
+        example: ya29.a0AfH6SMC...
+        type: string
+    required:
+    - access_token
+    type: object
   dto.GuardarReporteRequest:
     properties:
       id_coleccion:
@@ -2782,6 +2790,47 @@ paths:
       summary: Obtener estadísticas de usuarios
       tags:
       - usuarios
+  /auth/google:
+    post:
+      consumes:
+      - application/json
+      description: Verifica el access_token de Google OAuth 2.0, crea el usuario si
+        no existe y devuelve un token JWT de sesión
+      parameters:
+      - description: Access token de Google
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.GoogleLoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.LoginResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Iniciar sesión o registrarse con Google
+      tags:
+      - auth
   /auth/heartbeat:
     post:
       description: Mantiene al usuario marcado como activo (online). Llamar cada 30

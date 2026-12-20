@@ -72,6 +72,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		auth := api.Group("/auth")
 		{
 			auth.POST("/login", ah.Login)
+			auth.POST("/google", ah.GoogleLogin)
 			auth.POST("/request-code", uh.RequestCode)
 			auth.POST("/reset-password", uh.ResetPasswordWithCode)
 			auth.POST("/request-register-code", uh.RequestRegisterCode)
