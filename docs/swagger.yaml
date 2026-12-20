@@ -340,6 +340,14 @@ definitions:
       id_coleccion:
         type: string
     type: object
+  dto.FacebookLoginRequest:
+    properties:
+      access_token:
+        example: EAABsbCS1iHgBA...
+        type: string
+    required:
+    - access_token
+    type: object
   dto.GoogleLoginRequest:
     properties:
       access_token:
@@ -2790,6 +2798,47 @@ paths:
       summary: Obtener estadísticas de usuarios
       tags:
       - usuarios
+  /auth/facebook:
+    post:
+      consumes:
+      - application/json
+      description: Verifica el access_token de Facebook Graph API, crea el usuario
+        si no existe y devuelve un token JWT de sesión
+      parameters:
+      - description: Access token de Facebook
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/dto.FacebookLoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.LoginResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Iniciar sesión o registrarse con Facebook
+      tags:
+      - auth
   /auth/google:
     post:
       consumes:

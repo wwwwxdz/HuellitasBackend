@@ -2202,6 +2202,67 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/facebook": {
+            "post": {
+                "description": "Verifica el access_token de Facebook Graph API, crea el usuario si no existe y devuelve un token JWT de sesión",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Iniciar sesión o registrarse con Facebook",
+                "parameters": [
+                    {
+                        "description": "Access token de Facebook",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.FacebookLoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LoginResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/auth/google": {
             "post": {
                 "description": "Verifica el access_token de Google OAuth 2.0, crea el usuario si no existe y devuelve un token JWT de sesión",
@@ -3400,6 +3461,18 @@ const docTemplate = `{
                 },
                 "id_coleccion": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.FacebookLoginRequest": {
+            "type": "object",
+            "required": [
+                "access_token"
+            ],
+            "properties": {
+                "access_token": {
+                    "type": "string",
+                    "example": "EAABsbCS1iHgBA..."
                 }
             }
         },

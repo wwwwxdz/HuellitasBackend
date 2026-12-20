@@ -25,13 +25,16 @@ import (
 const defaultUserRoleID = "c0000000-0000-0000-0000-000000000002"
 
 var (
-	ErrGoogleTokenInvalido = errors.New("token de Google inválido o no verificado")
-	ErrUsuarioBaneado      = errors.New("usuario baneado")
+	ErrGoogleTokenInvalido   = errors.New("token de Google inválido o no verificado")
+	ErrFacebookTokenInvalido = errors.New("token de Facebook inválido")
+	ErrFacebookSinEmail      = errors.New("Tu cuenta de Facebook no tiene un correo electrónico asociado.")
+	ErrUsuarioBaneado        = errors.New("usuario baneado")
 )
 
 type AuthUseCase interface {
 	Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error)
 	LoginWithGoogle(ctx context.Context, accessToken string) (*dto.LoginResponse, error)
+	LoginWithFacebook(ctx context.Context, accessToken string) (*dto.LoginResponse, error)
 	Logout(ctx context.Context, idUsuario string) error
 	Heartbeat(ctx context.Context, idUsuario string) error
 	Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error)
@@ -94,13 +97,77 @@ func (uc *authUseCase) LoginWithGoogle(ctx context.Context, accessToken string) 
 	}
 
 	email := strings.ToLower(strings.TrimSpace(userInfo.Email))
+	return uc.loginOrRegisterOAuthUser(ctx, email, userInfo.Name, userInfo.Picture)
+}
+
+type facebookUserInfo struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Email   string `json:"email"`
+	Picture struct {
+		Data struct {
+			URL string `json:"url"`
+		} `json:"data"`
+	} `json:"picture"`
+}
+
+func (uc *authUseCase) LoginWithFacebook(ctx context.Context, accessToken string) (*dto.LoginResponse, error) {
+	tokenClean := strings.TrimSpace(accessToken)
+	if tokenClean == "" {
+		return nil, ErrFacebookTokenInvalido
+	}
+
+	userInfo, err := uc.fetchFacebookUserInfo(ctx, tokenClean)
+	if err != nil {
+		return nil, err
+	}
+
+	email := strings.ToLower(strings.TrimSpace(userInfo.Email))
+	if email == "" {
+		return nil, ErrFacebookSinEmail
+	}
+
+	return uc.loginOrRegisterOAuthUser(ctx, email, userInfo.Name, userInfo.Picture.Data.URL)
+}
+
+func (uc *authUseCase) fetchFacebookUserInfo(ctx context.Context, accessToken string) (*facebookUserInfo, error) {
+	endpoint := "https://graph.facebook.com/v20.0/me?fields=id,name,email,picture.type(large)&access_token=" + url.QueryEscape(accessToken)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, ErrFacebookTokenInvalido
+	}
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, ErrFacebookTokenInvalido
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, ErrFacebookTokenInvalido
+	}
+
+	var info facebookUserInfo
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return nil, ErrFacebookTokenInvalido
+	}
+
+	if strings.TrimSpace(info.ID) == "" || strings.TrimSpace(info.Name) == "" {
+		return nil, ErrFacebookTokenInvalido
+	}
+
+	return &info, nil
+}
+
+func (uc *authUseCase) loginOrRegisterOAuthUser(ctx context.Context, email, nombre, fotoPerfil string) (*dto.LoginResponse, error) {
 	usuario, err := uc.repo.GetByEmail(ctx, email)
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
 
-		usuario, err = uc.createGoogleUser(ctx, email, userInfo)
+		usuario, err = uc.createOAuthUser(ctx, email, nombre, fotoPerfil)
 		if err != nil {
 			return nil, err
 		}
@@ -108,8 +175,8 @@ func (uc *authUseCase) LoginWithGoogle(ctx context.Context, accessToken string) 
 		if usuario.EstaBaneado {
 			return nil, ErrUsuarioBaneado
 		}
-		if strings.TrimSpace(usuario.FotoPerfil) == "" && strings.TrimSpace(userInfo.Picture) != "" {
-			usuario.FotoPerfil = strings.TrimSpace(userInfo.Picture)
+		if strings.TrimSpace(usuario.FotoPerfil) == "" && strings.TrimSpace(fotoPerfil) != "" {
+			usuario.FotoPerfil = strings.TrimSpace(fotoPerfil)
 			usuario.ActualizadoEn = time.Now()
 			_ = uc.repo.Update(ctx, usuario)
 		}
@@ -178,8 +245,8 @@ func (uc *authUseCase) verifyGoogleTokenAudience(ctx context.Context, accessToke
 	return nil
 }
 
-func (uc *authUseCase) createGoogleUser(ctx context.Context, email string, info *googleUserInfo) (*entity.Usuario, error) {
-	nombre := strings.TrimSpace(info.Name)
+func (uc *authUseCase) createOAuthUser(ctx context.Context, email, rawName, fotoPerfil string) (*entity.Usuario, error) {
+	nombre := strings.TrimSpace(rawName)
 	if nombre == "" {
 		nombre = strings.Split(email, "@")[0]
 	}
@@ -200,7 +267,7 @@ func (uc *authUseCase) createGoogleUser(ctx context.Context, email string, info 
 		Email:         email,
 		Telefono:      "",
 		Password:      string(hashed),
-		FotoPerfil:    strings.TrimSpace(info.Picture),
+		FotoPerfil:    strings.TrimSpace(fotoPerfil),
 		IDRol:         defaultUserRoleID,
 		IsVerificado:  true,
 		CreadoEn:      now,

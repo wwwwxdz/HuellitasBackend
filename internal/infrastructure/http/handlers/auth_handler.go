@@ -140,6 +140,43 @@ func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
+// FacebookLogin godoc
+// @Summary      Iniciar sesión o registrarse con Facebook
+// @Description  Verifica el access_token de Facebook Graph API, crea el usuario si no existe y devuelve un token JWT de sesión
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        body  body      dto.FacebookLoginRequest  true  "Access token de Facebook"
+// @Success      200   {object}  dto.LoginResponse
+// @Failure      400   {object}  map[string]string
+// @Failure      401   {object}  map[string]string
+// @Failure      403   {object}  map[string]string
+// @Router       /auth/facebook [post]
+func (h *AuthHandler) FacebookLogin(c *gin.Context) {
+	var req dto.FacebookLoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.AccessToken) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "access_token es requerido"})
+		return
+	}
+
+	resp, err := h.useCase.LoginWithFacebook(c.Request.Context(), req.AccessToken)
+	if err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrUsuarioBaneado):
+			c.JSON(http.StatusForbidden, gin.H{"error": "usuario baneado"})
+		case errors.Is(err, usecase.ErrFacebookSinEmail):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, usecase.ErrFacebookTokenInvalido):
+			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "error autenticando con Facebook"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
+}
+
 // Heartbeat godoc
 // @Summary      Heartbeat de sesión
 // @Description  Mantiene al usuario marcado como activo (online). Llamar cada 30 segundos.
