@@ -152,13 +152,38 @@ El endpoint HTTP `POST /api/v1/auth/heartbeat` sigue existiendo como **fallback*
 ### D. Notificaciones Push (FCM)
 El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notificacions`), envía en vivo por `NotificationHub` (WS) y envía notificación push móvil con `FCMService` usando el campo `usuarios.fcm_token`.
 
+### E. Integración con Google y Facebook (OAuth 2.0 + Auto-publicación en Página)
+
+#### 1. Login / Registro con Google (`POST /api/v1/auth/google`)
+- **Qué envía el Frontend:** `{ "access_token": "<token de Google OAuth>" }`.
+- **Qué hace el Backend:**
+  1. Verifica el token en `GET https://www.googleapis.com/oauth2/v3/userinfo` y exige `email` no vacío + `email_verified == true` (`401` si falla).
+  2. Si `GOOGLE_CLIENT_ID` está configurada en el servidor, valida también en `tokeninfo` que `aud == GOOGLE_CLIENT_ID`.
+  3. Busca el usuario por `email` (case-insensitive). Si no existe, lo crea automáticamente con rol `user`, `is_verificado = true`, `foto_perfil` de Google y contraseña aleatoria hasheada. Si existe y está baneado, responde `403`.
+  4. Devuelve el mismo `LoginResponse` que `/auth/login`: `{ "token": "<JWT>", "usuario": { ... } }`.
+
+#### 2. Login / Registro con Facebook (`POST /api/v1/auth/facebook`)
+- **Qué envía el Frontend:** `{ "access_token": "<token de usuario del SDK de Facebook>" }` (obtenido con permisos `public_profile` y `email`).
+- **Qué hace el Backend:**
+  1. Consulta `GET https://graph.facebook.com/v20.0/me?fields=id,name,email,picture.type(large)&access_token=...` (`401` si es inválido o faltan `id`/`name`).
+  2. Si la cuenta de Facebook no tiene correo asociado (`email` vacío), responde `400` con `"Tu cuenta de Facebook no tiene un correo electrónico asociado."`.
+  3. Busca por `email`; si existe y está baneado responde `403`; si no tiene `foto_perfil`, la completa con `picture.data.url`. Si no existe, crea el usuario automáticamente con rol `user` y `is_verificado = true`.
+  4. Devuelve el mismo `LoginResponse` (`{ "token": "<JWT>", "usuario": { ... } }`).
+
+#### 3. Auto-publicación en Página de Facebook (`FacebookService`)
+- Al crear un reporte (`POST /api/v1/reportes`), si `!esta_archivado` y están configuradas `FB_PAGE_ID` y `FB_PAGE_ACCESS_TOKEN`, `ReporteMascotaUseCase` lanza una goroutine en segundo plano (`publicarEnFacebook`) para no retrasar la respuesta HTTP.
+- Si el reporte tiene imágenes, publica en `POST https://graph.facebook.com/v20.0/{FB_PAGE_ID}/photos` (`url` + `caption`); si no tiene imágenes, publica en `POST https://graph.facebook.com/v20.0/{FB_PAGE_ID}/feed` (`message` + `link`), apuntando al enlace `${FRONTEND_URL}/pets/{id_reporte_mascota}`.
+- **Qué necesita saber el Frontend:**
+  - Para **Login social**: el front solo obtiene el `access_token` del usuario (SDK de Google o Facebook) y lo envía a `POST /api/v1/auth/google` o `POST /api/v1/auth/facebook`, guardando el `token` JWT devuelto igual que en el login normal.
+  - Para **Auto-publicación en Página**: el front **no envía ni guarda nada extra** (`FB_PAGE_ID` y `FB_PAGE_ACCESS_TOKEN` viven únicamente en el backend); basta con crear el reporte normal vía `POST /api/v1/reportes`.
+
 ---
 
 ## 5. Resumen de Endpoints de la API (`/api/v1`)
 
 | Grupo | Prefijo | Operaciones Principales |
 |---|---|---|
-| **Auth** | `/auth` | `login`, `logout`, `me` (ligero con `UsuarioSesionDTO`), `heartbeat`, `request-code`, `reset-password`, `request-register-code`, `register-with-code` |
+| **Auth** | `/auth` | `login`, `google`, `facebook`, `logout`, `me`, `heartbeat`, `request-code`, `reset-password`, `request-register-code`, `register-with-code` |
 | **Reportes** | `/reportes` | CRUD (`?view=card` para tarjeta ligera), `bulk` delete, `/mapa`, `/stats`, `/ranking`, `/:id/view`, `/:id/historial`, comentarios, likes, compartir (repost), guardar/mover en colección (`POST/PUT/DELETE/GET /:id/guardar`), avistamientos |
 | **Colecciones y Guardados** | `/colecciones`, `/guardados` | CRUD de colecciones (`/colecciones`), guardados por colección (`/colecciones/:id/guardados`), colecciones públicas de usuario (`/usuarios/:id/colecciones`), listado general (`/guardados`) |
 | **Comentarios** | `/comentarios` | Likes de comentarios (`POST/GET /:comentario_id/likes`) |
@@ -173,6 +198,7 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
 | **Desbaneos** | `/solicitudes-desbaneo` | Crear apelación, ver mía, listar todas, resolver |
 | **Maestros** | `/especies`, `/razas`, `/colores`, `/tamanios`, `/pelajes` | CRUD completo de catálogos |
 | **Ubicación** | `/location` | `GET /reverse` (Nominatim) |
+| **Inteligencia Artificial** | `/ia` | `POST /comparar` (JSON o multipart + Etapa 2 VLM opcional), `GET /cuota`, `GET /historial`, `POST /indexar-pendientes` (Admin) |
 | **Admin** | `/admin` | `GET /stats` (dashboard consolidado) |
 | **Swagger** | `/swagger/*any` | Documentación interactiva (fuera de `/api/v1`) |
 
@@ -195,6 +221,9 @@ Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`, `MaxAge: 24
   - `ALLOWED_ORIGINS` (lista separada por comas).
   - `JWT_SECRET` (firma de tokens JWT).
   - `RESEND_API_KEY`, `RESEND_FROM` (correo transaccional).
+  - `GOOGLE_CLIENT_ID` (opcional; valida audiencia `aud` en `POST /api/v1/auth/google`).
+  - `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`, `FRONTEND_URL` (publicación automática en la Página de Facebook al crear reportes).
+  - `IA_SERVICE_URL`, `IA_API_KEY` (conexión interna hacia el microservicio Rust `HuellitasIA` para embeddings `pgvector` y Etapa 2 VLM).
   - `CLOUDINARY_URL` (presente en `.env`, pero no consumida por el código Go actual).
 
 ### Notas de despliegue
@@ -215,7 +244,24 @@ Se compararon `docs/db_schema.md.md`, `docs/schema_completo.sql`, `cmd/api/main.
   - `sp_comentarios.sql` (3): `fn_obtener_comentarios_reporte`, `fn_crear_comentario`, `fn_eliminar_comentario`
   - `sp_dashboard.sql` (3): `fn_obtener_resumen_dashboard`, `fn_buscar_usuarios_admin`, `fn_obtener_estadisticas_dashboard`
   - `sp_denuncias.sql` (1): `fn_existe_denuncia_reciente`
-  - `sp_ia.sql` (1): `fn_buscar_coincidencias_ia`
+  - `sp_ia.sql` (1): `fn_buscar_coincidencias_ia` (búsqueda híbrida `pgvector` + especie + estado + PostGIS `ST_DWithin` + agrupación multi-foto `DISTINCT ON` por reporte + filtro `vector_dims` para convivir `768d` y `384d`)
+
+---
+
+## 8. Módulo de Visión Artificial (`HuellitasIA` + `pgvector`)
+
+El backend Go se comunica internamente con el microservicio Rust **`HuellitasIA`** (`IA_SERVICE_URL` + `IA_API_KEY`) mediante `internal/infrastructure/service/ia_service.go`:
+
+1. **Indexación automática al crear o editar reportes (`mascota_usecase.go`):**
+   - Tanto en `Create` (`POST /api/v1/reportes`) como en `Update` (`PUT /api/v1/reportes/:id`), se lanza una goroutine (`go uc.indexarEnIA(...)`) que procesa **todas las imágenes** del reporte (soporte multi-foto), solicita su embedding a `HuellitasIA` (`POST /embed`) y guarda `embedding` + `embedding_modelo` en `imagen_mascota`.
+   - No bloquea ni demora la respuesta al usuario.
+2. **Escalabilidad con índices `HNSW` parciales (`cmd/api/main.go`):**
+   - Al arrancar, `main.go` asegura `idx_imagen_mascota_embedding_hnsw_768` (`dinov2-base-fp32-onnx`) e `idx_imagen_mascota_embedding_hnsw_384` (`dinov2-small-fp32-onnx`) para que `pgvector` resuelva búsquedas entre decenas de miles de fotos en pocos milisegundos.
+3. **Búsqueda visual híbrida (`POST /api/v1/ia/comparar`):**
+   - Valida cuota en `limite_comparacion_usuarios` (roles `admin`/`moderator` tienen bypass), registra intento en `intento_comparacions`, genera el vector vía `HuellitasIA` (acepta `multipart/form-data` o `image_url` + parámetro opcional `modelo`), ejecuta `fn_buscar_coincidencias_ia`, aplica calibración realista de porcentaje (`similitud_pct`) y opcionalmente ejecuta la **Etapa 2 (Juez Visual Facial VLM)** sobre el Top 3 (`usar_vlm: true`).
+   - Guarda coincidencias en `coincidencia_comparacions`.
+4. **Migración de reportes antiguos (`POST /api/v1/ia/indexar-pendientes`):**
+   - Endpoint solo para staff (`dashboard:leer`) que indexa en lotes las imágenes de reportes creados antes de activar `HuellitasIA` (o al cambiar de modelo `768d ↔ 384d`).
   - `sp_interacciones.sql` (2): `fn_toggle_like_reporte`, `fn_toggle_like_comentario`
   - `sp_notificaciones.sql` (3): `fn_obtener_usuarios_para_alerta_mascota`, `fn_marcar_notificaciones_leidas`, `fn_obtener_notificaciones_usuario`
   - `sp_reportes.sql` (10): `fn_obtener_feed_mascotas`, `fn_crear_reporte`, `fn_actualizar_reporte`, `fn_eliminar_reporte`, `fn_eliminar_reportes_bulk`, `fn_obtener_puntos_mapa`, `fn_obtener_reportes_gustados`, `fn_buscar_reportes_cercanos`, `fn_registrar_vista_reporte`, `fn_obtener_ranking_reportes`

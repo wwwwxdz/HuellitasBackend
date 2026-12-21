@@ -266,6 +266,34 @@ func main() {
 		log.Printf("Warning: no se pudo asegurar el esquema de colecciones/guardado_reportes: %v", err)
 	}
 
+	// Asegurar columna embedding flexible (soporta 768d y 384d) e índices HNSW parciales por modelo
+	if err := db.Exec(`
+		DROP INDEX IF EXISTS idx_imagen_mascota_embedding_hnsw;
+		DO $$
+		BEGIN
+			IF EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_name = 'imagen_mascota' AND column_name = 'embedding'
+			) THEN
+				BEGIN
+					ALTER TABLE imagen_mascota ALTER COLUMN embedding TYPE vector;
+				EXCEPTION WHEN OTHERS THEN
+					RAISE NOTICE 'No se pudo ajustar embedding a vector: %', SQLERRM;
+				END;
+			END IF;
+		END $$;
+		CREATE INDEX IF NOT EXISTS idx_imagen_mascota_embedding_hnsw_768
+			ON imagen_mascota USING hnsw ((embedding::vector(768)) vector_cosine_ops)
+			WHERE embedding IS NOT NULL AND embedding_modelo = 'dinov2-base-fp32-onnx';
+		CREATE INDEX IF NOT EXISTS idx_imagen_mascota_embedding_hnsw_384
+			ON imagen_mascota USING hnsw ((embedding::vector(384)) vector_cosine_ops)
+			WHERE embedding IS NOT NULL AND embedding_modelo = 'dinov2-small-fp32-onnx';
+		CREATE INDEX IF NOT EXISTS idx_imagen_mascota_embedding_modelo
+			ON imagen_mascota (embedding_modelo);
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudo asegurar los índices HNSW de imagen_mascota: %v", err)
+	}
+
 	// Ejecutar scripts SQL de funciones/stored procedures de la carpeta SP
 	sqlFiles, err := filepath.Glob("SP/*.sql")
 	if err != nil {
@@ -341,7 +369,13 @@ func main() {
 	comentarioUC := usecase.NewComentarioUseCase(comentarioRepo, notifUC, reporteRepo, usuarioRepo)
 	comentarioHandler := handlers.NewComentarioHandler(comentarioUC)
 
-	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo)
+	iaService := service.NewIAService()
+	iaRepo := persistence.NewPostgresIARepository(db)
+	iaUC := usecase.NewIAUseCase(iaRepo, usuarioRepo, iaService)
+	iaHandler := handlers.NewIAHandler(iaUC)
+
+	fbPublisher := service.NewFacebookService()
+	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo, fbPublisher, iaUC)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	likeRepo := persistence.NewPostgresLikeRepository(db)
@@ -386,7 +420,7 @@ func main() {
 	coleccionHandler := handlers.NewColeccionHandler(coleccionUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

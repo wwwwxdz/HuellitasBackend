@@ -8,7 +8,7 @@ type ImagenMascota struct {
 	IDReporteMascota string    `gorm:"type:uuid;not null" json:"id_reporte_mascota"`
 	URL              string    `gorm:"not null" json:"url"`
 	EsPrincipal      bool      `gorm:"default:false" json:"es_principal"`
-	Embedding        []float32 `gorm:"type:vector" json:"-"`
+	Embedding        []float32 `gorm:"-" json:"-"`
 	EmbeddingModelo  string    `json:"embedding_modelo,omitempty"`
 	CreadoEn         time.Time `json:"creado_en"`
 

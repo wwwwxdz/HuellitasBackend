@@ -30,12 +30,22 @@ type ReporteMascotaUseCase interface {
 	GetCompartidosPorUsuario(ctx context.Context, idUsuario string) ([]entity.Compartir, error)
 }
 
+type FacebookPublisher interface {
+	PublishReporte(ctx context.Context, reporte *entity.ReporteMascota) error
+}
+
+type IAIndexer interface {
+	IndexarReporte(ctx context.Context, reporte *entity.ReporteMascota) error
+}
+
 type reporteMascotaUseCase struct {
 	repo          repository.ReporteMascotaRepository
 	historialRepo repository.HistorialReporteMascotaRepository
 	usuarioRepo   repository.UsuarioRepository
 	notifUC       NotificacionUseCase
 	compartirRepo repository.CompartirRepository
+	fbPublisher   FacebookPublisher
+	iaIndexer     IAIndexer
 }
 
 func NewReporteMascotaUseCase(
@@ -44,6 +54,8 @@ func NewReporteMascotaUseCase(
 	usuarioRepo repository.UsuarioRepository,
 	notifUC NotificacionUseCase,
 	compartirRepo repository.CompartirRepository,
+	fbPublisher FacebookPublisher,
+	iaIndexer IAIndexer,
 ) ReporteMascotaUseCase {
 	return &reporteMascotaUseCase{
 		repo:          repo,
@@ -51,6 +63,8 @@ func NewReporteMascotaUseCase(
 		usuarioRepo:   usuarioRepo,
 		notifUC:       notifUC,
 		compartirRepo: compartirRepo,
+		fbPublisher:   fbPublisher,
+		iaIndexer:     iaIndexer,
 	}
 }
 
@@ -188,7 +202,32 @@ func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.Rep
 		go uc.notificarMenciones(ctx, reporte.IDUsuario, reporte.Descripcion, "REPORTE", reporte.IDReporteMascota)
 	}
 
+	// --- Publicación automática en página de Facebook ---
+	if uc.fbPublisher != nil && !reporte.EstaArchivado {
+		reporteCopia := *reporte
+		go uc.publicarEnFacebook(&reporteCopia)
+	}
+
+	// --- Indexación vectorial automática en HuellitasIA (pgvector) ---
+	if uc.iaIndexer != nil && len(reporte.Imagenes) > 0 {
+		reporteCopia := *reporte
+		reporteCopia.Imagenes = append([]entity.ImagenMascota(nil), reporte.Imagenes...)
+		go uc.indexarEnIA(&reporteCopia)
+	}
+
 	return nil
+}
+
+func (uc *reporteMascotaUseCase) indexarEnIA(reporte *entity.ReporteMascota) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	_ = uc.iaIndexer.IndexarReporte(ctx, reporte)
+}
+
+func (uc *reporteMascotaUseCase) publicarEnFacebook(reporte *entity.ReporteMascota) {
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	_ = uc.fbPublisher.PublishReporte(ctx, reporte)
 }
 
 func (uc *reporteMascotaUseCase) notificarMenciones(_ context.Context, idActor, contenido, entidadTipo, idEntidad string) {
@@ -285,8 +324,14 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 		return err
 	}
 
-	// 2. Verificar permisos: Dueño o Staff
-	if rolActual != "admin" && rolActual != "moderator" && viejoReporte.IDUsuario != idUsuarioActual {
+	// 2. Verificar permisos: Dueño, Staff o permiso explícito "reportes:editar"
+	tienePermiso := rolActual == "admin" || rolActual == "moderator" || viejoReporte.IDUsuario == idUsuarioActual
+	if !tienePermiso && uc.usuarioRepo != nil {
+		if usuario, uErr := uc.usuarioRepo.GetByID(ctx, idUsuarioActual); uErr == nil && usuario != nil {
+			tienePermiso = usuario.HasPermission("reportes", "editar")
+		}
+	}
+	if !tienePermiso {
 		return fmt.Errorf("no tienes permiso para editar este reporte")
 	}
 
@@ -336,6 +381,13 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 	// 7. Notificar menciones si la descripción cambió
 	if reporte.Descripcion != "" && reporte.Descripcion != viejoReporte.Descripcion {
 		go uc.notificarMenciones(ctx, idUsuarioActual, reporte.Descripcion, "REPORTE", reporte.IDReporteMascota)
+	}
+
+	// 8. Re-indexar imágenes del reporte actualizado en HuellitasIA (pgvector)
+	if uc.iaIndexer != nil && len(reporte.Imagenes) > 0 {
+		reporteCopia := *reporte
+		reporteCopia.Imagenes = append([]entity.ImagenMascota(nil), reporte.Imagenes...)
+		go uc.indexarEnIA(&reporteCopia)
 	}
 
 	return nil
