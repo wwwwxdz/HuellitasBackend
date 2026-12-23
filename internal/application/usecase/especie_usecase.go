@@ -9,7 +9,7 @@ import (
 )
 
 type EspecieUseCase interface {
-	Create(ctx context.Context, nombre string) (*entity.Especie, error)
+	Create(ctx context.Context, nombre, iconoURL string) (*entity.Especie, error)
 	GetAll(ctx context.Context) ([]entity.Especie, error)
 	GetByID(ctx context.Context, id string) (*entity.Especie, error)
 	Update(ctx context.Context, especie *entity.Especie) error
@@ -24,10 +24,11 @@ func NewEspecieUseCase(repo repository.EspecieRepository) EspecieUseCase {
 	return &especieUseCase{repo}
 }
 
-func (uc *especieUseCase) Create(ctx context.Context, nombre string) (*entity.Especie, error) {
+func (uc *especieUseCase) Create(ctx context.Context, nombre, iconoURL string) (*entity.Especie, error) {
 	especie := &entity.Especie{
 		IDEspecie: uuid.New().String(),
 		Nombre:    nombre,
+		IconoURL:  iconoURL,
 	}
 	if err := uc.repo.Create(ctx, especie); err != nil {
 		return nil, err

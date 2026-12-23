@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS public.roles (
 CREATE TABLE IF NOT EXISTS public.especies (
     id_especie UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nombre TEXT NOT NULL UNIQUE,
+    icono_url TEXT DEFAULT '',
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -97,6 +98,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
     provincia TEXT DEFAULT '',
     distrito TEXT DEFAULT '',
     foto_perfil TEXT,
+    foto_portada TEXT,
     bio TEXT,
     dni_verificado BOOLEAN DEFAULT false,
     is_verificado BOOLEAN DEFAULT false,

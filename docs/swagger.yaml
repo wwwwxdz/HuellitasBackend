@@ -85,9 +85,9 @@ definitions:
       ultimo_mensaje:
         $ref: '#/definitions/dto.ChatUltimoMensajeDTO'
       usuario_dos:
-        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+        $ref: '#/definitions/dto.UsuarioResumenDTO'
       usuario_uno:
-        $ref: '#/definitions/dto.UsuarioPublicoDTO'
+        $ref: '#/definitions/dto.UsuarioResumenDTO'
     type: object
   dto.ChatUltimoMensajeDTO:
     properties:
@@ -713,8 +713,8 @@ definitions:
       caracteristicas:
         additionalProperties: true
         description: 'JSONB dinámico. Opcional si estado=1 (encontrado): condicion_encontrado
-          ("deambulando" | "abandonado" | "en_riesgo" | "no_identificado" | "fallecido"). Si estado!=1
-          se elimina.'
+          ("deambulando" | "abandonado" | "en_riesgo" | "no_identificado" | "fallecido").
+          Si estado!=1 se elimina.'
         type: object
       collar:
         type: boolean
@@ -810,6 +810,8 @@ definitions:
       esta_baneado:
         type: boolean
       foto_perfil:
+        type: string
+      foto_portada:
         type: string
       id_role:
         description: ID del nuevo rol a asignar
@@ -918,6 +920,8 @@ definitions:
         type: boolean
       foto_perfil:
         type: string
+      foto_portada:
+        type: string
       id_role:
         type: string
       id_usuario:
@@ -944,6 +948,15 @@ definitions:
       role:
         $ref: '#/definitions/dto.RoleDTO'
       telefono:
+        type: string
+    type: object
+  dto.UsuarioResumenDTO:
+    properties:
+      foto_perfil:
+        type: string
+      id_usuario:
+        type: string
+      nombre:
         type: string
     type: object
   dto.UsuarioStatsDTO:
@@ -1022,11 +1035,30 @@ definitions:
         - $ref: '#/definitions/entity.Usuario'
         description: Relaciones
     type: object
+  entity.CoincidenciaComparacion:
+    properties:
+      creado_en:
+        type: string
+      id_coincidencia:
+        type: string
+      id_intento:
+        type: string
+      id_reporte_mascota_coincidente:
+        type: string
+      puntaje_similitud:
+        type: number
+      reporte_mascota_coincidente:
+        $ref: '#/definitions/entity.ReporteMascota'
+      revisado_por_usuario:
+        type: boolean
+    type: object
   entity.Especie:
     properties:
       actualizado_en:
         type: string
       creado_en:
+        type: string
+      icono_url:
         type: string
       id_especie:
         type: string
@@ -1060,6 +1092,28 @@ definitions:
       url:
         type: string
     type: object
+  entity.IntentoComparacion:
+    properties:
+      coincidencias:
+        items:
+          $ref: '#/definitions/entity.CoincidenciaComparacion'
+        type: array
+      creado_en:
+        type: string
+      estado:
+        description: pendiente | procesando | completado | fallido
+        type: string
+      id_intento_comparacion:
+        type: string
+      id_usuario:
+        type: string
+      imagen_subida:
+        type: string
+      usuario:
+        allOf:
+        - $ref: '#/definitions/entity.Usuario'
+        description: Relaciones
+    type: object
   entity.LikeReporte:
     properties:
       creado_en:
@@ -1070,6 +1124,24 @@ definitions:
         type: string
       reporte_mascota:
         $ref: '#/definitions/entity.ReporteMascota'
+    type: object
+  entity.LimiteComparacionUsuario:
+    properties:
+      actualizado_en:
+        type: string
+      id_limite_comparacion:
+        type: string
+      id_usuario:
+        type: string
+      intentos_maximos:
+        description: sube si es pagado
+        type: integer
+      intentos_usados:
+        type: integer
+      usuario:
+        allOf:
+        - $ref: '#/definitions/entity.Usuario'
+        description: Relación
     type: object
   entity.Pelaje:
     properties:
@@ -1317,6 +1389,8 @@ definitions:
         type: string
       foto_perfil:
         type: string
+      foto_portada:
+        type: string
       id_role:
         type: string
       id_usuario:
@@ -1350,6 +1424,73 @@ definitions:
         type: string
       ultimo_ping:
         type: string
+    type: object
+  usecase.CoincidenciaIADTO:
+    properties:
+      coseno:
+        type: number
+      departamento:
+        type: string
+      distancia_km:
+        type: number
+      distrito:
+        type: string
+      estado:
+        type: integer
+      id_especie:
+        type: string
+      id_imagen_mascota:
+        type: string
+      id_reporte_mascota:
+        type: string
+      nombre_mascota:
+        type: string
+      similitud_pct:
+        type: number
+      url_imagen:
+        type: string
+      vlm_coat_match:
+        type: number
+      vlm_face_match:
+        type: number
+      vlm_probabilidad:
+        type: number
+      vlm_razon:
+        type: string
+      vlm_veredicto:
+        type: string
+    type: object
+  usecase.CompararMascotaOutput:
+    properties:
+      coincidencias:
+        items:
+          $ref: '#/definitions/usecase.CoincidenciaIADTO'
+        type: array
+      dimension:
+        type: integer
+      elapsed_ms:
+        type: integer
+      id_intento:
+        type: string
+      intentos_maximos:
+        type: integer
+      intentos_usados:
+        type: integer
+      modelo:
+        type: string
+      vlm_usado:
+        type: boolean
+    type: object
+  usecase.IndexarPendientesOutput:
+    properties:
+      exitosas:
+        type: integer
+      fallidas:
+        type: integer
+      modelo:
+        type: string
+      procesadas:
+        type: integer
     type: object
 host: localhost:8080
 info:
@@ -1728,7 +1869,7 @@ paths:
       - application/json
       description: Crea una nueva especie (Perro, Gato, etc.)
       parameters:
-      - description: Nombre de la especie
+      - description: Nombre e icono_url opcional de la especie
         in: body
         name: req
         required: true
@@ -1775,7 +1916,7 @@ paths:
         name: id
         required: true
         type: string
-      - description: Nuevo nombre
+      - description: Nuevo nombre e icono_url opcional
         in: body
         name: req
         required: true
@@ -1827,6 +1968,72 @@ paths:
       summary: Listar mis reportes guardados
       tags:
       - guardados
+  /api/v1/ia/comparar:
+    post:
+      consumes:
+      - application/json
+      - multipart/form-data
+      description: Acepta application/json (image_url) o multipart/form-data (campo
+        image) y devuelve coincidencias ordenadas por similitud visual (pgvector +
+        filtros SQL/PostGIS + Etapa 2 VLM opcional)
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/usecase.CompararMascotaOutput'
+      security:
+      - ApiKeyAuth: []
+      summary: Buscar mascotas parecidas por foto (IA)
+      tags:
+      - ia
+  /api/v1/ia/cuota:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/entity.LimiteComparacionUsuario'
+      security:
+      - ApiKeyAuth: []
+      summary: Obtener cuota de búsquedas por IA del usuario
+      tags:
+      - ia
+  /api/v1/ia/historial:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/entity.IntentoComparacion'
+            type: array
+      security:
+      - ApiKeyAuth: []
+      summary: Historial de búsquedas por IA del usuario
+      tags:
+      - ia
+  /api/v1/ia/indexar-pendientes:
+    post:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/usecase.IndexarPendientesOutput'
+      security:
+      - ApiKeyAuth: []
+      summary: Indexar imágenes de reportes antiguos sin embedding (Admin)
+      tags:
+      - ia
   /api/v1/moderacion/acciones:
     get:
       description: Devuelve el historial de acciones de moderación con filtros opcionales
@@ -3176,8 +3383,8 @@ paths:
       - application/json
       description: 'Modifica los datos de un reporte existente (Solo autor o Staff).
         Si estado = 1 (encontrado), acepta caracteristicas.condicion_encontrado con
-        valores: deambulando, abandonado, en_riesgo, no_identificado, fallecido. Si estado !=
-        1, se elimina/ignora condicion_encontrado.'
+        valores: deambulando, abandonado, en_riesgo, no_identificado, fallecido. Si
+        estado != 1, se elimina/ignora condicion_encontrado.'
       parameters:
       - description: ID del reporte
         in: path

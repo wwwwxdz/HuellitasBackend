@@ -271,6 +271,9 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.FotoPerfil != nil {
 		usuario.FotoPerfil = *req.FotoPerfil
 	}
+	if req.FotoPortada != nil {
+		usuario.FotoPortada = *req.FotoPortada
+	}
 	idUsuarioAutenticado, _ := c.Get("id_usuario")
 	esEdicionPropia := idUsuarioAutenticado != nil && idUsuarioAutenticado.(string) == id
 

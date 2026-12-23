@@ -21,19 +21,20 @@ func NewEspecieHandler(uc usecase.EspecieUseCase) *EspecieHandler {
 // @Tags         maestros
 // @Accept       json
 // @Produce      json
-// @Param        req   body      map[string]string  true  "Nombre de la especie"
+// @Param        req   body      map[string]string  true  "Nombre e icono_url opcional de la especie"
 // @Success      201   {object}  entity.Especie
 // @Router       /api/v1/especies [post]
 func (h *EspecieHandler) Create(c *gin.Context) {
 	var req struct {
-		Nombre string `json:"nombre" binding:"required"`
+		Nombre   string `json:"nombre" binding:"required"`
+		IconoURL string `json:"icono_url"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	especie, err := h.useCase.Create(c.Request.Context(), req.Nombre)
+	especie, err := h.useCase.Create(c.Request.Context(), req.Nombre, req.IconoURL)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -65,13 +66,14 @@ func (h *EspecieHandler) GetAll(c *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Param        id    path      string             true  "ID de la especie"
-// @Param        req   body      map[string]string  true  "Nuevo nombre"
+// @Param        req   body      map[string]string  true  "Nuevo nombre e icono_url opcional"
 // @Success      200   {object}  entity.Especie
 // @Router       /api/v1/especies/{id} [put]
 func (h *EspecieHandler) Update(c *gin.Context) {
 	id := c.Param("id")
 	var req struct {
-		Nombre string `json:"nombre" binding:"required"`
+		Nombre   string  `json:"nombre" binding:"required"`
+		IconoURL *string `json:"icono_url"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -85,6 +87,9 @@ func (h *EspecieHandler) Update(c *gin.Context) {
 	}
 
 	especie.Nombre = req.Nombre
+	if req.IconoURL != nil {
+		especie.IconoURL = *req.IconoURL
+	}
 	if err := h.useCase.Update(c.Request.Context(), especie); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

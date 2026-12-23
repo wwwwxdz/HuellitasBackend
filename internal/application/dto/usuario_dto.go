@@ -23,6 +23,7 @@ type UsuarioPublicoDTO struct {
 	BaneadoHasta  *string      `json:"baneado_hasta,omitempty"`
 	Restricciones []any        `json:"restricciones,omitempty"`
 	FotoPerfil    string       `json:"foto_perfil"`
+	FotoPortada   string       `json:"foto_portada"`
 	Bio           string       `json:"bio"`
 	Activo        bool         `json:"activo"`
 	Latitud       *float64     `json:"latitud,omitempty"`
@@ -66,6 +67,7 @@ type UpdateUsuarioRequest struct {
 	Provincia     *string `json:"provincia"`
 	Distrito      *string `json:"distrito"`
 	FotoPerfil    *string `json:"foto_perfil"`
+	FotoPortada   *string `json:"foto_portada"`
 	Bio           *string `json:"bio"`
 	DNIVerificado *bool  `json:"dni_verificado"`
 	EstaBaneado   *bool  `json:"esta_baneado"`

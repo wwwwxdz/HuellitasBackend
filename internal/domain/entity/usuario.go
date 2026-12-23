@@ -15,6 +15,7 @@ type Usuario struct {
 	Provincia     string      `gorm:"not null;default:''" json:"provincia"`
 	Distrito      string      `gorm:"not null;default:''" json:"distrito"`
 	FotoPerfil    string      `json:"foto_perfil"`
+	FotoPortada   string      `gorm:"column:foto_portada;default:''" json:"foto_portada"`
 	Bio           string      `json:"bio"`
 	DNIVerificado bool        `gorm:"default:false" json:"dni_verificado"`
 	IsVerificado  bool        `gorm:"column:is_verificado;default:false" json:"is_verificado"`

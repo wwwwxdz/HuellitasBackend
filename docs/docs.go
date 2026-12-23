@@ -586,7 +586,7 @@ const docTemplate = `{
                 "summary": "Crear especie",
                 "parameters": [
                     {
-                        "description": "Nombre de la especie",
+                        "description": "Nombre e icono_url opcional de la especie",
                         "name": "req",
                         "in": "body",
                         "required": true,
@@ -630,7 +630,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Nuevo nombre",
+                        "description": "Nuevo nombre e icono_url opcional",
                         "name": "req",
                         "in": "body",
                         "required": true,
@@ -726,6 +726,113 @@ const docTemplate = `{
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/ia/comparar": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Acepta application/json (image_url) o multipart/form-data (campo image) y devuelve coincidencias ordenadas por similitud visual (pgvector + filtros SQL/PostGIS + Etapa 2 VLM opcional)",
+                "consumes": [
+                    "application/json",
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ia"
+                ],
+                "summary": "Buscar mascotas parecidas por foto (IA)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/usecase.CompararMascotaOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/ia/cuota": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ia"
+                ],
+                "summary": "Obtener cuota de búsquedas por IA del usuario",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entity.LimiteComparacionUsuario"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/ia/historial": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ia"
+                ],
+                "summary": "Historial de búsquedas por IA del usuario",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/entity.IntentoComparacion"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/ia/indexar-pendientes": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ia"
+                ],
+                "summary": "Indexar imágenes de reportes antiguos sin embedding (Admin)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/usecase.IndexarPendientesOutput"
                         }
                     }
                 }
@@ -3084,10 +3191,10 @@ const docTemplate = `{
                     "$ref": "#/definitions/dto.ChatUltimoMensajeDTO"
                 },
                 "usuario_dos": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                    "$ref": "#/definitions/dto.UsuarioResumenDTO"
                 },
                 "usuario_uno": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                    "$ref": "#/definitions/dto.UsuarioResumenDTO"
                 }
             }
         },
@@ -4161,6 +4268,9 @@ const docTemplate = `{
                 "foto_perfil": {
                     "type": "string"
                 },
+                "foto_portada": {
+                    "type": "string"
+                },
                 "id_role": {
                     "description": "ID del nuevo rol a asignar",
                     "type": "string"
@@ -4322,6 +4432,9 @@ const docTemplate = `{
                 "foto_perfil": {
                     "type": "string"
                 },
+                "foto_portada": {
+                    "type": "string"
+                },
                 "id_role": {
                     "type": "string"
                 },
@@ -4360,6 +4473,20 @@ const docTemplate = `{
                     "$ref": "#/definitions/dto.RoleDTO"
                 },
                 "telefono": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.UsuarioResumenDTO": {
+            "type": "object",
+            "properties": {
+                "foto_perfil": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "nombre": {
                     "type": "string"
                 }
             }
@@ -4483,6 +4610,32 @@ const docTemplate = `{
                 }
             }
         },
+        "entity.CoincidenciaComparacion": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_coincidencia": {
+                    "type": "string"
+                },
+                "id_intento": {
+                    "type": "string"
+                },
+                "id_reporte_mascota_coincidente": {
+                    "type": "string"
+                },
+                "puntaje_similitud": {
+                    "type": "number"
+                },
+                "reporte_mascota_coincidente": {
+                    "$ref": "#/definitions/entity.ReporteMascota"
+                },
+                "revisado_por_usuario": {
+                    "type": "boolean"
+                }
+            }
+        },
         "entity.Especie": {
             "type": "object",
             "properties": {
@@ -4490,6 +4643,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "creado_en": {
+                    "type": "string"
+                },
+                "icono_url": {
                     "type": "string"
                 },
                 "id_especie": {
@@ -4541,6 +4697,41 @@ const docTemplate = `{
                 }
             }
         },
+        "entity.IntentoComparacion": {
+            "type": "object",
+            "properties": {
+                "coincidencias": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/entity.CoincidenciaComparacion"
+                    }
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "estado": {
+                    "description": "pendiente | procesando | completado | fallido",
+                    "type": "string"
+                },
+                "id_intento_comparacion": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "imagen_subida": {
+                    "type": "string"
+                },
+                "usuario": {
+                    "description": "Relaciones",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entity.Usuario"
+                        }
+                    ]
+                }
+            }
+        },
         "entity.LikeReporte": {
             "type": "object",
             "properties": {
@@ -4555,6 +4746,35 @@ const docTemplate = `{
                 },
                 "reporte_mascota": {
                     "$ref": "#/definitions/entity.ReporteMascota"
+                }
+            }
+        },
+        "entity.LimiteComparacionUsuario": {
+            "type": "object",
+            "properties": {
+                "actualizado_en": {
+                    "type": "string"
+                },
+                "id_limite_comparacion": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "intentos_maximos": {
+                    "description": "sube si es pagado",
+                    "type": "integer"
+                },
+                "intentos_usados": {
+                    "type": "integer"
+                },
+                "usuario": {
+                    "description": "Relación",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/entity.Usuario"
+                        }
+                    ]
                 }
             }
         },
@@ -4932,6 +5152,9 @@ const docTemplate = `{
                 "foto_perfil": {
                     "type": "string"
                 },
+                "foto_portada": {
+                    "type": "string"
+                },
                 "id_role": {
                     "type": "string"
                 },
@@ -4980,6 +5203,108 @@ const docTemplate = `{
                 },
                 "ultimo_ping": {
                     "type": "string"
+                }
+            }
+        },
+        "usecase.CoincidenciaIADTO": {
+            "type": "object",
+            "properties": {
+                "coseno": {
+                    "type": "number"
+                },
+                "departamento": {
+                    "type": "string"
+                },
+                "distancia_km": {
+                    "type": "number"
+                },
+                "distrito": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "integer"
+                },
+                "id_especie": {
+                    "type": "string"
+                },
+                "id_imagen_mascota": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "nombre_mascota": {
+                    "type": "string"
+                },
+                "similitud_pct": {
+                    "type": "number"
+                },
+                "url_imagen": {
+                    "type": "string"
+                },
+                "vlm_coat_match": {
+                    "type": "number"
+                },
+                "vlm_face_match": {
+                    "type": "number"
+                },
+                "vlm_probabilidad": {
+                    "type": "number"
+                },
+                "vlm_razon": {
+                    "type": "string"
+                },
+                "vlm_veredicto": {
+                    "type": "string"
+                }
+            }
+        },
+        "usecase.CompararMascotaOutput": {
+            "type": "object",
+            "properties": {
+                "coincidencias": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/usecase.CoincidenciaIADTO"
+                    }
+                },
+                "dimension": {
+                    "type": "integer"
+                },
+                "elapsed_ms": {
+                    "type": "integer"
+                },
+                "id_intento": {
+                    "type": "string"
+                },
+                "intentos_maximos": {
+                    "type": "integer"
+                },
+                "intentos_usados": {
+                    "type": "integer"
+                },
+                "modelo": {
+                    "type": "string"
+                },
+                "vlm_usado": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "usecase.IndexarPendientesOutput": {
+            "type": "object",
+            "properties": {
+                "exitosas": {
+                    "type": "integer"
+                },
+                "fallidas": {
+                    "type": "integer"
+                },
+                "modelo": {
+                    "type": "string"
+                },
+                "procesadas": {
+                    "type": "integer"
                 }
             }
         }

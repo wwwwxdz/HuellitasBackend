@@ -80,6 +80,7 @@ Tabla principal de autenticación y perfil de usuario.
 | provincia | text | DEFAULT '' | Provincia |
 | distrito | text | DEFAULT '' | Distrito del usuario |
 | foto_perfil | text | NULL | URL de foto de perfil |
+| foto_portada | text | NULL | URL de imagen de portada del perfil |
 | bio | text | NULL | Descripción del usuario |
 | dni_verificado | boolean | DEFAULT false | Si verificó su identidad |
 | is_verificado | boolean | DEFAULT false | Si el usuario está verificado por el sistema |
@@ -146,6 +147,7 @@ Define los tipos generales de animales soportados.
 |---|---|---|---|
 | id_especie | uuid | PK | ID único generado (UUID v4) |
 | nombre | text | NOT NULL, UNIQUE | Perro, Gato, Ave, etc. |
+| icono_url | text | NULL | URL del ícono/ilustración SVG o PNG de la especie |
 | creado_en | timestamp | AUTO | Fecha de creación |
 | actualizado_en | timestamp | AUTO | Fecha de actualización |
 

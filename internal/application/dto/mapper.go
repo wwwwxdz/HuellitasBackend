@@ -137,6 +137,7 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		BaneadoHasta:  baneadoHasta,
 		Restricciones: restricciones,
 		FotoPerfil:    u.FotoPerfil,
+		FotoPortada:   u.FotoPortada,
 		Bio:           u.Bio,
 		Activo:        activo,
 		CreadoEn:      u.CreadoEn.Format("Jan 02, 2006"),
@@ -179,6 +180,14 @@ func ToImagenMascotaDTO(i entity.ImagenMascota) ImagenMascotaDTO {
 	}
 }
 
+func ToUsuarioResumenDTO(u entity.Usuario) UsuarioResumenDTO {
+	return UsuarioResumenDTO{
+		IDUsuario:  u.IDUsuario,
+		Nombre:     u.Nombre,
+		FotoPerfil: u.FotoPerfil,
+	}
+}
+
 func ToChatDTO(c *entity.Chat) *ChatDTO {
 	if c == nil || c.IDChat == "" {
 		return nil
@@ -198,8 +207,8 @@ func ToChatDTO(c *entity.Chat) *ChatDTO {
 	return &ChatDTO{
 		IDChat:          c.IDChat,
 		CreadoEn:        c.CreadoEn,
-		UsuarioUno:      ToUsuarioPublicoDTO(c.UsuarioUno),
-		UsuarioDos:      ToUsuarioPublicoDTO(c.UsuarioDos),
+		UsuarioUno:      ToUsuarioResumenDTO(c.UsuarioUno),
+		UsuarioDos:      ToUsuarioResumenDTO(c.UsuarioDos),
 		UltimoMensaje:   ultimoMensaje,
 		MensajesSinLeer: c.MensajesSinLeer,
 	}
@@ -286,7 +295,7 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Latitud:          dto.Latitud,
 		Longitud:         dto.Longitud,
 		ImagenPrincipal:  dto.ImagenPrincipal,
-		Usuario:          dto.Usuario,
+		Usuario:          ToUsuarioResumenDTO(r.Usuario),
 		Imagenes:         dto.Imagenes,
 		TotalComentarios: r.TotalComentarios,
 		TotalLikes:       r.TotalLikes,
@@ -479,6 +488,68 @@ func ToReporteMascotaCardDTOList(reportes []entity.ReporteMascota) []ReporteMasc
 	dtos := make([]ReporteMascotaCardDTO, len(reportes))
 	for i, r := range reportes {
 		dtos[i] = ToReporteMascotaCardDTO(r)
+	}
+	return dtos
+}
+
+func ToReporteMascotaFeedDTO(r entity.ReporteMascota) ReporteMascotaFeedDTO {
+	const maxImagenesFeed = 6
+	imagenes := make([]string, 0, min(len(r.Imagenes), maxImagenesFeed))
+	for _, img := range r.Imagenes {
+		if img.URL != "" {
+			imagenes = append(imagenes, img.URL)
+			if len(imagenes) == maxImagenesFeed {
+				break
+			}
+		}
+	}
+
+	collar := r.Collar != nil && *r.Collar
+	collarColor := ""
+	if collar && r.CollarColor != nil {
+		collarColor = *r.CollarColor
+	}
+	recompensa := r.Recompensa != nil && *r.Recompensa
+	montoRecompensa := 0.0
+	if recompensa {
+		montoRecompensa = r.MontoRecompensa
+	}
+
+	// Si hay distrito, no hace falta mandar la dirección larga en el feed
+	ubicacion := ""
+	if r.Distrito == "" {
+		ubicacion = r.Direccion
+	}
+
+	return ReporteMascotaFeedDTO{
+		IDReporteMascota:    r.IDReporteMascota,
+		Nombre:              r.Nombre,
+		Estado:              r.Estado,
+		Ubicacion:           ubicacion,
+		Provincia:           r.Provincia,
+		Distrito:            r.Distrito,
+		Descripcion:         r.Descripcion,
+		CreadoEn:            r.CreadoEn,
+		Usuario:             ToUsuarioResumenDTO(r.Usuario),
+		Imagenes:            imagenes,
+		TotalLikes:          r.TotalLikes,
+		LikedPorUsuario:     r.LikedPorUsuario,
+		TotalComentarios:    r.TotalComentarios,
+		TotalCompartidos:    r.TotalCompartidos,
+		EstaCompartido:      r.EstaCompartido,
+		CompartidoPorID:     r.CompartidoPorID,
+		CompartidoPorNombre: r.CompartidoPorNombre,
+		Collar:              collar,
+		CollarColor:         collarColor,
+		Recompensa:          recompensa,
+		MontoRecompensa:     montoRecompensa,
+	}
+}
+
+func ToReporteMascotaFeedDTOList(reportes []entity.ReporteMascota) []ReporteMascotaFeedDTO {
+	dtos := make([]ReporteMascotaFeedDTO, len(reportes))
+	for i, r := range reportes {
+		dtos[i] = ToReporteMascotaFeedDTO(r)
 	}
 	return dtos
 }

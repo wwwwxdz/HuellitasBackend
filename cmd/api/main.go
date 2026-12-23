@@ -112,6 +112,11 @@ func main() {
 		log.Printf("Warning: no se pudo añadir la columna ultimo_cambio_nombre: %v", err)
 	}
 
+	// Asegurar columna foto_portada en la tabla usuarios
+	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto_portada text DEFAULT ''").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna foto_portada: %v", err)
+	}
+
 	// Asegurar tabla registro_usos para auditoría
 	_ = db.Exec(`
 		CREATE TABLE IF NOT EXISTS registro_usos (
@@ -139,6 +144,7 @@ func main() {
 	}
 
 	// Asegurar especies por defecto (Solo Perro, Gato y Otro)
+	_ = db.Exec("ALTER TABLE especies ADD COLUMN IF NOT EXISTS icono_url text DEFAULT ''").Error
 	_ = db.Exec(`
 		INSERT INTO especies (id_especie, nombre)
 		VALUES 

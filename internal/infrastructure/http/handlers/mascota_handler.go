@@ -200,9 +200,12 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 	}
 
 	var data interface{}
-	if c.Query("view") == "card" {
+	switch c.Query("view") {
+	case "card":
 		data = dto.ToReporteMascotaCardDTOList(reportes)
-	} else {
+	case "feed":
+		data = dto.ToReporteMascotaFeedDTOList(reportes)
+	default:
 		data = dto.ToReporteMascotaSimplificadoDTOList(reportes)
 	}
 
@@ -348,8 +351,18 @@ func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 		return
 	}
 
+	var data interface{}
+	switch c.Query("view") {
+	case "card":
+		data = dto.ToReporteMascotaCardDTOList(reportes)
+	case "feed":
+		data = dto.ToReporteMascotaFeedDTOList(reportes)
+	default:
+		data = dto.ToReporteMascotaSimplificadoDTOList(reportes)
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"data":     dto.ToReporteMascotaSimplificadoDTOList(reportes),
+		"data":     data,
 		"total":    total,
 		"page":     page,
 		"limit":    limit,
