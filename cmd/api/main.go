@@ -375,7 +375,8 @@ func main() {
 	iaHandler := handlers.NewIAHandler(iaUC)
 
 	fbPublisher := service.NewFacebookService()
-	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo, fbPublisher, iaUC)
+	cloudinaryService := service.NewCloudinaryService()
+	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo, fbPublisher, iaUC, cloudinaryService)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	likeRepo := persistence.NewPostgresLikeRepository(db)

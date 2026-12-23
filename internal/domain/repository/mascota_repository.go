@@ -93,6 +93,7 @@ type ReporteMascotaRepository interface {
 	DeleteBulk(ctx context.Context, ids []string) error
 	HardDelete(ctx context.Context, id string) error
 	HardDeleteBulk(ctx context.Context, ids []string) error
+	GetImageURLsByReportIDs(ctx context.Context, ids []string) ([]string, error)
 	IncrementarComentarios(ctx context.Context, id string) error
 	DecrementarComentarios(ctx context.Context, id string) error
 	IncrementarLikes(ctx context.Context, id string) error

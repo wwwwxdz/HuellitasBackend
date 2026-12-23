@@ -347,6 +347,47 @@ func (r *postgresReporteMascotaRepository) HardDelete(ctx context.Context, id st
 	return r.HardDeleteBulk(ctx, []string{id})
 }
 
+func (r *postgresReporteMascotaRepository) GetImageURLsByReportIDs(ctx context.Context, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	var urls []string
+
+	var reportImgs []string
+	if err := r.db.WithContext(ctx).Model(&entity.ImagenMascota{}).
+		Where("id_reporte_mascota IN ?", ids).
+		Pluck("url", &reportImgs).Error; err == nil {
+		urls = append(urls, reportImgs...)
+	}
+
+	var avistamientoIDs []string
+	if err := r.db.WithContext(ctx).Model(&entity.Avistamiento{}).
+		Where("id_reporte_mascota IN ?", ids).
+		Pluck("id_avistamiento", &avistamientoIDs).Error; err == nil && len(avistamientoIDs) > 0 {
+		var avImgs []string
+		if err := r.db.WithContext(ctx).Model(&entity.ImagenAvistamiento{}).
+			Where("id_avistamiento IN ?", avistamientoIDs).
+			Pluck("url", &avImgs).Error; err == nil {
+			urls = append(urls, avImgs...)
+		}
+	}
+
+	var comentarioIDs []string
+	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
+		Where("id_reporte_mascota IN ?", ids).
+		Pluck("id_comentario", &comentarioIDs).Error; err == nil && len(comentarioIDs) > 0 {
+		var comImgs []string
+		if err := r.db.WithContext(ctx).Model(&entity.ImagenComentario{}).
+			Where("id_comentario IN ?", comentarioIDs).
+			Pluck("url", &comImgs).Error; err == nil {
+			urls = append(urls, comImgs...)
+		}
+	}
+
+	return urls, nil
+}
+
 func (r *postgresReporteMascotaRepository) HardDeleteBulk(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil

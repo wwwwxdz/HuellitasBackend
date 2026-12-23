@@ -38,6 +38,10 @@ type IAIndexer interface {
 	IndexarReporte(ctx context.Context, reporte *entity.ReporteMascota) error
 }
 
+type MediaCleaner interface {
+	DeleteImagesByURLs(ctx context.Context, urls []string)
+}
+
 type reporteMascotaUseCase struct {
 	repo          repository.ReporteMascotaRepository
 	historialRepo repository.HistorialReporteMascotaRepository
@@ -46,6 +50,7 @@ type reporteMascotaUseCase struct {
 	compartirRepo repository.CompartirRepository
 	fbPublisher   FacebookPublisher
 	iaIndexer     IAIndexer
+	mediaCleaner  MediaCleaner
 }
 
 func NewReporteMascotaUseCase(
@@ -56,6 +61,7 @@ func NewReporteMascotaUseCase(
 	compartirRepo repository.CompartirRepository,
 	fbPublisher FacebookPublisher,
 	iaIndexer IAIndexer,
+	mediaCleaner MediaCleaner,
 ) ReporteMascotaUseCase {
 	return &reporteMascotaUseCase{
 		repo:          repo,
@@ -65,6 +71,7 @@ func NewReporteMascotaUseCase(
 		compartirRepo: compartirRepo,
 		fbPublisher:   fbPublisher,
 		iaIndexer:     iaIndexer,
+		mediaCleaner:  mediaCleaner,
 	}
 }
 
@@ -460,31 +467,60 @@ func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string, idUsuari
 		return err
 	}
 
-	// Verificar permisos: Dueño o Staff
-	if rolActual != "admin" && rolActual != "moderator" && reporte.IDUsuario != idUsuarioActual {
+	// Verificar permisos: Dueño, Staff o permiso explícito "reportes:eliminar"
+	tienePermiso := rolActual == "admin" || rolActual == "moderator" || reporte.IDUsuario == idUsuarioActual
+	if !tienePermiso && uc.usuarioRepo != nil {
+		if usuario, uErr := uc.usuarioRepo.GetByID(ctx, idUsuarioActual); uErr == nil && usuario != nil {
+			tienePermiso = usuario.HasPermission("reportes", "eliminar")
+		}
+	}
+	if !tienePermiso {
 		return fmt.Errorf("no tienes permiso para eliminar este reporte")
 	}
 
 	if permanent {
-		return uc.repo.HardDelete(ctx, id)
+		urls, _ := uc.repo.GetImageURLsByReportIDs(ctx, []string{id})
+		if err := uc.repo.HardDelete(ctx, id); err != nil {
+			return err
+		}
+		if uc.mediaCleaner != nil && len(urls) > 0 {
+			go uc.mediaCleaner.DeleteImagesByURLs(context.Background(), urls)
+		}
+		return nil
 	}
 	return uc.repo.Delete(ctx, id)
 }
 
 func (uc *reporteMascotaUseCase) DeleteBulk(ctx context.Context, ids []string, idUsuarioActual string, rolActual string, permanent bool) error {
-	// Verificar permisos para cada uno antes de empezar
-	for _, id := range ids {
-		reporte, err := uc.repo.FindByID(ctx, id)
-		if err != nil {
-			continue // O podrías retornar error si prefieres fallar rápido
+	hasGlobalDelete := rolActual == "admin" || rolActual == "moderator"
+	if !hasGlobalDelete && uc.usuarioRepo != nil {
+		if usuario, uErr := uc.usuarioRepo.GetByID(ctx, idUsuarioActual); uErr == nil && usuario != nil {
+			hasGlobalDelete = usuario.HasPermission("reportes", "eliminar")
 		}
-		if rolActual != "admin" && rolActual != "moderator" && reporte.IDUsuario != idUsuarioActual {
-			return fmt.Errorf("no tienes permiso para eliminar uno de los reportes seleccionados")
+	}
+
+	// Verificar permisos para cada uno antes de empezar
+	if !hasGlobalDelete {
+		for _, id := range ids {
+			reporte, err := uc.repo.FindByID(ctx, id)
+			if err != nil {
+				continue // O podrías retornar error si prefieres fallar rápido
+			}
+			if reporte.IDUsuario != idUsuarioActual {
+				return fmt.Errorf("no tienes permiso para eliminar uno de los reportes seleccionados")
+			}
 		}
 	}
 
 	if permanent {
-		return uc.repo.HardDeleteBulk(ctx, ids)
+		urls, _ := uc.repo.GetImageURLsByReportIDs(ctx, ids)
+		if err := uc.repo.HardDeleteBulk(ctx, ids); err != nil {
+			return err
+		}
+		if uc.mediaCleaner != nil && len(urls) > 0 {
+			go uc.mediaCleaner.DeleteImagesByURLs(context.Background(), urls)
+		}
+		return nil
 	}
 	return uc.repo.DeleteBulk(ctx, ids)
 }
