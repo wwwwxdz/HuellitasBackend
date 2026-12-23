@@ -147,7 +147,7 @@ El backend mantiene **2 hubs WebSocket singleton**:
 2. **`ChatHub`** (`GET /api/v1/chats/:id/ws`):
    - Gestiona mensajes en tiempo real (`mensaje`, `leido`, `error`, `ping`) por sala de chat y también renueva `ultimo_ping` en registro, pong y mensajes entrantes.
 
-El endpoint HTTP `POST /api/v1/auth/heartbeat` sigue existiendo como **fallback** para clientes que no tengan WebSocket abierto.
+El endpoint HTTP `POST /api/v1/auth/heartbeat` sigue existiendo como **fallback** para clientes que no tengan WebSocket abierto. Además, `UpdateUltimoPing` aplica un **throttle en memoria de 60 segundos** por usuario para evitar escrituras redundantes en Supabase.
 
 ### D. Notificaciones Push (FCM)
 El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notificacions`), envía en vivo por `NotificationHub` (WS) y envía notificación push móvil con `FCMService` usando el campo `usuarios.fcm_token`.
@@ -171,8 +171,9 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
   4. Devuelve el mismo `LoginResponse` (`{ "token": "<JWT>", "usuario": { ... } }`).
 
 #### 3. Auto-publicación en Página de Facebook (`FacebookService`)
-- Al crear un reporte (`POST /api/v1/reportes`), si `!esta_archivado` y están configuradas `FB_PAGE_ID` y `FB_PAGE_ACCESS_TOKEN`, `ReporteMascotaUseCase` lanza una goroutine en segundo plano (`publicarEnFacebook`) para no retrasar la respuesta HTTP.
-- Si el reporte tiene imágenes, publica en `POST https://graph.facebook.com/v20.0/{FB_PAGE_ID}/photos` (`url` + `caption`); si no tiene imágenes, publica en `POST https://graph.facebook.com/v20.0/{FB_PAGE_ID}/feed` (`message` + `link`), apuntando al enlace `${FRONTEND_URL}/pets/{id_reporte_mascota}`.
+- Al crear un reporte (`POST /api/v1/reportes`), si `!esta_archivado`, `ReporteMascotaUseCase` lanza una goroutine en segundo plano (`publicarEnFacebook`) para no retrasar la respuesta HTTP.
+- **Modo Webhook (`FB_WEBHOOK_URL`):** Si está configurada (ej. escenario en **Make.com** mientras la app de Meta no tenga Verificación del Negocio), envía un `POST` JSON con `id_reporte_mascota`, `estado`, `nombre`, `mensaje`, `caption`, `link`, `imagen_principal`, `imagenes[]` y `fotos[]` (`[{"url": "..."}]`) para publicar en el muro con todas las imágenes.
+- **Modo Graph API directo (`FB_PAGE_ID` + `FB_PAGE_ACCESS_TOKEN`):** Si `FB_WEBHOOK_URL` está vacío, publica directamente en `POST https://graph.facebook.com/v20.0/{FB_PAGE_ID}/feed` (subiendo primero cada imagen con `published=false` a `/{FB_PAGE_ID}/photos` y adjuntándolas con `attached_media[...]`), apuntando a `${FRONTEND_URL}/pets/{id_reporte_mascota}`.
 - **Qué necesita saber el Frontend:**
   - Para **Login social**: el front solo obtiene el `access_token` del usuario (SDK de Google o Facebook) y lo envía a `POST /api/v1/auth/google` o `POST /api/v1/auth/facebook`, guardando el `token` JWT devuelto igual que en el login normal.
   - Para **Auto-publicación en Página**: el front **no envía ni guarda nada extra** (`FB_PAGE_ID` y `FB_PAGE_ACCESS_TOKEN` viven únicamente en el backend); basta con crear el reporte normal vía `POST /api/v1/reportes`.
@@ -210,11 +211,10 @@ Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`, `MaxAge: 24
 
 ---
 
-## 6. Infraestructura, Variables de Entorno y Despliegue (Dokploy)
+## 6. Infraestructura, Variables de Entorno y Despliegue (Render / Supabase / Netlify → Dokploy)
 
-- **Backend (`huellitas`):** Docker en Dokploy (`PORT=8081`).
-- **Base de Datos (`supabase`):** Stack Docker Compose separado en Dokploy (PostgreSQL 17, Studio, Kong, GoTrue, PostgREST, Realtime, Storage, Supavisor).
-- **Frontends web:** Desplegados en Netlify.
+- **Entorno actual:** Backend Go en **Render**, Base de Datos **PostgreSQL + PostGIS + `pgvector` en Supabase Cloud**, Frontends en **Netlify**, y puente temporal de Facebook en **Make.com** (`FB_WEBHOOK_URL`).
+- **Despliegue objetivo (producción unificada):** **Dokploy** (Frontend con dominio propio + Backend Go + `HuellitasIA` en Rust por red interna Docker + Postgres con `pgvector`/PostGIS).
 - **Variables de entorno del Backend:**
   - `DATABASE_URL` (conexión PostgreSQL; en Dokploy, al estar en contenedores separados, apuntar al puerto expuesto del host/VPS, ej. `172.17.0.1:5432` o IP pública).
   - `PORT` (`8081` en producción y `.env` local; default `8080` en código).
@@ -222,7 +222,7 @@ Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`, `MaxAge: 24
   - `JWT_SECRET` (firma de tokens JWT).
   - `RESEND_API_KEY`, `RESEND_FROM` (correo transaccional).
   - `GOOGLE_CLIENT_ID` (opcional; valida audiencia `aud` en `POST /api/v1/auth/google`).
-  - `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`, `FRONTEND_URL` (publicación automática en la Página de Facebook al crear reportes).
+  - `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`, `FRONTEND_URL`, `FB_WEBHOOK_URL` (publicación automática en la Página de Facebook al crear reportes; si `FB_WEBHOOK_URL` está definida, envía el JSON a Make.com/Zapier en lugar de usar Graph API directo).
   - `IA_SERVICE_URL`, `IA_API_KEY` (conexión interna hacia el microservicio Rust `HuellitasIA` para embeddings `pgvector` y Etapa 2 VLM).
   - `CLOUDINARY_URL` (presente en `.env`, pero no consumida por el código Go actual).
 

@@ -10,7 +10,7 @@ type CreateReporteMascotaRequest struct {
 	IDTamanio                 *string `json:"id_tamanio,omitempty"`
 	IDPelaje                  *string `json:"id_pelaje,omitempty"`
 	Nombre                    string                 `json:"nombre" example:"Fido"`
-	Caracteristicas           map[string]interface{} `json:"caracteristicas" binding:"required"` // JSONB dinámico. Opcional si estado=1 (encontrado): condicion_encontrado ("deambulando" | "abandonado" | "en_riesgo" | "no_identificado")
+	Caracteristicas           map[string]interface{} `json:"caracteristicas" binding:"required"` // JSONB dinámico. Opcional si estado=1 (encontrado): condicion_encontrado ("deambulando" | "abandonado" | "en_riesgo" | "no_identificado" | "fallecido")
 	Descripcion               string                 `json:"descripcion" example:"Se perdió cerca del parque"`
 	Latitud                   float64 `json:"latitud" example:"-12.046374"`
 	Longitud                  float64 `json:"longitud" example:"-77.042793"`
@@ -37,7 +37,7 @@ type UpdateReporteMascotaRequest struct {
 	IDTamanio                 *string `json:"id_tamanio,omitempty"`
 	IDPelaje                  *string `json:"id_pelaje,omitempty"`
 	Nombre                    string                 `json:"nombre" example:"Fido"`
-	Caracteristicas           map[string]interface{} `json:"caracteristicas"` // JSONB dinámico. Opcional si estado=1 (encontrado): condicion_encontrado ("deambulando" | "abandonado" | "en_riesgo" | "no_identificado"). Si estado!=1 se elimina.
+	Caracteristicas           map[string]interface{} `json:"caracteristicas"` // JSONB dinámico. Opcional si estado=1 (encontrado): condicion_encontrado ("deambulando" | "abandonado" | "en_riesgo" | "no_identificado" | "fallecido"). Si estado!=1 se elimina.
 	Descripcion               string                 `json:"descripcion" example:"Se alcanzó a ver por el mercado"`
 	Estado                    int     `json:"estado" example:"2"` // 1=encontrado 2=perdido 3=avistado 4=reunido 5=adopcion
 	Latitud                   float64 `json:"latitud" example:"-12.046374"`

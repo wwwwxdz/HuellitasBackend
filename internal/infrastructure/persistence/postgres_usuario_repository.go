@@ -5,19 +5,26 @@ import (
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
+const ultimoPingThrottle = 60 * time.Second
 
 type postgresUsuarioRepository struct {
-	db *gorm.DB
+	db         *gorm.DB
+	pingMu     sync.Mutex
+	lastPingAt map[string]time.Time
 }
 
 func NewPostgresUsuarioRepository(db *gorm.DB) repository.UsuarioRepository {
-	return &postgresUsuarioRepository{db}
+	return &postgresUsuarioRepository{
+		db:         db,
+		lastPingAt: make(map[string]time.Time),
+	}
 }
 
 func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.Usuario) error {
@@ -303,12 +310,33 @@ func (r *postgresUsuarioRepository) RemoveRestriccion(ctx context.Context, id st
 
 
 func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id string) error {
-	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+	now := time.Now().UTC()
+
+	r.pingMu.Lock()
+	if last, ok := r.lastPingAt[id]; ok && now.Sub(last) < ultimoPingThrottle {
+		r.pingMu.Unlock()
+		return nil
+	}
+	r.lastPingAt[id] = now
+	r.pingMu.Unlock()
+
+	err := r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", id).
-		UpdateColumn("ultimo_ping", time.Now().UTC()).Error
+		UpdateColumn("ultimo_ping", now).Error
+	if err != nil {
+		// Si falla la BD, revertimos la marca en memoria para permitir reintento
+		r.pingMu.Lock()
+		delete(r.lastPingAt, id)
+		r.pingMu.Unlock()
+	}
+	return err
 }
 
 func (r *postgresUsuarioRepository) ClearUltimoPing(ctx context.Context, id string) error {
+	r.pingMu.Lock()
+	delete(r.lastPingAt, id)
+	r.pingMu.Unlock()
+
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", id).
 		Update("ultimo_ping", nil).Error

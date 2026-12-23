@@ -207,7 +207,7 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | id_tamanio | uuid | FK → tamanios, NULL | Tamaño de la mascota |
 | id_pelaje | uuid | FK → pelajes, NULL | Pelaje de la mascota |
 | nombre | text | NULL | Nombre de la mascota |
-| caracteristicas | jsonb | NOT NULL | Datos físicos y adicionales (sexo, tamanio, color, pelo, etc.). Campo opcional `condicion_encontrado` (string, solo aplica si `estado = 1` / encontrado): `deambulando`, `abandonado`, `en_riesgo`, `no_identificado` |
+| caracteristicas | jsonb | NOT NULL | Datos físicos y adicionales (sexo, tamanio, color, pelo, etc.). Campo opcional `condicion_encontrado` (string, solo aplica si `estado = 1` / encontrado): `deambulando`, `abandonado`, `en_riesgo`, `no_identificado`, `fallecido` |
 | descripcion | text | NULL | Descripción detallada |
 | estado | bigint | DEFAULT 2 | 1=encontrado, 2=perdido, 3=avistado, 4=reunido, 5=adopcion |
 | latitud | numeric | NULL | Coordenada de latitud |

@@ -19,6 +19,7 @@ var condicionesEncontradoPermitidas = map[string]struct{}{
 	"abandonado":      {},
 	"en_riesgo":       {},
 	"no_identificado": {},
+	"fallecido":       {},
 }
 
 // sanitizarCondicionEncontrado valida y normaliza caracteristicas.condicion_encontrado.
@@ -35,13 +36,13 @@ func sanitizarCondicionEncontrado(caracteristicas map[string]interface{}, estado
 		} else {
 			valor, ok := raw.(string)
 			if !ok {
-				return nil, fmt.Errorf("caracteristicas.condicion_encontrado debe ser un texto válido: deambulando, abandonado, en_riesgo o no_identificado")
+				return nil, fmt.Errorf("caracteristicas.condicion_encontrado debe ser un texto válido: deambulando, abandonado, en_riesgo, no_identificado o fallecido")
 			}
 			slug := strings.TrimSpace(valor)
 			if slug == "" {
 				delete(caracteristicas, "condicion_encontrado")
 			} else if _, valido := condicionesEncontradoPermitidas[slug]; !valido {
-				return nil, fmt.Errorf("valor inválido para caracteristicas.condicion_encontrado (%q). Valores permitidos: deambulando, abandonado, en_riesgo, no_identificado", slug)
+				return nil, fmt.Errorf("valor inválido para caracteristicas.condicion_encontrado (%q). Valores permitidos: deambulando, abandonado, en_riesgo, no_identificado, fallecido", slug)
 			} else {
 				caracteristicas["condicion_encontrado"] = slug
 			}
@@ -235,7 +236,7 @@ func (h *ReporteMascotaHandler) GetByID(c *gin.Context) {
 
 // Update godoc
 // @Summary      Actualizar reporte
-// @Description  Modifica los datos de un reporte existente (Solo autor o Staff). Si estado = 1 (encontrado), acepta caracteristicas.condicion_encontrado con valores: deambulando, abandonado, en_riesgo, no_identificado. Si estado != 1, se elimina/ignora condicion_encontrado.
+// @Description  Modifica los datos de un reporte existente (Solo autor o Staff). Si estado = 1 (encontrado), acepta caracteristicas.condicion_encontrado con valores: deambulando, abandonado, en_riesgo, no_identificado, fallecido. Si estado != 1, se elimina/ignora condicion_encontrado.
 // @Tags         reportes
 // @Accept       json
 // @Produce      json

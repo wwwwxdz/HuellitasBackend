@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,15 +15,16 @@ import (
 	"time"
 )
 
-// FacebookService publica reportes automáticamente en la página de Facebook vía Graph API.
+// FacebookService publica reportes automáticamente en la página de Facebook (vía Webhook Make/Zapier si FB_WEBHOOK_URL está definida, o vía Graph API directo).
 type FacebookService struct {
 	pageID      string
 	accessToken string
 	frontendURL string
+	webhookURL  string
 	client      *http.Client
 }
 
-// NewFacebookService construye el publicador leyendo FB_PAGE_ID, FB_PAGE_ACCESS_TOKEN y FRONTEND_URL.
+// NewFacebookService construye el publicador leyendo FB_WEBHOOK_URL, FB_PAGE_ID, FB_PAGE_ACCESS_TOKEN y FRONTEND_URL.
 func NewFacebookService() *FacebookService {
 	frontendURL := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")
 	if frontendURL == "" {
@@ -33,30 +35,87 @@ func NewFacebookService() *FacebookService {
 		pageID:      strings.TrimSpace(os.Getenv("FB_PAGE_ID")),
 		accessToken: strings.TrimSpace(os.Getenv("FB_PAGE_ACCESS_TOKEN")),
 		frontendURL: frontendURL,
+		webhookURL:  strings.TrimSpace(os.Getenv("FB_WEBHOOK_URL")),
 		client:      &http.Client{Timeout: 20 * time.Second},
 	}
 }
 
 // PublishReporte publica el reporte en la página de Facebook con todas sus imágenes (o solo texto si no tiene).
 func (s *FacebookService) PublishReporte(ctx context.Context, reporte *entity.ReporteMascota) error {
-	if s.pageID == "" || s.accessToken == "" || reporte == nil {
+	if reporte == nil {
 		return nil
 	}
 
 	mensaje := s.buildMensaje(reporte)
 	enlace := fmt.Sprintf("%s/pets/%s", s.frontendURL, reporte.IDReporteMascota)
 	caption := fmt.Sprintf("%s\n\n🔗 Ver detalles y ayudar: %s", mensaje, enlace)
-
 	imageURLs := s.collectImageURLs(reporte.Imagenes)
 
-	switch len(imageURLs) {
-	case 0:
-		return s.publishTextFeed(ctx, reporte.IDReporteMascota, mensaje, enlace)
-	case 1:
-		return s.publishSinglePhoto(ctx, reporte.IDReporteMascota, imageURLs[0], caption)
-	default:
-		return s.publishMultiPhotoFeed(ctx, reporte.IDReporteMascota, imageURLs, caption, mensaje, enlace)
+	// Si está configurado un webhook (ej. Make.com / Zapier), delegamos allí para evitar restricciones de app en desarrollo.
+	if s.webhookURL != "" {
+		return s.publishViaWebhook(ctx, reporte, mensaje, caption, enlace, imageURLs)
 	}
+
+	if s.pageID == "" || s.accessToken == "" {
+		return nil
+	}
+
+	if len(imageURLs) == 0 {
+		return s.publishTextFeed(ctx, reporte.IDReporteMascota, mensaje, enlace)
+	}
+	return s.publishPhotoFeed(ctx, reporte.IDReporteMascota, imageURLs, caption, mensaje, enlace)
+}
+
+func (s *FacebookService) publishViaWebhook(ctx context.Context, r *entity.ReporteMascota, mensaje, caption, enlace string, imageURLs []string) error {
+	imagenPrincipal := ""
+	if len(imageURLs) > 0 {
+		imagenPrincipal = imageURLs[0]
+	}
+
+	fotos := make([]map[string]string, 0, len(imageURLs))
+	for _, u := range imageURLs {
+		fotos = append(fotos, map[string]string{"url": u})
+	}
+
+	payload := map[string]interface{}{
+		"id_reporte_mascota": r.IDReporteMascota,
+		"estado":             r.Estado,
+		"nombre":             strings.TrimSpace(r.Nombre),
+		"mensaje":            mensaje,
+		"caption":            caption,
+		"link":               enlace,
+		"imagen_principal":   imagenPrincipal,
+		"imagenes":           imageURLs,
+		"fotos":              fotos,
+	}
+
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.webhookURL, bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		log.Printf("[FACEBOOK WEBHOOK] Error enviando reporte %s: %v", r.IDReporteMascota, err)
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		errMsg := fmt.Errorf("webhook status %d: %s", resp.StatusCode, string(body))
+		log.Printf("[FACEBOOK WEBHOOK] Falló reporte %s: %v", r.IDReporteMascota, errMsg)
+		return errMsg
+	}
+
+	log.Printf("[FACEBOOK WEBHOOK] Reporte %s enviado correctamente (%d imágenes)", r.IDReporteMascota, len(imageURLs))
+	return nil
 }
 
 func (s *FacebookService) collectImageURLs(imagenes []entity.ImagenMascota) []string {
@@ -69,22 +128,7 @@ func (s *FacebookService) collectImageURLs(imagenes []entity.ImagenMascota) []st
 	return urls
 }
 
-func (s *FacebookService) publishSinglePhoto(ctx context.Context, idReporte, imageURL, caption string) error {
-	endpoint := fmt.Sprintf("https://graph.facebook.com/v20.0/%s/photos", url.PathEscape(s.pageID))
-	form := url.Values{}
-	form.Set("access_token", s.accessToken)
-	form.Set("url", imageURL)
-	form.Set("caption", caption)
-
-	if _, err := s.postForm(ctx, endpoint, form, idReporte); err != nil {
-		return err
-	}
-
-	log.Printf("[FACEBOOK] Reporte %s publicado con 1 imagen en la página %s", idReporte, s.pageID)
-	return nil
-}
-
-func (s *FacebookService) publishMultiPhotoFeed(ctx context.Context, idReporte string, imageURLs []string, caption, mensaje, enlace string) error {
+func (s *FacebookService) publishPhotoFeed(ctx context.Context, idReporte string, imageURLs []string, caption, mensaje, enlace string) error {
 	mediaIDs := make([]string, 0, len(imageURLs))
 	for _, imgURL := range imageURLs {
 		mediaID, err := s.uploadUnpublishedPhoto(ctx, idReporte, imgURL)
