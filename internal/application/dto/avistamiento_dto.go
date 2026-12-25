@@ -43,6 +43,6 @@ type AvistamientoDTO struct {
 	Estado              int                     `json:"estado"`
 	CreadoEn            time.Time               `json:"creado_en"`
 	ActualizadoEn       time.Time               `json:"actualizado_en"`
-	UsuarioInformante   *UsuarioPublicoDTO      `json:"usuario_informante,omitempty"`
+	UsuarioInformante   *UsuarioResumenDTO      `json:"usuario_informante,omitempty"`
 	Imagenes            []ImagenAvistamientoDTO `json:"imagenes,omitempty"`
 }

@@ -49,6 +49,16 @@ type GuardadoReporteDTO struct {
 	ReporteMascota   ReporteMascotaSimplificadoDTO `json:"reporte_mascota"`
 }
 
+// GuardadoReporteCardDTO versión ligera de guardado para listados rápidos (?view=card).
+type GuardadoReporteCardDTO struct {
+	IDUsuario        string                `json:"id_usuario"`
+	IDReporteMascota string                `json:"id_reporte_mascota"`
+	IDColeccion      *string               `json:"id_coleccion,omitempty"`
+	NombreColeccion  string                `json:"nombre_coleccion,omitempty"`
+	CreadoEn         time.Time             `json:"creado_en"`
+	ReporteMascota   ReporteMascotaCardDTO `json:"reporte_mascota"`
+}
+
 // EstadoGuardadoDTO informa si un reporte está guardado por el usuario autenticado y en qué colección.
 type EstadoGuardadoDTO struct {
 	Guardado    bool    `json:"guardado"`

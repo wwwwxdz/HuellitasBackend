@@ -124,6 +124,29 @@ type UsuarioListResponse struct {
 	Limit   int                 `json:"limit"`
 	HasMore bool                `json:"has_more"`
 }
+
+// UsuarioTablaDTO es un DTO ligero optimizado para listados/tablas de usuarios.
+type UsuarioTablaDTO struct {
+	IDUsuario     string   `json:"id_usuario"`
+	Nombre        string   `json:"nombre"`
+	Email         string   `json:"email"`
+	FotoPerfil    string   `json:"foto_perfil,omitempty"`
+	IDRol         string   `json:"id_role,omitempty"`
+	Role          *RoleDTO `json:"role,omitempty"`
+	Activo        bool     `json:"activo"`
+	EstaBaneado   bool     `json:"esta_baneado"`
+	BaneadoHasta  *string  `json:"baneado_hasta,omitempty"`
+	DNIVerificado bool     `json:"dni_verificado"`
+	CreadoEn      string   `json:"creado_en"`
+}
+
+type UsuarioTablaListResponse struct {
+	Data    []UsuarioTablaDTO `json:"data"`
+	Total   int64             `json:"total"`
+	Page    int               `json:"page"`
+	Limit   int               `json:"limit"`
+	HasMore bool              `json:"has_more"`
+}
 // UsuarioMencionDTO es una estructura ligera para sugerencias de menciones (@).
 type UsuarioMencionDTO struct {
 	IDUsuario  string `json:"id_usuario"`

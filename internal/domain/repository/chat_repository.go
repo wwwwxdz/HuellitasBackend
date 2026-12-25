@@ -37,4 +37,10 @@ type ChatRepository interface {
 
 	// MostrarChat marca el chat como visible para ambos usuarios (usado cuando hay un nuevo mensaje).
 	MostrarChat(ctx context.Context, idChat string) error
+
+	// ExisteBloqueoEntre indica si alguno de los dos usuarios bloqueó al otro.
+	ExisteBloqueoEntre(ctx context.Context, idUno, idDos string) (bool, error)
+
+	// GetUnreadCount devuelve el total global de mensajes sin leer del usuario en sus chats visibles.
+	GetUnreadCount(ctx context.Context, idUsuario string) (int64, error)
 }

@@ -43,14 +43,15 @@ type MediaCleaner interface {
 }
 
 type reporteMascotaUseCase struct {
-	repo          repository.ReporteMascotaRepository
-	historialRepo repository.HistorialReporteMascotaRepository
-	usuarioRepo   repository.UsuarioRepository
-	notifUC       NotificacionUseCase
-	compartirRepo repository.CompartirRepository
-	fbPublisher   FacebookPublisher
-	iaIndexer     IAIndexer
-	mediaCleaner  MediaCleaner
+	repo           repository.ReporteMascotaRepository
+	historialRepo  repository.HistorialReporteMascotaRepository
+	usuarioRepo    repository.UsuarioRepository
+	notifUC        NotificacionUseCase
+	compartirRepo  repository.CompartirRepository
+	fbPublisher    FacebookPublisher
+	iaIndexer      IAIndexer
+	mediaCleaner   MediaCleaner
+	moderacionRepo repository.ModeracionRepository
 }
 
 func NewReporteMascotaUseCase(
@@ -62,16 +63,18 @@ func NewReporteMascotaUseCase(
 	fbPublisher FacebookPublisher,
 	iaIndexer IAIndexer,
 	mediaCleaner MediaCleaner,
+	moderacionRepo repository.ModeracionRepository,
 ) ReporteMascotaUseCase {
 	return &reporteMascotaUseCase{
-		repo:          repo,
-		historialRepo: historialRepo,
-		usuarioRepo:   usuarioRepo,
-		notifUC:       notifUC,
-		compartirRepo: compartirRepo,
-		fbPublisher:   fbPublisher,
-		iaIndexer:     iaIndexer,
-		mediaCleaner:  mediaCleaner,
+		repo:           repo,
+		historialRepo:  historialRepo,
+		usuarioRepo:    usuarioRepo,
+		notifUC:        notifUC,
+		compartirRepo:  compartirRepo,
+		fbPublisher:    fbPublisher,
+		iaIndexer:      iaIndexer,
+		mediaCleaner:   mediaCleaner,
+		moderacionRepo: moderacionRepo,
 	}
 }
 
@@ -252,17 +255,24 @@ func (uc *reporteMascotaUseCase) notificarMenciones(_ context.Context, idActor, 
 		return
 	}
 
+	destinatarios := make([]DestinatarioNotificacion, 0, len(usuarios))
 	for _, u := range usuarios {
 		if u.IDUsuario == idActor {
 			continue
 		}
-		_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
-			IDUsuario:   u.IDUsuario,
-			IDActor:     idActor,
-			Tipo:        "MENCION",
-			Mensaje:     "te mencionó en un reporte",
-			EntidadTipo: entidadTipo,
-			IDEntidad:   idEntidad,
+		destinatarios = append(destinatarios, DestinatarioNotificacion{
+			IDUsuario: u.IDUsuario,
+			FCMToken:  u.FCMToken,
+		})
+	}
+	if len(destinatarios) > 0 {
+		_ = uc.notifUC.CrearNotificacionesEnLote(bgCtx, CrearNotificacionesLoteInput{
+			Destinatarios: destinatarios,
+			IDActor:       idActor,
+			Tipo:          entity.NotifTipoMencion,
+			Mensaje:       "te mencionó en un reporte",
+			EntidadTipo:   entidadTipo,
+			IDEntidad:     idEntidad,
 		})
 	}
 }
@@ -294,25 +304,30 @@ func (uc *reporteMascotaUseCase) notificarUsuariosCercanos(reporte *entity.Repor
 	}
 	mensaje := fmt.Sprintf("%s publicó un reporte de %s cerca de tu zona 🐾", autor.Nombre, nombreMascota)
 
-	// 4. Enviar notificaciones
+	// 4. Enviar notificaciones en lote (1 batch SQL + 1 multicast FCM en bloques de 500)
+	destinatarios := make([]DestinatarioNotificacion, 0, len(usuarios))
 	for _, u := range usuarios {
-		// SEGURIDAD: Evitar que el autor se notifique a sí mismo
 		if u.IDUsuario == reporte.IDUsuario {
 			continue
 		}
-
-		err := uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
-			IDUsuario:   u.IDUsuario,
-			IDActor:     reporte.IDUsuario,
-			Tipo:        "REPORTE_CERCANO",
-			Mensaje:     mensaje,
-			EntidadTipo: "reporte",
-			IDEntidad:   reporte.IDReporteMascota,
+		destinatarios = append(destinatarios, DestinatarioNotificacion{
+			IDUsuario: u.IDUsuario,
+			FCMToken:  u.FCMToken,
 		})
+	}
+	if len(destinatarios) == 0 {
+		return
+	}
 
-		if err != nil {
-			fmt.Printf("ERROR: no se pudo notificar al usuario %s: %v\n", u.IDUsuario, err)
-		}
+	if err := uc.notifUC.CrearNotificacionesEnLote(ctx, CrearNotificacionesLoteInput{
+		Destinatarios: destinatarios,
+		IDActor:       reporte.IDUsuario,
+		Tipo:          entity.NotifTipoReporteCercano,
+		Mensaje:       mensaje,
+		EntidadTipo:   entity.NotifEntidadReporte,
+		IDEntidad:     reporte.IDReporteMascota,
+	}); err != nil {
+		fmt.Printf("ERROR: no se pudieron notificar los usuarios cercanos: %v\n", err)
 	}
 }
 
@@ -486,9 +501,21 @@ func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string, idUsuari
 		if uc.mediaCleaner != nil && len(urls) > 0 {
 			go uc.mediaCleaner.DeleteImagesByURLs(context.Background(), urls)
 		}
-		return nil
+	} else if err := uc.repo.Delete(ctx, id); err != nil {
+		return err
 	}
-	return uc.repo.Delete(ctx, id)
+
+	if reporte.IDUsuario != idUsuarioActual && uc.moderacionRepo != nil {
+		_ = uc.moderacionRepo.Create(ctx, &entity.RegistroModeracion{
+			IDModeracion:       uuid.New().String(),
+			IDUsuarioModerador: idUsuarioActual,
+			Accion:             entity.AccionEliminarPublicacion,
+			TipoObjetivo:       entity.ObjetivoReporte,
+			IDObjetivo:         id,
+			Razon:              "Eliminación directa por moderación",
+		})
+	}
+	return nil
 }
 
 func (uc *reporteMascotaUseCase) DeleteBulk(ctx context.Context, ids []string, idUsuarioActual string, rolActual string, permanent bool) error {
@@ -499,16 +526,18 @@ func (uc *reporteMascotaUseCase) DeleteBulk(ctx context.Context, ids []string, i
 		}
 	}
 
-	// Verificar permisos para cada uno antes de empezar
-	if !hasGlobalDelete {
-		for _, id := range ids {
-			reporte, err := uc.repo.FindByID(ctx, id)
-			if err != nil {
-				continue // O podrías retornar error si prefieres fallar rápido
-			}
-			if reporte.IDUsuario != idUsuarioActual {
+	// Recopilar IDs ajenos para registrar en auditoría si los borra un moderador
+	var moderatedIDs []string
+	for _, id := range ids {
+		reporte, err := uc.repo.FindByID(ctx, id)
+		if err != nil {
+			continue
+		}
+		if reporte.IDUsuario != idUsuarioActual {
+			if !hasGlobalDelete {
 				return fmt.Errorf("no tienes permiso para eliminar uno de los reportes seleccionados")
 			}
+			moderatedIDs = append(moderatedIDs, id)
 		}
 	}
 
@@ -520,9 +549,23 @@ func (uc *reporteMascotaUseCase) DeleteBulk(ctx context.Context, ids []string, i
 		if uc.mediaCleaner != nil && len(urls) > 0 {
 			go uc.mediaCleaner.DeleteImagesByURLs(context.Background(), urls)
 		}
-		return nil
+	} else if err := uc.repo.DeleteBulk(ctx, ids); err != nil {
+		return err
 	}
-	return uc.repo.DeleteBulk(ctx, ids)
+
+	if uc.moderacionRepo != nil {
+		for _, id := range moderatedIDs {
+			_ = uc.moderacionRepo.Create(ctx, &entity.RegistroModeracion{
+				IDModeracion:       uuid.New().String(),
+				IDUsuarioModerador: idUsuarioActual,
+				Accion:             entity.AccionEliminarPublicacion,
+				TipoObjetivo:       entity.ObjetivoReporte,
+				IDObjetivo:         id,
+				Razon:              "Eliminación masiva por moderación",
+			})
+		}
+	}
+	return nil
 }
 
 func (uc *reporteMascotaUseCase) GetStats(ctx context.Context) (*repository.ReportStats, error) {

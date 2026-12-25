@@ -111,9 +111,9 @@ func (uc *avistamientoUseCase) Create(ctx context.Context, idReporte string, idU
 		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   reporte.IDUsuario,
 			IDActor:     idUsuarioInformante,
-			Tipo:        "AVISTAMIENTO",
+			Tipo:        entity.NotifTipoAvistamiento,
 			Mensaje:     fmt.Sprintf("¡%s reportó un nuevo avistamiento de %s!", nombreInformante, nombreMascota),
-			EntidadTipo: "REPORTE",
+			EntidadTipo: entity.NotifEntidadReporte,
 			IDEntidad:   idReporte,
 		})
 	}
@@ -122,7 +122,7 @@ func (uc *avistamientoUseCase) Create(ctx context.Context, idReporte string, idU
 	go uc.notificarUsuariosCercanos(idReporte, idUsuarioInformante, avistamiento.Latitud, avistamiento.Longitud)
 
 	// 6. Mapear a DTO
-	userDTO := uc.toUsuarioPublicoDTO(ctx, idUsuarioInformante)
+	userDTO := uc.toUsuarioResumenDTO(ctx, idUsuarioInformante, entity.Usuario{})
 	return uc.toDTO(avistamiento, userDTO), nil
 }
 
@@ -155,22 +155,30 @@ func (uc *avistamientoUseCase) notificarUsuariosCercanos(idReporte string, idInf
 	}
 	mensaje := fmt.Sprintf("¡%s reportó un avistamiento de %s cerca de tu zona! 🐾", informante.Nombre, nombreMascota)
 
-	// 4. Notificar a cada uno
+	// 4. Notificar en lote (1 batch SQL + 1 multicast FCM en bloques de 500)
+	destinatarios := make([]DestinatarioNotificacion, 0, len(usuarios))
 	for _, u := range usuarios {
 		// SEGURIDAD: Evitar notificar al informante o al creador del reporte (que ya recibe la suya directa)
 		if u.IDUsuario == idInformante || u.IDUsuario == reporte.IDUsuario {
 			continue
 		}
-
-		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
-			IDUsuario:   u.IDUsuario,
-			IDActor:     idInformante,
-			Tipo:        "AVISTAMIENTO_CERCANO",
-			Mensaje:     mensaje,
-			EntidadTipo: "REPORTE",
-			IDEntidad:   idReporte,
+		destinatarios = append(destinatarios, DestinatarioNotificacion{
+			IDUsuario: u.IDUsuario,
+			FCMToken:  u.FCMToken,
 		})
 	}
+	if len(destinatarios) == 0 {
+		return
+	}
+
+	_ = uc.notifUC.CrearNotificacionesEnLote(ctx, CrearNotificacionesLoteInput{
+		Destinatarios: destinatarios,
+		IDActor:       idInformante,
+		Tipo:          entity.NotifTipoAvistamientoCercano,
+		Mensaje:       mensaje,
+		EntidadTipo:   entity.NotifEntidadReporte,
+		IDEntidad:     idReporte,
+	})
 }
 
 func (uc *avistamientoUseCase) GetByReporteID(ctx context.Context, reporteID string) ([]dto.AvistamientoDTO, error) {
@@ -181,7 +189,7 @@ func (uc *avistamientoUseCase) GetByReporteID(ctx context.Context, reporteID str
 
 	dtos := make([]dto.AvistamientoDTO, len(list))
 	for i, item := range list {
-		userDTO := uc.toUsuarioPublicoDTO(ctx, item.IDUsuarioInformante)
+		userDTO := uc.toUsuarioResumenDTO(ctx, item.IDUsuarioInformante, item.UsuarioInformante)
 		dtos[i] = *uc.toDTO(&item, userDTO)
 	}
 
@@ -206,27 +214,21 @@ func (uc *avistamientoUseCase) Delete(ctx context.Context, id string) error {
 	return uc.avistamientoRepo.Delete(ctx, id)
 }
 
-// Helpers de mapeo internos para evitar dependencias
-func (uc *avistamientoUseCase) toUsuarioPublicoDTO(ctx context.Context, idUsuario string) *dto.UsuarioPublicoDTO {
+// Usa el usuario preloaded (evita N+1 SQL) y solo consulta BD si faltara.
+func (uc *avistamientoUseCase) toUsuarioResumenDTO(ctx context.Context, idUsuario string, preloaded entity.Usuario) *dto.UsuarioResumenDTO {
+	if preloaded.IDUsuario != "" {
+		res := dto.ToUsuarioResumenDTO(preloaded)
+		return &res
+	}
 	u, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
 	if err != nil || u == nil {
 		return nil
 	}
-	return &dto.UsuarioPublicoDTO{
-		IDUsuario:    u.IDUsuario,
-		Nombre:       u.Nombre,
-		Email:        u.Email,
-		Telefono:     u.Telefono,
-		Departamento: u.Departamento,
-		Ciudad:       u.Ciudad,
-		Provincia:    u.Provincia,
-		Distrito:     u.Distrito,
-		FotoPerfil:   u.FotoPerfil,
-		Bio:          u.Bio,
-	}
+	res := dto.ToUsuarioResumenDTO(*u)
+	return &res
 }
 
-func (uc *avistamientoUseCase) toDTO(a *entity.Avistamiento, userDTO *dto.UsuarioPublicoDTO) *dto.AvistamientoDTO {
+func (uc *avistamientoUseCase) toDTO(a *entity.Avistamiento, userDTO *dto.UsuarioResumenDTO) *dto.AvistamientoDTO {
 	imgsDTO := make([]dto.ImagenAvistamientoDTO, len(a.Imagenes))
 	for i, img := range a.Imagenes {
 		imgsDTO[i] = dto.ImagenAvistamientoDTO{

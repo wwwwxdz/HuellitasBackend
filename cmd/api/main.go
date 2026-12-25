@@ -132,16 +132,38 @@ func main() {
 	`)
 
 	// Asegurar roles por defecto en la base de datos (evita error de FK usuarios_id_role_fkey)
+	const defaultUserPerms = `[{"vista":"reportes","acciones":["leer","crear"]},{"vista":"comentarios","acciones":["leer","crear"]}]`
 	if err := db.Exec(`
 		INSERT INTO roles (id_role, nombre, slug, descripcion, permisos, color)
 		VALUES 
 			('a0000000-0000-0000-0000-000000000001', 'Administrador', 'admin', 'Acceso total al sistema', '[]'::jsonb, '#ef4444'),
 			('b0000000-0000-0000-0000-000000000003', 'Moderador', 'moderator', 'Gestión de reportes y denuncias', '[]'::jsonb, '#f59e0b'),
-			('c0000000-0000-0000-0000-000000000002', 'Usuario', 'user', 'Usuario estándar de la red', '[]'::jsonb, '#6366f1')
+			('c0000000-0000-0000-0000-000000000002', 'Usuario', 'user', 'Usuario estándar de la red', '` + defaultUserPerms + `'::jsonb, '#6366f1')
 		ON CONFLICT (slug) DO NOTHING
 	`).Error; err != nil {
 		log.Printf("Warning: no se pudieron asegurar los roles por defecto: %v", err)
 	}
+
+	// Si el rol estándar 'user' existía sin permisos ('[]'), otorgar permisos básicos de comunidad
+	_ = db.Exec(`
+		UPDATE roles
+		SET permisos = '` + defaultUserPerms + `'::jsonb
+		WHERE slug = 'user' AND (permisos IS NULL OR permisos = '[]'::jsonb)
+	`).Error
+
+	// Asegurar tabla de configuración del sistema (flags globales como autopublicación en Facebook)
+	_ = db.Exec(`
+		CREATE TABLE IF NOT EXISTS configuracion_sistema (
+			clave TEXT PRIMARY KEY,
+			valor_bool BOOLEAN NOT NULL DEFAULT false,
+			actualizado_en TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+		)
+	`).Error
+	_ = db.Exec(`
+		INSERT INTO configuracion_sistema (clave, valor_bool)
+		VALUES ('facebook_auto_publish', false)
+		ON CONFLICT (clave) DO NOTHING
+	`).Error
 
 	// Asegurar especies por defecto (Solo Perro, Gato y Otro)
 	_ = db.Exec("ALTER TABLE especies ADD COLUMN IF NOT EXISTS icono_url text DEFAULT ''").Error
@@ -300,6 +322,25 @@ func main() {
 		log.Printf("Warning: no se pudo asegurar los índices HNSW de imagen_mascota: %v", err)
 	}
 
+	// Asegurar índices de likes y notificaciones para lecturas O(1) / indexadas
+	if err := db.Exec(`
+		CREATE INDEX IF NOT EXISTS idx_like_reportes_id_reporte ON like_reportes(id_reporte_mascota);
+		CREATE INDEX IF NOT EXISTS idx_like_reportes_usuario_creado ON like_reportes(id_usuario, creado_en DESC);
+		CREATE INDEX IF NOT EXISTS idx_like_comentarios_id_comentario ON like_comentarios(id_comentario);
+		CREATE INDEX IF NOT EXISTS idx_notificacions_dedup_like ON notificacions(id_usuario, id_actor, id_entidad, creado_en DESC) WHERE tipo = 'LIKE';
+		CREATE INDEX IF NOT EXISTS idx_notificacions_usuario_feed ON notificacions(id_usuario, creado_en DESC) WHERE esta_eliminado = false;
+		CREATE INDEX IF NOT EXISTS idx_notificacions_usuario_unread ON notificacions(id_usuario) WHERE leido = false AND esta_eliminado = false;
+		CREATE INDEX IF NOT EXISTS idx_comentario_reportes_raices ON comentario_reportes(id_reporte_mascota, creado_en DESC) WHERE esta_eliminado = false AND id_comentario_padre IS NULL;
+		CREATE INDEX IF NOT EXISTS idx_comentario_reportes_padre ON comentario_reportes(id_comentario_padre, creado_en ASC) WHERE esta_eliminado = false;
+		CREATE INDEX IF NOT EXISTS idx_mensajes_chat_creado ON mensajes(id_chat, creado_en DESC);
+		CREATE INDEX IF NOT EXISTS idx_mensajes_no_leidos ON mensajes(id_chat, id_remitente) WHERE leido = false;
+		CREATE INDEX IF NOT EXISTS idx_chats_usuario_uno ON chats(id_usuario_uno);
+		CREATE INDEX IF NOT EXISTS idx_chats_usuario_dos ON chats(id_usuario_dos);
+		CREATE INDEX IF NOT EXISTS idx_usuario_bloqueados_par ON usuario_bloqueados(id_usuario_que_bloquea, id_usuario_que_es_bloqueado);
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudieron asegurar los índices de likes/notificaciones: %v", err)
+	}
+
 	// Ejecutar scripts SQL de funciones/stored procedures de la carpeta SP
 	sqlFiles, err := filepath.Glob("SP/*.sql")
 	if err != nil {
@@ -371,8 +412,10 @@ func main() {
 	notifUC := usecase.NewNotificacionUseCase(notifRepo, usuarioRepo, fcmService, notifHub)
 	notifHandler := handlers.NewNotificacionHandler(notifUC, notifHub)
 
+	moderacionRepo := persistence.NewPostgresModeracionRepository(db)
+
 	comentarioRepo := persistence.NewPostgresComentarioRepository(db)
-	comentarioUC := usecase.NewComentarioUseCase(comentarioRepo, notifUC, reporteRepo, usuarioRepo)
+	comentarioUC := usecase.NewComentarioUseCase(comentarioRepo, notifUC, reporteRepo, usuarioRepo, moderacionRepo)
 	comentarioHandler := handlers.NewComentarioHandler(comentarioUC)
 
 	iaService := service.NewIAService()
@@ -380,21 +423,22 @@ func main() {
 	iaUC := usecase.NewIAUseCase(iaRepo, usuarioRepo, iaService)
 	iaHandler := handlers.NewIAHandler(iaUC)
 
-	fbPublisher := service.NewFacebookService()
+	fbPublisher := service.NewFacebookService(db)
+	systemConfigHandler := handlers.NewSystemConfigHandler(fbPublisher, usuarioRepo)
 	cloudinaryService := service.NewCloudinaryService()
-	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo, fbPublisher, iaUC, cloudinaryService)
+	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo, fbPublisher, iaUC, cloudinaryService, moderacionRepo)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 
 	likeRepo := persistence.NewPostgresLikeRepository(db)
 	likeUC := usecase.NewLikeUseCase(likeRepo, notifUC, reporteRepo)
-	likeHandler := handlers.NewLikeHandler(likeUC, likeRepo)
+	likeHandler := handlers.NewLikeHandler(likeUC)
 
 	likeComentarioRepo := persistence.NewPostgresLikeComentarioRepository(db)
 	likeComentarioUC := usecase.NewLikeComentarioUseCase(likeComentarioRepo, notifUC, comentarioRepo)
-	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioUC, likeComentarioRepo)
+	likeComentarioHandler := handlers.NewLikeComentarioHandler(likeComentarioUC)
 
 	solicitudDesbaneoRepo := persistence.NewPostgresSolicitudDesbaneoRepository(db)
-	solicitudDesbaneoUC := usecase.NewSolicitudDesbaneoUseCase(solicitudDesbaneoRepo, usuarioRepo)
+	solicitudDesbaneoUC := usecase.NewSolicitudDesbaneoUseCase(solicitudDesbaneoRepo, usuarioRepo, moderacionRepo)
 	solicitudDesbaneoHandler := handlers.NewSolicitudDesbaneoHandler(solicitudDesbaneoUC)
 
 	amistadRepo := persistence.NewPostgresAmistadRepository(db)
@@ -409,12 +453,11 @@ func main() {
 	avistamientoUC := usecase.NewAvistamientoUseCase(avistamientoRepo, reporteRepo, chatRepo, usuarioRepo, notifUC)
 	avistamientoHandler := handlers.NewAvistamientoHandler(avistamientoUC)
 
-	moderacionRepo := persistence.NewPostgresModeracionRepository(db)
 	moderacionUC := usecase.NewModeracionUseCase(moderacionRepo, usuarioRepo, comentarioRepo, reporteRepo)
 	moderacionHandler := handlers.NewModeracionHandler(moderacionUC)
 
 	denunciaRepo := persistence.NewPostgresDenunciaRepository(db)
-	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo, chatRepo, notifUC)
+	denunciaUC := usecase.NewDenunciaUseCase(denunciaRepo, usuarioRepo, reporteRepo, comentarioRepo, chatRepo, notifUC, moderacionRepo)
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	geoProvider := service.NewNominatimService("HuellitasApp/1.0 (contacto: admin@huellitas.com)")
@@ -427,7 +470,7 @@ func main() {
 	coleccionHandler := handlers.NewColeccionHandler(coleccionUC)
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, systemConfigHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

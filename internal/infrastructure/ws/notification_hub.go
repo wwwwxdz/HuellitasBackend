@@ -4,20 +4,45 @@ import (
 	"context"
 	"encoding/json"
 	"mascotas/internal/domain/repository"
+	"net/http"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
-	"net/http"
-
 	"github.com/gorilla/websocket"
 )
+
+// isOriginAllowed replica la política de orígenes permitidos del router HTTP para evitar CSWSH.
+func isOriginAllowed(origin string) bool {
+	if origin == "" {
+		// Clientes nativos (Flutter/móvil) no envían cabecera Origin
+		return true
+	}
+	cleanOrigin := strings.TrimSuffix(origin, "/")
+	if strings.HasPrefix(cleanOrigin, "http://localhost:") ||
+		strings.HasPrefix(cleanOrigin, "http://127.0.0.1:") ||
+		strings.Contains(cleanOrigin, "192.168.") ||
+		strings.HasSuffix(cleanOrigin, ".netlify.app") {
+		return true
+	}
+	if envOrigins := os.Getenv("ALLOWED_ORIGINS"); envOrigins != "" {
+		for _, o := range strings.Split(envOrigins, ",") {
+			allowed := strings.TrimSuffix(strings.TrimSpace(o), "/")
+			if allowed == cleanOrigin || allowed == "*" {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // Upgrader es la configuración compartida para mejorar conexiones HTTP a WebSocket.
 var Upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
 	CheckOrigin: func(r *http.Request) bool {
-		return true // En producción, restringir a dominios permitidos
+		return isOriginAllowed(r.Header.Get("Origin"))
 	},
 }
 
@@ -31,6 +56,13 @@ type NotifClient struct {
 	IDUsuario string
 	Conn      *websocket.Conn
 	Send      chan []byte
+	closeOnce sync.Once
+}
+
+func (c *NotifClient) closeSend() {
+	c.closeOnce.Do(func() {
+		close(c.Send)
+	})
 }
 
 // NotificationHub gestiona las conexiones WebSocket globales por usuario.
@@ -68,7 +100,6 @@ func (h *NotificationHub) Register(c *NotifClient) {
 	repo := h.repo
 	h.mu.Unlock()
 
-	// Marcar como online en la DB si es la primera conexión
 	if repo != nil {
 		_ = repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
 	}
@@ -78,20 +109,76 @@ func (h *NotificationHub) Unregister(c *NotifClient) {
 	h.mu.Lock()
 	isLast := false
 	if conns, ok := h.clients[c.IDUsuario]; ok {
-		delete(conns, c)
+		if _, exists := conns[c]; exists {
+			delete(conns, c)
+			c.closeSend()
+		}
 		if len(conns) == 0 {
 			delete(h.clients, c.IDUsuario)
 			isLast = true
 		}
+	} else {
+		c.closeSend()
 	}
 	repo := h.repo
 	h.mu.Unlock()
 
-	close(c.Send)
-
-	// Si cerró su última pestaña, marcar como offline en la DB
-	if isLast && repo != nil {
+	// Solo marcar offline si tampoco tiene sesiones activas en ChatHub
+	if isLast && repo != nil && !GetChatHub().IsUserConnected(c.IDUsuario) {
 		_ = repo.ClearUltimoPing(context.Background(), c.IDUsuario)
+	}
+}
+
+// DisconnectUser cierra todas las conexiones WebSocket de notificaciones de un usuario (ej. al hacer logout o baneo).
+func (h *NotificationHub) DisconnectUser(idUsuario string) {
+	h.mu.Lock()
+	conns := h.clients[idUsuario]
+	delete(h.clients, idUsuario)
+	for c := range conns {
+		c.closeSend()
+	}
+	h.mu.Unlock()
+
+	for c := range conns {
+		_ = c.Conn.Close()
+	}
+}
+
+// IsConnected indica si el usuario tiene al menos una conexión WebSocket activa.
+func (h *NotificationHub) IsConnected(idUsuario string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.clients[idUsuario]) > 0
+}
+
+// FilterConnected devuelve únicamente los IDs de usuario que tienen sesión WebSocket activa.
+func (h *NotificationHub) FilterConnected(ids []string) []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	connected := make([]string, 0)
+	for _, id := range ids {
+		if len(h.clients[id]) > 0 {
+			connected = append(connected, id)
+		}
+	}
+	return connected
+}
+
+// SendToClient envía un mensaje de forma segura (verificando que el cliente siga registrado bajo RLock).
+func (h *NotificationHub) SendToClient(c *NotifClient, msg NotificacionWSMessage) {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if conns, ok := h.clients[c.IDUsuario]; ok {
+		if _, registered := conns[c]; registered {
+			select {
+			case c.Send <- data:
+			default:
+			}
+		}
 	}
 }
 
@@ -148,14 +235,11 @@ func (c *NotifClient) ReadPump(hub *NotificationHub) {
 		c.Conn.Close()
 	}()
 
-	// Poner un límite mayor para no cortar conexiones lentas o con lag de red.
-	// El WritePump ya envía Pings nativos cada 30s y el browser responde con Pong.
 	c.Conn.SetReadLimit(4096)
-	_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
+	_ = c.Conn.SetReadDeadline(time.Now().Add(75 * time.Second))
 
 	c.Conn.SetPongHandler(func(string) error {
-		// Renovar el deadline cada vez que el cliente responde a nuestro Ping
-		_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
+		_ = c.Conn.SetReadDeadline(time.Now().Add(75 * time.Second))
 		if hub.repo != nil {
 			_ = hub.repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
 		}
@@ -167,13 +251,9 @@ func (c *NotifClient) ReadPump(hub *NotificationHub) {
 		if err != nil {
 			break
 		}
-		// Cualquier mensaje recibido (incluyendo pings de Angular) actúa como un Heartbeat.
-		// Esto actualiza el campo 'ultimo_ping' en la base de datos para marcar al usuario como 'online'.
 		if hub.repo != nil {
 			_ = hub.repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
 		}
-
-		// Renovamos el deadline de lectura
-		_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Minute))
+		_ = c.Conn.SetReadDeadline(time.Now().Add(75 * time.Second))
 	}
 }

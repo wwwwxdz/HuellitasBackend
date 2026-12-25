@@ -7,6 +7,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -144,8 +145,8 @@ func (h *UsuarioHandler) GetAll(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, dto.UsuarioListResponse{
-		Data:    dto.ToUsuarioPublicoDTOList(usuarios),
+	c.JSON(http.StatusOK, dto.UsuarioTablaListResponse{
+		Data:    dto.ToUsuarioTablaDTOList(usuarios),
 		Total:   total,
 		Page:    page,
 		Limit:   limit,
@@ -420,10 +421,11 @@ func (h *UsuarioHandler) RequestCode(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"mensaje": "Código enviado correctamente",
-		"code":    code,
-	})
+	resp := gin.H{"mensaje": "Código enviado correctamente"}
+	if gin.Mode() != gin.ReleaseMode && os.Getenv("APP_ENV") != "production" {
+		resp["code"] = code
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // ResetPasswordWithCode godoc
@@ -472,10 +474,11 @@ func (h *UsuarioHandler) RequestRegisterCode(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"mensaje": "Código de registro enviado correctamente",
-		"code":    code,
-	})
+	resp := gin.H{"mensaje": "Código de registro enviado correctamente"}
+	if gin.Mode() != gin.ReleaseMode && os.Getenv("APP_ENV") != "production" {
+		resp["code"] = code
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // RegisterWithCode godoc

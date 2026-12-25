@@ -62,6 +62,25 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 		},
 	}
 
+	// Completar estado online (ultimo_ping) de ambos participantes
+	var pings []struct {
+		IDUsuario  string     `gorm:"column:id_usuario"`
+		UltimoPing *time.Time `gorm:"column:ultimo_ping"`
+	}
+	if errPing := r.db.WithContext(ctx).
+		Table("usuarios").
+		Select("id_usuario, ultimo_ping").
+		Where("id_usuario IN ?", []string{result.IDUsuarioUno, result.IDUsuarioDos}).
+		Scan(&pings).Error; errPing == nil {
+		for _, p := range pings {
+			if p.IDUsuario == chat.UsuarioUno.IDUsuario {
+				chat.UsuarioUno.UltimoPing = p.UltimoPing
+			} else if p.IDUsuario == chat.UsuarioDos.IDUsuario {
+				chat.UsuarioDos.UltimoPing = p.UltimoPing
+			}
+		}
+	}
+
 	return chat, nil
 }
 
@@ -76,8 +95,8 @@ func (r *postgresChatRepository) GetByID(ctx context.Context, idChat string) (*e
 		return nil, err
 	}
 	
-	// Calcular estado activo para ambos usuarios
-	threshold := time.Now().Add(-2 * time.Minute)
+	// Calcular estado activo para ambos usuarios (umbral unificado de 90s)
+	threshold := time.Now().Add(-90 * time.Second)
 	if chat.UsuarioUno.UltimoPing != nil {
 		chat.UsuarioUno.Activo = chat.UsuarioUno.UltimoPing.After(threshold)
 	}
@@ -228,7 +247,7 @@ func (r *postgresChatRepository) GetMensajes(ctx context.Context, idChat, idUsua
 				Nombre:     res.RemitenteNom,
 				FotoPerfil: remitenteFoto,
 				UltimoPing: res.RemitentePing,
-				Activo:     res.RemitentePing != nil && res.RemitentePing.After(time.Now().Add(-2*time.Minute)),
+				Activo:     res.RemitentePing != nil && res.RemitentePing.After(time.Now().Add(-90*time.Second)),
 			},
 		}
 
@@ -296,4 +315,33 @@ func (r *postgresChatRepository) MostrarChat(ctx context.Context, idChat string)
 			"oculto_por_uno": false,
 			"oculto_por_dos": false,
 		}).Error
+}
+
+func (r *postgresChatRepository) ExisteBloqueoEntre(ctx context.Context, idUno, idDos string) (bool, error) {
+	var exists bool
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT EXISTS(
+			SELECT 1
+			FROM usuario_bloqueados
+			WHERE (id_usuario_que_bloquea = ? AND id_usuario_que_es_bloqueado = ?)
+			   OR (id_usuario_que_bloquea = ? AND id_usuario_que_es_bloqueado = ?)
+		)
+	`, idUno, idDos, idDos, idUno).Scan(&exists).Error
+	return exists, err
+}
+
+func (r *postgresChatRepository) GetUnreadCount(ctx context.Context, idUsuario string) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT COUNT(*)
+		FROM mensajes m
+		JOIN chats c ON c.id_chat = m.id_chat
+		WHERE m.leido = false
+		  AND m.id_remitente <> ?
+		  AND (
+			(c.id_usuario_uno = ? AND c.oculto_por_uno = false)
+			OR (c.id_usuario_dos = ? AND c.oculto_por_dos = false)
+		  )
+	`, idUsuario, idUsuario, idUsuario).Scan(&count).Error
+	return count, err
 }

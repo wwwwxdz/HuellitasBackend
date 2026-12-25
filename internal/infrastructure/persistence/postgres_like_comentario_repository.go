@@ -2,22 +2,16 @@ package persistence
 
 import (
 	"context"
-	"mascotas/internal/domain/entity"
+	"mascotas/internal/domain/repository"
 
 	"gorm.io/gorm"
 )
-
-type LikeComentarioRepository interface {
-	Toggle(ctx context.Context, idUsuario, idComentario string) (liked bool, total int64, err error)
-	Count(ctx context.Context, idComentario string) (int64, error)
-	UsuarioDioLike(ctx context.Context, idUsuario, idComentario string) (bool, error)
-}
 
 type postgresLikeComentarioRepository struct {
 	db *gorm.DB
 }
 
-func NewPostgresLikeComentarioRepository(db *gorm.DB) LikeComentarioRepository {
+func NewPostgresLikeComentarioRepository(db *gorm.DB) repository.LikeComentarioRepository {
 	return &postgresLikeComentarioRepository{db: db}
 }
 
@@ -28,11 +22,10 @@ func (r *postgresLikeComentarioRepository) Toggle(ctx context.Context, idUsuario
 	}
 
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT * FROM fn_toggle_like_comentario(?, ?)",
+		"SELECT nuevo_total, esta_likeado FROM public.fn_toggle_like_comentario(?, ?)",
 		idComentario,
 		idUsuario,
 	).Scan(&result).Error
-
 	if err != nil {
 		return false, 0, err
 	}
@@ -40,18 +33,42 @@ func (r *postgresLikeComentarioRepository) Toggle(ctx context.Context, idUsuario
 	return result.EstaLikeado, result.NuevoTotal, nil
 }
 
+// GetEstado obtiene el total de likes del comentario y si el usuario dio like en una sola consulta.
+func (r *postgresLikeComentarioRepository) GetEstado(ctx context.Context, idComentario, idUsuario string) (int64, bool, error) {
+	if idUsuario == "" {
+		total, err := r.Count(ctx, idComentario)
+		return total, false, err
+	}
+
+	var res struct {
+		Total int64 `gorm:"column:total"`
+		Liked bool  `gorm:"column:liked"`
+	}
+
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			(SELECT COUNT(*) FROM like_comentarios WHERE id_comentario = ?) AS total,
+			EXISTS(SELECT 1 FROM like_comentarios WHERE id_comentario = ? AND id_usuario = ?) AS liked
+	`, idComentario, idComentario, idUsuario).Scan(&res).Error
+
+	return res.Total, res.Liked, err
+}
+
 func (r *postgresLikeComentarioRepository) Count(ctx context.Context, idComentario string) (int64, error) {
 	var total int64
-	err := r.db.WithContext(ctx).Model(&entity.LikeComentario{}).
-		Where("id_comentario = ?", idComentario).
-		Count(&total).Error
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT COUNT(*) FROM like_comentarios WHERE id_comentario = ?",
+		idComentario,
+	).Scan(&total).Error
 	return total, err
 }
 
 func (r *postgresLikeComentarioRepository) UsuarioDioLike(ctx context.Context, idUsuario, idComentario string) (bool, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&entity.LikeComentario{}).
-		Where("id_usuario = ? AND id_comentario = ?", idUsuario, idComentario).
-		Count(&count).Error
-	return count > 0, err
+	var exists bool
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT EXISTS(SELECT 1 FROM like_comentarios WHERE id_usuario = ? AND id_comentario = ?)",
+		idUsuario,
+		idComentario,
+	).Scan(&exists).Error
+	return exists, err
 }

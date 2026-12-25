@@ -32,7 +32,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- OBTENER O CREAR CHAT: Retorna el chat existente o crea uno nuevo de forma atómica
+-- OBTENER O CREAR CHAT: Serializado por pareja de usuarios para evitar duplicados por concurrencia
 DROP FUNCTION IF EXISTS fn_obtener_o_crear_chat(uuid, uuid);
 CREATE OR REPLACE FUNCTION fn_obtener_o_crear_chat(p_id_uno UUID, p_id_dos UUID)
 RETURNS TABLE (
@@ -47,27 +47,31 @@ RETURNS TABLE (
 ) AS $$
 DECLARE
     v_id_chat UUID;
+    v_min_id TEXT := LEAST(p_id_uno::TEXT, p_id_dos::TEXT);
+    v_max_id TEXT := GREATEST(p_id_uno::TEXT, p_id_dos::TEXT);
 BEGIN
-    -- Buscar chat existente (sin importar el orden de los IDs)
-    SELECT c.id_chat INTO v_id_chat FROM chats c 
-    WHERE (c.id_usuario_uno = p_id_uno AND c.id_usuario_dos = p_id_dos) 
-       OR (c.id_usuario_uno = p_id_dos AND c.id_usuario_dos = p_id_uno);
+    -- Bloqueo transaccional por pareja ordenada (A-B == B-A) para evitar race condition
+    PERFORM pg_advisory_xact_lock(hashtext('chat:' || v_min_id || ':' || v_max_id));
 
-    -- Si no existe, crear uno nuevo
+    SELECT c.id_chat INTO v_id_chat
+    FROM chats c
+    WHERE (c.id_usuario_uno = p_id_uno AND c.id_usuario_dos = p_id_dos)
+       OR (c.id_usuario_uno = p_id_dos AND c.id_usuario_dos = p_id_uno)
+    LIMIT 1;
+
     IF v_id_chat IS NULL THEN
         v_id_chat := gen_random_uuid();
         INSERT INTO chats (id_chat, id_usuario_uno, id_usuario_dos, creado_en, oculto_por_uno, oculto_por_dos)
         VALUES (v_id_chat, p_id_uno, p_id_dos, NOW(), false, false);
     ELSE
-        -- Si existía y estaba oculto, volverlo a mostrar
         UPDATE chats SET oculto_por_uno = false, oculto_por_dos = false WHERE chats.id_chat = v_id_chat;
     END IF;
 
-    RETURN QUERY 
-    SELECT 
+    RETURN QUERY
+    SELECT
         c.id_chat, c.id_usuario_uno, c.id_usuario_dos, c.creado_en,
-        u1.nombre as u1_nombre, u1.foto_perfil as u1_foto,
-        u2.nombre as u2_nombre, u2.foto_perfil as u2_foto
+        u1.nombre::TEXT AS u1_nombre, u1.foto_perfil::TEXT AS u1_foto,
+        u2.nombre::TEXT AS u2_nombre, u2.foto_perfil::TEXT AS u2_foto
     FROM chats c
     JOIN usuarios u1 ON c.id_usuario_uno = u1.id_usuario
     JOIN usuarios u2 ON c.id_usuario_dos = u2.id_usuario
@@ -75,7 +79,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- OBTENER MENSAJES: Con preloads optimizados y marcado de lectura automático
+-- OBTENER MENSAJES: Solo marca como leídos si quien lee es participante real del chat (no moderador)
 DROP FUNCTION IF EXISTS fn_obtener_mensajes_chat(uuid, uuid, int, int);
 CREATE OR REPLACE FUNCTION fn_obtener_mensajes_chat(
     p_id_chat UUID,
@@ -98,18 +102,30 @@ RETURNS TABLE (
     creado_en TIMESTAMPTZ,
     remitente_ultimo_ping TIMESTAMPTZ
 ) AS $$
-DECLARE v_total BIGINT;
+DECLARE
+    v_total BIGINT;
+    v_es_participante BOOLEAN := false;
 BEGIN
-    UPDATE mensajes SET leido = true 
-    WHERE mensajes.id_chat = p_id_chat AND mensajes.id_remitente <> p_id_usuario_leyendo AND mensajes.leido = false;
+    SELECT EXISTS(
+        SELECT 1 FROM chats c
+        WHERE c.id_chat = p_id_chat
+          AND (c.id_usuario_uno = p_id_usuario_leyendo OR c.id_usuario_dos = p_id_usuario_leyendo)
+    ) INTO v_es_participante;
+
+    IF v_es_participante THEN
+        UPDATE mensajes SET leido = true
+        WHERE mensajes.id_chat = p_id_chat
+          AND mensajes.id_remitente <> p_id_usuario_leyendo
+          AND mensajes.leido = false;
+    END IF;
 
     SELECT COUNT(*) INTO v_total FROM mensajes WHERE mensajes.id_chat = p_id_chat;
 
     RETURN QUERY
-    SELECT 
-        v_total, m.id_mensaje, m.id_remitente, u.nombre as remitente_nombre, u.foto_perfil as remitente_foto,
-        m.contenido, m.tipo, m.id_reporte_mascota, rm.nombre as reporte_nombre,
-        (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1) as reporte_foto,
+    SELECT
+        v_total, m.id_mensaje, m.id_remitente, u.nombre::TEXT AS remitente_nombre, u.foto_perfil::TEXT AS remitente_foto,
+        m.contenido, m.tipo, m.id_reporte_mascota, rm.nombre::TEXT AS reporte_nombre,
+        (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1)::TEXT AS reporte_foto,
         m.leido, m.creado_en, u.ultimo_ping
     FROM mensajes m
     JOIN usuarios u ON m.id_remitente = u.id_usuario
@@ -120,7 +136,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- LISTA DE CHATS: Versión con conteo de no leídos y estado online
+-- LISTA DE CHATS: Con conteo de no leídos y estado online consistente (2 minutos)
 DROP FUNCTION IF EXISTS fn_obtener_mis_chats_v2(uuid);
 CREATE OR REPLACE FUNCTION fn_obtener_mis_chats_v2(p_id_usuario UUID)
 RETURNS TABLE (
@@ -136,16 +152,22 @@ RETURNS TABLE (
 ) AS $$
 BEGIN
     RETURN QUERY
-    SELECT 
-        c.id_chat, u.id_usuario as amigo_id, u.nombre as amigo_nombre, u.foto_perfil as amigo_foto,
-        (u.ultimo_ping > NOW() - INTERVAL '5 minutes') as amigo_online,
+    SELECT
+        c.id_chat, u.id_usuario AS amigo_id, u.nombre::TEXT AS amigo_nombre, u.foto_perfil::TEXT AS amigo_foto,
+        (u.ultimo_ping > NOW() - INTERVAL '90 seconds') AS amigo_online,
         m.contenido, m.creado_en, (m.id_remitente = p_id_usuario),
-        (SELECT COUNT(*)::INT FROM mensajes ms WHERE ms.id_chat = c.id_chat AND ms.id_remitente <> p_id_usuario AND ms.leido = false) as sin_leer
+        (SELECT COUNT(*)::INT FROM mensajes ms WHERE ms.id_chat = c.id_chat AND ms.id_remitente <> p_id_usuario AND ms.leido = false) AS sin_leer
     FROM chats c
     JOIN usuarios u ON (CASE WHEN c.id_usuario_uno = p_id_usuario THEN c.id_usuario_dos = u.id_usuario ELSE c.id_usuario_uno = u.id_usuario END)
-    LEFT JOIN LATERAL (SELECT ms.contenido, ms.creado_en, ms.id_remitente FROM mensajes ms WHERE ms.id_chat = c.id_chat ORDER BY ms.creado_en DESC LIMIT 1) m ON true
+    LEFT JOIN LATERAL (
+        SELECT ms.contenido, ms.creado_en, ms.id_remitente
+        FROM mensajes ms
+        WHERE ms.id_chat = c.id_chat
+        ORDER BY ms.creado_en DESC
+        LIMIT 1
+    ) m ON true
     WHERE (c.id_usuario_uno = p_id_usuario OR c.id_usuario_dos = p_id_usuario)
-    AND ((c.id_usuario_uno = p_id_usuario AND c.oculto_por_uno = false) OR (c.id_usuario_dos = p_id_usuario AND c.oculto_por_dos = false))
+      AND ((c.id_usuario_uno = p_id_usuario AND c.oculto_por_uno = false) OR (c.id_usuario_dos = p_id_usuario AND c.oculto_por_dos = false))
     ORDER BY COALESCE(m.creado_en, c.creado_en) DESC;
 END;
 $$ LANGUAGE plpgsql;
@@ -155,7 +177,7 @@ DROP FUNCTION IF EXISTS fn_ocultar_chat(uuid, uuid);
 CREATE OR REPLACE FUNCTION fn_ocultar_chat(p_id_chat UUID, p_id_usuario UUID)
 RETURNS VOID AS $$
 BEGIN
-    UPDATE chats 
+    UPDATE chats
     SET oculto_por_uno = CASE WHEN id_usuario_uno = p_id_usuario THEN true ELSE oculto_por_uno END,
         oculto_por_dos = CASE WHEN id_usuario_dos = p_id_usuario THEN true ELSE oculto_por_dos END
     WHERE id_chat = p_id_chat;

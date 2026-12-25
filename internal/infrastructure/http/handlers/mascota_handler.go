@@ -147,7 +147,7 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 // @Produce      json
 // @Param        estado  query     int     false  "Estado del reporte"
 // @Param        search  query     string  false  "Búsqueda por nombre"
-// @Param        view    query     string  false  "Formato de respuesta: omitir para simplificado o 'card' para tarjeta ligera (ReporteMascotaCardDTO)"
+// @Param        view    query     string  false  "Formato de respuesta: omitir para simplificado, 'card' (ReporteMascotaCardDTO) o 'feed' (ReporteMascotaFeedDTO)"
 // @Success      200     {object}  map[string]interface{}
 // @Router       /reportes [get]
 func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
@@ -326,6 +326,17 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(reporte))
 }
 
+// GetByUsuario godoc
+// @Summary      Reportes creados por un usuario
+// @Description  Lista los reportes publicados por un usuario específico con soporte de formato ligero (?view=card o ?view=feed)
+// @Tags         reportes
+// @Produce      json
+// @Param        id      path      string  true   "ID del usuario"
+// @Param        page    query     int     false  "Número de página"
+// @Param        limit   query     int     false  "Límite por página"
+// @Param        view    query     string  false  "Formato de respuesta: omitir para simplificado, 'card' (ReporteMascotaCardDTO) o 'feed' (ReporteMascotaFeedDTO)"
+// @Success      200     {object}  map[string]interface{}
+// @Router       /usuarios/{id}/reportes [get]
 func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 	idUsuario := c.Param("id")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -593,5 +604,9 @@ func (h *ReporteMascotaHandler) CompartidosPorUsuario(c *gin.Context) {
 		return
 	}
 
+	if c.Query("view") == "feed" {
+		c.JSON(http.StatusOK, dto.ToCompartidoReporteFeedItemDTOList(compartidos))
+		return
+	}
 	c.JSON(http.StatusOK, compartidos)
 }

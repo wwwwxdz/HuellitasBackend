@@ -7,6 +7,7 @@ import (
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
+	"github.com/google/uuid"
 	"github.com/lib/pq"
 )
 
@@ -19,12 +20,13 @@ type SolicitudDesbaneoUseCase interface {
 }
 
 type solicitudDesbaneoUseCase struct {
-	repo        repository.SolicitudDesbaneoRepository
-	usuarioRepo repository.UsuarioRepository
+	repo           repository.SolicitudDesbaneoRepository
+	usuarioRepo    repository.UsuarioRepository
+	moderacionRepo repository.ModeracionRepository
 }
 
-func NewSolicitudDesbaneoUseCase(repo repository.SolicitudDesbaneoRepository, usuarioRepo repository.UsuarioRepository) SolicitudDesbaneoUseCase {
-	return &solicitudDesbaneoUseCase{repo, usuarioRepo}
+func NewSolicitudDesbaneoUseCase(repo repository.SolicitudDesbaneoRepository, usuarioRepo repository.UsuarioRepository, moderacionRepo repository.ModeracionRepository) SolicitudDesbaneoUseCase {
+	return &solicitudDesbaneoUseCase{repo, usuarioRepo, moderacionRepo}
 }
 
 func (uc *solicitudDesbaneoUseCase) Crear(ctx context.Context, idUsuario, mensaje string, imagenes []string) (*entity.SolicitudDesbaneo, error) {
@@ -84,10 +86,24 @@ func (uc *solicitudDesbaneoUseCase) Resolver(ctx context.Context, id, idModerado
 		return fmt.Errorf("error en repo.Resolver (id=%s, moderador=%s, estado=%s): %w", id, idModerador, estado, err)
 	}
 
-	// Si se acepta, desbanear al usuario automáticamente
+	// Si se acepta, desbanear al usuario automáticamente y registrar en auditoría
 	if estado == "aceptado" {
 		if err := uc.usuarioRepo.UpdateBaneadoStatus(ctx, s.IDUsuario, false, nil); err != nil {
 			return fmt.Errorf("error al desbanear usuario (id=%s): %w", s.IDUsuario, err)
+		}
+		if uc.moderacionRepo != nil {
+			razon := "Solicitud de desbaneo aprobada"
+			if respuesta != "" {
+				razon = fmt.Sprintf("Solicitud de desbaneo aprobada: %s", respuesta)
+			}
+			_ = uc.moderacionRepo.Create(ctx, &entity.RegistroModeracion{
+				IDModeracion:       uuid.New().String(),
+				IDUsuarioModerador: idModerador,
+				Accion:             entity.AccionDesbanearUsuario,
+				TipoObjetivo:       entity.ObjetivoUsuario,
+				IDObjetivo:         s.IDUsuario,
+				Razon:              razon,
+			})
 		}
 	}
 

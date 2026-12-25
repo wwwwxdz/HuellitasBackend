@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+
+	"github.com/google/uuid"
 )
 
 
@@ -13,7 +15,7 @@ type DenunciaUseCase interface {
 	Crear(ctx context.Context, idDenunciante string, req CrearDenunciaInput) (*entity.Denuncia, error)
 	GetAll(ctx context.Context, filtros repository.DenunciaFiltros) ([]entity.Denuncia, int64, error)
 	GetByID(ctx context.Context, id string) (*entity.Denuncia, error)
-	UpdateEstado(ctx context.Context, id string, estado string) error
+	UpdateEstado(ctx context.Context, id string, idModerador string, estado string) error
 }
 
 type CrearDenunciaInput struct {
@@ -30,6 +32,7 @@ type denunciaUseCase struct {
 	comentarioRepo repository.ComentarioRepository
 	chatRepo       repository.ChatRepository
 	notifUC        NotificacionUseCase
+	moderacionRepo repository.ModeracionRepository
 }
 
 func NewDenunciaUseCase(
@@ -39,6 +42,7 @@ func NewDenunciaUseCase(
 	comentarioRepo repository.ComentarioRepository,
 	chatRepo repository.ChatRepository,
 	notifUC NotificacionUseCase,
+	moderacionRepo repository.ModeracionRepository,
 ) DenunciaUseCase {
 	return &denunciaUseCase{
 		repo:           repo,
@@ -47,6 +51,7 @@ func NewDenunciaUseCase(
 		comentarioRepo: comentarioRepo,
 		chatRepo:       chatRepo,
 		notifUC:        notifUC,
+		moderacionRepo: moderacionRepo,
 	}
 }
 
@@ -100,7 +105,7 @@ func (uc *denunciaUseCase) GetByID(ctx context.Context, id string) (*entity.Denu
 	return denuncia, nil
 }
 
-func (uc *denunciaUseCase) UpdateEstado(ctx context.Context, id string, estado string) error {
+func (uc *denunciaUseCase) UpdateEstado(ctx context.Context, id string, idModerador string, estado string) error {
 	d, err := uc.repo.GetByID(ctx, id)
 	if err != nil {
 		return errors.New("denuncia no encontrada")
@@ -108,6 +113,26 @@ func (uc *denunciaUseCase) UpdateEstado(ctx context.Context, id string, estado s
 	
 	if err := uc.repo.UpdateEstado(ctx, id, estado); err != nil {
 		return err
+	}
+
+	// Registrar en auditoría cuando se marca como revisada o descartada (castigada ya se registra vía moderación)
+	if uc.moderacionRepo != nil && idModerador != "" && (estado == entity.DenunciaRevisada || estado == entity.DenunciaDescartada) {
+		accion := entity.AccionRevisarDenuncia
+		if estado == entity.DenunciaDescartada {
+			accion = entity.AccionDescartarDenuncia
+		}
+		tipoObj := d.TipoObjetivo
+		if tipoObj == entity.DenunciaObjetivoPerfil {
+			tipoObj = entity.ObjetivoUsuario
+		}
+		_ = uc.moderacionRepo.Create(ctx, &entity.RegistroModeracion{
+			IDModeracion:       uuid.New().String(),
+			IDUsuarioModerador: idModerador,
+			Accion:             accion,
+			TipoObjetivo:       tipoObj,
+			IDObjetivo:         d.IDObjetivo,
+			Razon:              fmt.Sprintf("Denuncia %s (%s)", estado, d.Motivo),
+		})
 	}
 
 	// Si se marca como revisada, notificar al denunciante
@@ -123,9 +148,9 @@ func (uc *denunciaUseCase) UpdateEstado(ctx context.Context, id string, estado s
 		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   d.IDDenunciante,
 			IDActor:     "",
-			Tipo:        "MODERACION",
+			Tipo:        entity.NotifTipoModeracion,
 			Mensaje:     mensaje,
-			EntidadTipo: "DENUNCIA",
+			EntidadTipo: entity.NotifEntidadDenuncia,
 			IDEntidad:   d.IDDenuncia,
 		})
 	}

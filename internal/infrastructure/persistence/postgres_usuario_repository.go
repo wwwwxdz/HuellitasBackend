@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const ultimoPingThrottle = 60 * time.Second
+const ultimoPingThrottle = 25 * time.Second
 
 type postgresUsuarioRepository struct {
 	db         *gorm.DB
@@ -69,25 +69,43 @@ func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*en
 		return nil, err
 	}
 
-	var reportesCount int64
-	if err := r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_usuario = ?", id).Count(&reportesCount).Error; err == nil {
-		usuario.ReportesCreados = reportesCount
-	}
+	var reportesCount, denunciasHechasCount, denunciasRecibidasCount int64
+	var wg sync.WaitGroup
+	wg.Add(3)
 
-	var denunciasHechasCount int64
-	if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where("id_denunciante = ?", id).Count(&denunciasHechasCount).Error; err == nil {
-		usuario.DenunciasHechas = denunciasHechasCount
-	}
+	go func() {
+		defer wg.Done()
+		var c int64
+		if err := r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_usuario = ?", id).Count(&c).Error; err == nil {
+			reportesCount = c
+		}
+	}()
 
-	var denunciasRecibidasCount int64
-	if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where(
-		"(tipo_objetivo = 'perfil' AND id_objetivo = ?) OR "+
-			"(tipo_objetivo = 'reporte' AND id_objetivo IN (SELECT id_reporte_mascota FROM reporte_mascotas WHERE id_usuario = ?)) OR "+
-			"(tipo_objetivo = 'comentario' AND id_objetivo IN (SELECT id_comentario FROM comentario_reportes WHERE id_usuario = ?))",
-		id, id, id,
-	).Count(&denunciasRecibidasCount).Error; err == nil {
-		usuario.DenunciasRecibidas = denunciasRecibidasCount
-	}
+	go func() {
+		defer wg.Done()
+		var c int64
+		if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where("id_denunciante = ?", id).Count(&c).Error; err == nil {
+			denunciasHechasCount = c
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		var c int64
+		if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where(
+			"(tipo_objetivo = 'perfil' AND id_objetivo = ?) OR "+
+				"(tipo_objetivo = 'reporte' AND id_objetivo IN (SELECT id_reporte_mascota FROM reporte_mascotas WHERE id_usuario = ?)) OR "+
+				"(tipo_objetivo = 'comentario' AND id_objetivo IN (SELECT id_comentario FROM comentario_reportes WHERE id_usuario = ?))",
+			id, id, id,
+		).Count(&c).Error; err == nil {
+			denunciasRecibidasCount = c
+		}
+	}()
+
+	wg.Wait()
+	usuario.ReportesCreados = reportesCount
+	usuario.DenunciasHechas = denunciasHechasCount
+	usuario.DenunciasRecibidas = denunciasRecibidasCount
 
 	r.checkAndReleaseBan(ctx, &usuario)
 	return &usuario, nil
@@ -182,9 +200,11 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 
 	// 3. Mapear resultados
 	usuarios := make([]entity.Usuario, len(results))
+	ids := make([]string, len(results))
 	total := results[0].TotalCount
 
 	for i, res := range results {
+		ids[i] = res.IDUsuario
 		usuarios[i] = entity.Usuario{
 			IDUsuario:   res.IDUsuario,
 			Nombre:      res.Nombre,
@@ -201,13 +221,34 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 		}
 	}
 
+	// 4. Completar estado de verificación DNI desde tabla usuarios (el SP no retorna estas columnas)
+	var verifRows []struct {
+		IDUsuario     string `gorm:"column:id_usuario"`
+		DNIVerificado bool   `gorm:"column:dni_verificado"`
+		IsVerificado  bool   `gorm:"column:is_verificado"`
+	}
+	if errVerif := r.db.WithContext(ctx).
+		Table("usuarios").
+		Select("id_usuario, dni_verificado, is_verificado").
+		Where("id_usuario IN ?", ids).
+		Scan(&verifRows).Error; errVerif == nil {
+		verifMap := make(map[string]bool, len(verifRows))
+		for _, v := range verifRows {
+			verifMap[v.IDUsuario] = v.DNIVerificado || v.IsVerificado
+		}
+		for i := range usuarios {
+			verified := verifMap[usuarios[i].IDUsuario]
+			usuarios[i].DNIVerificado = verified
+			usuarios[i].IsVerificado = verified
+		}
+	}
+
 	return usuarios, total, nil
 }
 
 
 func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.UsuarioStats, error) {
 	var stats repository.UsuarioStats
-	threshold := time.Now().Add(-90 * time.Second)
 	err := r.db.WithContext(ctx).Raw(`
 		SELECT
 			COUNT(*) AS total,
@@ -215,10 +256,10 @@ func (r *postgresUsuarioRepository) GetStats(ctx context.Context) (repository.Us
 			COUNT(*) FILTER (WHERE esta_baneado = false) AS desbaneados,
 			COUNT(roles.id_role) FILTER (WHERE roles.slug = 'admin') AS admins,
 			COUNT(roles.id_role) FILTER (WHERE roles.slug = 'moderator') AS moderators,
-			COUNT(*) FILTER (WHERE ultimo_ping >= ?) AS activos
+			COUNT(*) FILTER (WHERE ultimo_ping >= NOW() - INTERVAL '90 seconds') AS activos
 		FROM usuarios
 		LEFT JOIN roles ON roles.id_role = usuarios.id_role
-	`, threshold).Scan(&stats).Error
+	`).Scan(&stats).Error
 	return stats, err
 }
 
@@ -324,7 +365,7 @@ func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id str
 
 	err := r.db.WithContext(ctx).Model(&entity.Usuario{}).
 		Where("id_usuario = ?", id).
-		UpdateColumn("ultimo_ping", now).Error
+		UpdateColumn("ultimo_ping", gorm.Expr("NOW()")).Error
 	if err != nil {
 		// Si falla la BD, revertimos la marca en memoria para permitir reintento
 		r.pingMu.Lock()

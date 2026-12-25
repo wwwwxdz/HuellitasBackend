@@ -51,7 +51,8 @@ BEGIN
             rm.estado,
             rm.id_especie,
             rm.id_raza,
-            rm.ubicacion
+            rm.ubicacion,
+            COALESCE(rm.total_likes, 0)::INT as total_likes
         FROM reporte_mascotas rm
         WHERE rm.eliminado = 0
         
@@ -70,7 +71,8 @@ BEGIN
             rm.estado,
             rm.id_especie,
             rm.id_raza,
-            rm.ubicacion
+            rm.ubicacion,
+            COALESCE(rm.total_likes, 0)::INT as total_likes
         FROM compartido_reportes c
         JOIN reporte_mascotas rm ON rm.id_reporte_mascota = c.id_reporte_mascota
         JOIN usuarios u ON u.id_usuario = c.id_usuario
@@ -83,7 +85,7 @@ BEGIN
                 ST_Distance(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography)
             ELSE 0.0
         END as distancia_metros,
-        (SELECT COUNT(*)::INT FROM like_reportes lr WHERE lr.id_reporte_mascota = f.id_reporte_mascota) as calc_likes,
+        f.total_likes as calc_likes,
         (SELECT COUNT(*)::INT FROM comentario_reportes cr WHERE cr.id_reporte_mascota = f.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios,
         CASE 
             WHEN p_id_usuario_actual IS NOT NULL THEN 
@@ -316,7 +318,7 @@ BEGIN
     SELECT 
         rm.id_reporte_mascota,
         0.0::FLOAT as distancia_metros,
-        (SELECT COUNT(*)::INT FROM like_reportes lr_c WHERE lr_c.id_reporte_mascota = rm.id_reporte_mascota) as calc_likes,
+        COALESCE(rm.total_likes, 0)::INT as calc_likes,
         (SELECT COUNT(*)::INT FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios,
         CASE 
             WHEN p_id_usuario_actual IS NOT NULL THEN 

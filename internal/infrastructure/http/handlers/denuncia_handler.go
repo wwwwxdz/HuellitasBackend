@@ -165,7 +165,8 @@ func (h *DenunciaHandler) UpdateEstado(c *gin.Context) {
 		return
 	}
 
-	if err := h.useCase.UpdateEstado(c.Request.Context(), id, req.Estado); err != nil {
+	idModerador := c.GetString("id_usuario")
+	if err := h.useCase.UpdateEstado(c.Request.Context(), id, idModerador, req.Estado); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

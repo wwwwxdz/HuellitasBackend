@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // ChatHandler maneja los endpoints REST y WebSocket de chat.
@@ -29,26 +32,54 @@ func NewChatHandler(uc usecase.ChatUseCase, userRepo repository.UsuarioRepositor
 	}
 }
 
+func handleChatError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, usecase.ErrChatNoEncontrado):
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, usecase.ErrChatSinAcceso), errors.Is(err, usecase.ErrUsuarioBloqueado):
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	case errors.Is(err, usecase.ErrChatMismoUsuario), errors.Is(err, usecase.ErrMensajeInvalido):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	}
+}
+
 func (h *ChatHandler) ObtenerOCrearChat(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
 	var req dto.CreateChatRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	chat, err := h.useCase.ObtenerOCrearChat(c.Request.Context(), idUsuario.(string), req.IDUsuarioDos)
+	if _, err := uuid.Parse(req.IDUsuarioDos); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario_dos inválido"})
+		return
+	}
+
+	chat, err := h.useCase.ObtenerOCrearChat(c.Request.Context(), idUsuario, req.IDUsuarioDos)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		handleChatError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, dto.ToChatDTO(chat))
 }
 
 func (h *ChatHandler) GetMisChats(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
-	chats, err := h.useCase.GetMisChats(c.Request.Context(), idUsuario.(string))
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
+	chats, err := h.useCase.GetMisChats(c.Request.Context(), idUsuario)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudieron obtener los chats"})
 		return
 	}
 	dtos := make([]dto.ChatDTO, len(chats))
@@ -58,16 +89,49 @@ func (h *ChatHandler) GetMisChats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": dtos, "total": len(dtos)})
 }
 
+func (h *ChatHandler) GetUnreadCount(c *gin.Context) {
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
+	count, err := h.useCase.GetUnreadCount(c.Request.Context(), idUsuario)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo obtener el conteo de mensajes no leídos"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"count": count})
+}
+
 func (h *ChatHandler) GetMensajes(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
 	idChat := c.Param("id")
+	if _, err := uuid.Parse(idChat); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de chat inválido"})
+		return
+	}
+
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "30"))
-	if page < 1 { page = 1 }
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 30
+	} else if limit > 100 {
+		limit = 100
+	}
 	offset := (page - 1) * limit
-	mensajes, total, err := h.useCase.GetMensajes(c.Request.Context(), idChat, idUsuario.(string), limit, offset)
+
+	mensajes, total, err := h.useCase.GetMensajes(c.Request.Context(), idChat, idUsuario, limit, offset)
 	if err != nil {
-		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		handleChatError(c, err)
 		return
 	}
 	dtos := make([]dto.MensajeDTO, len(mensajes))
@@ -80,32 +144,61 @@ func (h *ChatHandler) GetMensajes(c *gin.Context) {
 }
 
 func (h *ChatHandler) MarcarLeidos(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
 	idChat := c.Param("id")
-	if err := h.useCase.MarcarLeidos(c.Request.Context(), idChat, idUsuario.(string)); err != nil {
-		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	if _, err := uuid.Parse(idChat); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de chat inválido"})
+		return
+	}
+
+	if err := h.useCase.MarcarLeidos(c.Request.Context(), idChat, idUsuario); err != nil {
+		handleChatError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"mensaje": "mensajes marcados como leídos"})
 }
 
 func (h *ChatHandler) OcultarChat(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
 	idChat := c.Param("id")
-	if err := h.useCase.OcultarChat(c.Request.Context(), idChat, idUsuario.(string)); err != nil {
-		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	if _, err := uuid.Parse(idChat); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de chat inválido"})
+		return
+	}
+
+	if err := h.useCase.OcultarChat(c.Request.Context(), idChat, idUsuario); err != nil {
+		handleChatError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"mensaje": "chat ocultado exitosamente"})
 }
 
 func (h *ChatHandler) ConectarWS(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autorizado"})
+		return
+	}
+
 	idChat := c.Param("id")
+	if _, err := uuid.Parse(idChat); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de chat inválido"})
+		return
+	}
 
 	// Validar si el usuario tiene restricciones activas para chatear o está baneado
-	usuario, err := h.userRepo.GetByID(c.Request.Context(), idUsuario.(string))
-	if err == nil {
+	usuario, err := h.userRepo.GetByID(c.Request.Context(), idUsuario)
+	if err == nil && usuario != nil {
 		if usuario.EstaBaneado {
 			c.JSON(http.StatusForbidden, gin.H{
 				"error":  "usuario baneado",
@@ -126,36 +219,38 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 		}
 	}
 
-	if _, err := h.useCase.GetByID(c.Request.Context(), idChat, idUsuario.(string)); err != nil {
-		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	if _, err := h.useCase.GetByID(c.Request.Context(), idChat, idUsuario); err != nil {
+		handleChatError(c, err)
 		return
 	}
+
 	conn, err := ws.Upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		log.Printf("[WS] error upgrade: %v", err)
 		return
 	}
+
 	cl := &ws.Client{
-		IDUsuario: idUsuario.(string),
+		IDUsuario: idUsuario,
 		IDChat:    idChat,
 		Conn:      conn,
 		Send:      make(chan []byte, 64),
 	}
 	h.hub.Register(cl)
-	
-	// Enviar confirmación de conexión para que el cliente sepa que ya puede enviar
-	connectedMsg, _ := json.Marshal(ws.WSMessage{
+
+	go cl.WritePump()
+	h.hub.SendToClient(cl, ws.WSMessage{
 		Tipo:   "connected",
 		IDChat: idChat,
 	})
-	cl.Send <- connectedMsg
 
-	go cl.WritePump()
 	cl.ReadPump(h.hub,
-		func(idChat, idRemitente, contenido string) {
-			// Validar restricciones de chat en tiempo real al enviar mensajes por WebSocket
-			usuario, err := h.userRepo.GetByID(c.Request.Context(), idRemitente)
-			if err == nil {
+		func(idChat, idRemitente, contenido, tipo string, idReporte *string) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			usuario, err := h.userRepo.GetByID(ctx, idRemitente)
+			if err == nil && usuario != nil {
 				if usuario.EstaBaneado {
 					errorPayload, _ := json.Marshal(gin.H{
 						"error":  "usuario baneado",
@@ -186,32 +281,57 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 				}
 			}
 
-			m, err := h.useCase.EnviarMensaje(c.Request.Context(), idChat, idRemitente, contenido, "texto", nil)
-			if err != nil { return }
+			m, err := h.useCase.EnviarMensaje(ctx, idChat, idRemitente, contenido, tipo, idReporte)
+			if err != nil {
+				errorPayload, _ := json.Marshal(gin.H{"error": err.Error()})
+				h.hub.SendToUser(idChat, ws.WSMessage{
+					Tipo:    "error",
+					IDChat:  idChat,
+					Payload: errorPayload,
+				}, idRemitente)
+				return
+			}
 			mensajeDTO := dto.ToMensajeDTO(*m)
 			payload, _ := json.Marshal(mensajeDTO)
 			h.hub.BroadcastAll(idChat, ws.WSMessage{Tipo: "mensaje", IDChat: idChat, Payload: payload})
 		},
 		func(idChat, idUsuario string) {
-			_ = h.useCase.MarcarLeidos(c.Request.Context(), idChat, idUsuario)
-			h.hub.Broadcast(idChat, ws.WSMessage{Tipo: "leido", IDChat: idChat}, idUsuario)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if err := h.useCase.MarcarLeidos(ctx, idChat, idUsuario); err == nil {
+				h.hub.Broadcast(idChat, ws.WSMessage{Tipo: "leido", IDChat: idChat}, idUsuario)
+			}
 		},
 	)
 }
 
 func (h *ChatHandler) EnviarMensaje(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
 	idChat := c.Param("id")
+	if _, err := uuid.Parse(idChat); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de chat inválido"})
+		return
+	}
+
 	var req dto.CreateMensajeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+
 	tipo := req.Tipo
-	if tipo == "" { tipo = "texto" }
-	m, err := h.useCase.EnviarMensaje(c.Request.Context(), idChat, idUsuario.(string), req.Contenido, tipo, req.IDReporteMascota)
+	if tipo == "" {
+		tipo = "texto"
+	}
+	m, err := h.useCase.EnviarMensaje(c.Request.Context(), idChat, idUsuario, req.Contenido, tipo, req.IDReporteMascota)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		handleChatError(c, err)
 		return
 	}
 	mensajeDTO := dto.ToMensajeDTO(*m)

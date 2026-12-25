@@ -14,7 +14,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, iah *handlers.IAHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, iah *handlers.IAHandler, sch *handlers.SystemConfigHandler, userRepo repository.UsuarioRepository) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -57,7 +57,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin"},
-		ExposeHeaders:    []string{"Content-Length"},
+		ExposeHeaders:    []string{"Content-Length", "X-Total-Count", "X-Page", "X-Limit", "Retry-After"},
 		AllowCredentials: true,
 		MaxAge:           12 * 3600,
 	}))
@@ -67,6 +67,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
 	api := r.Group("/api/v1")
+	likeRateLimit := middleware.RateLimitLikes()
+	mensajeRateLimit := middleware.RateLimitMensajes()
 	{
 		// Auth
 		auth := api.Group("/auth")
@@ -102,7 +104,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.POST("/:id/comentarios/:comentario_id/responder", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Responder)
 			reportes.DELETE("/:id/comentarios/:comentario_id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "comentarios", "eliminar"), ch.Eliminar)
 			// Likes
-			reportes.POST("/:id/likes", middleware.JWTAuth(), lh.Toggle)
+			reportes.POST("/:id/likes", middleware.JWTAuth(), likeRateLimit, lh.Toggle)
 			reportes.GET("/:id/likes", middleware.JWTOptional(), lh.GetLikes)
 			// Compartir (reposts)
 			reportes.POST("/:id/compartir", middleware.JWTAuth(), h.Compartir)
@@ -120,7 +122,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		// Likes de comentarios
 		comentarios := api.Group("/comentarios")
 		{
-			comentarios.POST("/:comentario_id/likes", middleware.JWTAuth(), lch.Toggle)
+			comentarios.POST("/:comentario_id/likes", middleware.JWTAuth(), likeRateLimit, lch.Toggle)
 			comentarios.GET("/:comentario_id/likes", middleware.JWTOptional(), lch.GetLikes)
 		}
 
@@ -183,8 +185,9 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		{
 			chats.POST("", middleware.CheckRestricciones(userRepo), chh.ObtenerOCrearChat)
 			chats.GET("", chh.GetMisChats)
+			chats.GET("/unread-count", chh.GetUnreadCount)
 			chats.GET("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.GetMensajes)
-			chats.POST("/:id/mensajes", middleware.CheckRestricciones(userRepo), chh.EnviarMensaje)
+			chats.POST("/:id/mensajes", middleware.CheckRestricciones(userRepo), mensajeRateLimit, chh.EnviarMensaje)
 			chats.PUT("/:id/leidos", chh.MarcarLeidos)
 			chats.DELETE("/:id", chh.OcultarChat)
 			// WebSocket — el JWT se pasa como query param ?token=...
@@ -291,7 +294,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			colecciones.GET("/:id", middleware.JWTOptional(), coleh.ObtenerColeccion)
 			colecciones.PUT("/:id", middleware.JWTAuth(), coleh.ActualizarColeccion)
 			colecciones.DELETE("/:id", middleware.JWTAuth(), coleh.EliminarColeccion)
-			colecciones.GET("/:id/guardados", middleware.JWTAuth(), coleh.ListarGuardadosColeccion)
+			colecciones.GET("/:id/guardados", middleware.JWTOptional(), coleh.ListarGuardadosColeccion)
 		}
 
 		// Guardados / Marcadores
@@ -309,6 +312,14 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			ia.GET("/cuota", iah.GetCuota)
 			ia.GET("/historial", iah.GetHistorial)
 			ia.POST("/indexar-pendientes", middleware.RequierePermiso(userRepo, "dashboard", "leer"), iah.IndexarPendientes)
+		}
+
+		// Configuración del sistema (flags globales como autopublicación en Facebook)
+		configuracion := api.Group("/configuracion")
+		configuracion.Use(middleware.JWTAuth())
+		{
+			configuracion.GET("/facebook", sch.GetFacebookAutoPublish)
+			configuracion.PUT("/facebook", sch.UpdateFacebookAutoPublish)
 		}
 
 		// Admin

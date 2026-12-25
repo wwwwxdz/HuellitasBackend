@@ -2,24 +2,31 @@ package usecase
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"log"
+	"mascotas/internal/application/dto"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
-	"mascotas/internal/infrastructure/service"
+	domainService "mascotas/internal/domain/service"
 	"mascotas/internal/infrastructure/ws"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
 
+var ErrNotificacionNoEncontrada = errors.New("notificación no encontrada")
+
 type NotificacionUseCase interface {
 	CrearNotificacion(ctx context.Context, input CrearNotificacionInput) error
+	CrearNotificacionDeduplicada(ctx context.Context, input CrearNotificacionInput, ventana time.Duration) error
+	CrearNotificacionesEnLote(ctx context.Context, input CrearNotificacionesLoteInput) error
 	ObtenerMisNotificaciones(ctx context.Context, idUsuario string, page, limit int) ([]entity.Notificacion, int64, error)
-	MarcarComoLeida(ctx context.Context, idNotificacion string) error
+	MarcarComoLeida(ctx context.Context, idNotificacion, idUsuario string) error
 	MarcarTodasComoLeidas(ctx context.Context, idUsuario string) error
 	ObtenerConteoNoLeidas(ctx context.Context, idUsuario string) (int64, error)
-	OcultarNotificacion(ctx context.Context, idNotificacion string) error
-	EliminarNotificacion(ctx context.Context, idNotificacion string) error
+	OcultarNotificacion(ctx context.Context, idNotificacion, idUsuario string) error
+	EliminarNotificacion(ctx context.Context, idNotificacion, idUsuario string) error
 	OcultarTodasNotificaciones(ctx context.Context, idUsuario string) error
 }
 
@@ -32,133 +39,289 @@ type CrearNotificacionInput struct {
 	IDEntidad   string
 }
 
+type DestinatarioNotificacion struct {
+	IDUsuario string
+	FCMToken  string
+}
+
+type CrearNotificacionesLoteInput struct {
+	Destinatarios []DestinatarioNotificacion
+	IDActor       string
+	Tipo          string
+	Mensaje       string
+	EntidadTipo   string
+	IDEntidad     string
+}
+
 type notificacionUseCase struct {
 	repo        repository.NotificacionRepository
 	usuarioRepo repository.UsuarioRepository
-	fcmService  *service.FCMService
+	pushService domainService.PushNotificationService
 	hub         *ws.NotificationHub
 }
 
 func NewNotificacionUseCase(
 	repo repository.NotificacionRepository,
 	usuarioRepo repository.UsuarioRepository,
-	fcmService *service.FCMService,
+	pushService domainService.PushNotificationService,
 	hub *ws.NotificationHub,
 ) NotificacionUseCase {
 	return &notificacionUseCase{
 		repo:        repo,
 		usuarioRepo: usuarioRepo,
-		fcmService:  fcmService,
+		pushService: pushService,
 		hub:         hub,
 	}
 }
 
+func toNullableUUID(val string) *string {
+	trimmed := strings.TrimSpace(val)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
+func normalizeTipo(tipo string) string {
+	return strings.ToUpper(strings.TrimSpace(tipo))
+}
+
+func buildPushMessage(tipo, mensaje, entidadTipo, idEntidad string) domainService.PushMessage {
+	return domainService.PushMessage{
+		Titulo:    entity.NotificacionTituloPush(tipo),
+		Cuerpo:    mensaje,
+		Prioridad: entity.NotificacionPrioridad(tipo),
+		Data: map[string]string{
+			"tipo":         tipo,
+			"entidad_tipo": entidadTipo,
+			"id_entidad":   idEntidad,
+			"click_action": "FLUTTER_NOTIFICATION_CLICK",
+		},
+	}
+}
+
 func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNotificacionInput) error {
-	id := uuid.New().String()
+	if in.IDUsuario == "" || (in.IDActor != "" && in.IDActor == in.IDUsuario) {
+		return nil
+	}
+
+	tipo := normalizeTipo(in.Tipo)
+	entidadTipo := normalizeTipo(in.EntidadTipo)
+
 	notif := &entity.Notificacion{
-		IDNotificacion: id,
+		IDNotificacion: uuid.New().String(),
 		IDUsuario:      in.IDUsuario,
-		IDActor:        in.IDActor,
-		Tipo:           in.Tipo,
+		IDActor:        toNullableUUID(in.IDActor),
+		Tipo:           tipo,
 		Mensaje:        in.Mensaje,
-		EntidadTipo:    in.EntidadTipo,
-		IDEntidad:      in.IDEntidad,
+		EntidadTipo:    entidadTipo,
+		IDEntidad:      toNullableUUID(in.IDEntidad),
+		CreadoEn:       time.Now(),
 	}
 
 	if err := uc.repo.Create(ctx, notif); err != nil {
 		return err
 	}
 
-	// Poblamos el actor para que el WebSocket lleve la info completa (foto, nombre)
-	if notif.IDActor != "" {
-		actor, err := uc.usuarioRepo.GetByID(ctx, notif.IDActor)
-		if err == nil && actor != nil {
-			notif.Actor = *actor
+	// Solo consultamos actor y conteo WS si el destinatario tiene una sesión WebSocket activa
+	if uc.hub != nil && uc.hub.IsConnected(in.IDUsuario) {
+		if in.IDActor != "" {
+			if actor, err := uc.usuarioRepo.GetByID(ctx, in.IDActor); err == nil && actor != nil {
+				notif.Actor = *actor
+			}
+		}
+
+		uc.hub.NotificarUsuario(in.IDUsuario, ws.NotificacionWSMessage{
+			Tipo:    "NOTIFICACION",
+			Payload: dto.ToNotificacionDTO(*notif),
+		})
+
+		if count, err := uc.repo.GetUnreadCount(ctx, in.IDUsuario); err == nil {
+			uc.hub.NotificarUsuario(in.IDUsuario, ws.NotificacionWSMessage{
+				Tipo:    "CONTEO",
+				Payload: count,
+			})
 		}
 	}
 
-	// Enviar por WebSocket si el usuario está conectado
-	uc.hub.NotificarUsuario(in.IDUsuario, ws.NotificacionWSMessage{
-		Tipo:    "NOTIFICACION",
-		Payload: notif,
-	})
-
-	// También enviar el conteo actualizado
-	count, _ := uc.repo.GetUnreadCount(ctx, in.IDUsuario)
-	uc.hub.NotificarUsuario(in.IDUsuario, ws.NotificacionWSMessage{
-		Tipo:    "CONTEO",
-		Payload: count,
-	})
-
-	// Enviar Push FCM al dispositivo móvil del usuario
-	if uc.fcmService != nil {
-		go uc.enviarPushFCM(in)
+	// Enviar Push FCM en segundo plano
+	if uc.pushService != nil {
+		pushMsg := buildPushMessage(tipo, in.Mensaje, entidadTipo, in.IDEntidad)
+		go uc.enviarPushIndividual(in.IDUsuario, pushMsg)
 	}
 
 	return nil
 }
 
-// enviarPushFCM busca el fcm_token del usuario destino y envía la notificación push.
-// Se ejecuta en goroutine para no bloquear el flujo principal.
-func (uc *notificacionUseCase) enviarPushFCM(in CrearNotificacionInput) {
+// CrearNotificacionDeduplicada evita spam cuando una misma interacción (ej. like/unlike/like)
+// ocurre repetidamente dentro de la ventana de tiempo indicada.
+func (uc *notificacionUseCase) CrearNotificacionDeduplicada(ctx context.Context, in CrearNotificacionInput, ventana time.Duration) error {
+	if ventana > 0 && in.IDActor != "" && in.IDEntidad != "" {
+		exists, err := uc.repo.ExistsRecent(ctx, in.IDUsuario, in.IDActor, normalizeTipo(in.Tipo), in.IDEntidad, time.Now().Add(-ventana))
+		if err == nil && exists {
+			return nil
+		}
+	}
+	return uc.CrearNotificacion(ctx, in)
+}
+
+// CrearNotificacionesEnLote inserta en batch, notifica por WebSocket solo a los conectados
+// en una sola consulta de conteos y dispara FCM en multicast (lotes de 500 tokens).
+func (uc *notificacionUseCase) CrearNotificacionesEnLote(ctx context.Context, in CrearNotificacionesLoteInput) error {
+	if len(in.Destinatarios) == 0 {
+		return nil
+	}
+
+	tipo := normalizeTipo(in.Tipo)
+	entidadTipo := normalizeTipo(in.EntidadTipo)
+	idActorPtr := toNullableUUID(in.IDActor)
+	idEntidadPtr := toNullableUUID(in.IDEntidad)
+	now := time.Now()
+
+	// Deduplicar destinatarios y excluir al propio actor
+	seen := make(map[string]struct{}, len(in.Destinatarios))
+	notifs := make([]*entity.Notificacion, 0, len(in.Destinatarios))
+	userIDs := make([]string, 0, len(in.Destinatarios))
+	tokenToUser := make(map[string]string, len(in.Destinatarios))
+	tokens := make([]string, 0, len(in.Destinatarios))
+	notifByUser := make(map[string]*entity.Notificacion, len(in.Destinatarios))
+
+	for _, d := range in.Destinatarios {
+		if d.IDUsuario == "" || d.IDUsuario == in.IDActor {
+			continue
+		}
+		if _, dup := seen[d.IDUsuario]; dup {
+			continue
+		}
+		seen[d.IDUsuario] = struct{}{}
+
+		n := &entity.Notificacion{
+			IDNotificacion: uuid.New().String(),
+			IDUsuario:      d.IDUsuario,
+			IDActor:        idActorPtr,
+			Tipo:           tipo,
+			Mensaje:        in.Mensaje,
+			EntidadTipo:    entidadTipo,
+			IDEntidad:      idEntidadPtr,
+			CreadoEn:       now,
+		}
+		notifs = append(notifs, n)
+		userIDs = append(userIDs, d.IDUsuario)
+		notifByUser[d.IDUsuario] = n
+
+		if tok := strings.TrimSpace(d.FCMToken); tok != "" {
+			if _, existsTok := tokenToUser[tok]; !existsTok {
+				tokenToUser[tok] = d.IDUsuario
+				tokens = append(tokens, tok)
+			}
+		}
+	}
+
+	if len(notifs) == 0 {
+		return nil
+	}
+
+	// 1. Inserción masiva en bloques de 200
+	if err := uc.repo.CreateBatch(ctx, notifs); err != nil {
+		return err
+	}
+
+	// 2. WebSocket: solo para usuarios conectados + 1 sola consulta de conteos y 1 sola de actor
+	if uc.hub != nil {
+		connectedIDs := uc.hub.FilterConnected(userIDs)
+		if len(connectedIDs) > 0 {
+			var actor entity.Usuario
+			if in.IDActor != "" {
+				if a, err := uc.usuarioRepo.GetByID(ctx, in.IDActor); err == nil && a != nil {
+					actor = *a
+				}
+			}
+
+			counts, _ := uc.repo.GetUnreadCountsByUsers(ctx, connectedIDs)
+
+			for _, uid := range connectedIDs {
+				if n, ok := notifByUser[uid]; ok {
+					n.Actor = actor
+					uc.hub.NotificarUsuario(uid, ws.NotificacionWSMessage{
+						Tipo:    "NOTIFICACION",
+						Payload: dto.ToNotificacionDTO(*n),
+					})
+				}
+				if count, ok := counts[uid]; ok {
+					uc.hub.NotificarUsuario(uid, ws.NotificacionWSMessage{
+						Tipo:    "CONTEO",
+						Payload: count,
+					})
+				}
+			}
+		}
+	}
+
+	// 3. Push FCM en multicast (lotes de 500) + limpieza automática de tokens expirados
+	if uc.pushService != nil && len(tokens) > 0 {
+		pushMsg := buildPushMessage(tipo, in.Mensaje, entidadTipo, in.IDEntidad)
+		go uc.enviarPushMulticast(tokens, tokenToUser, pushMsg)
+	}
+
+	return nil
+}
+
+func (uc *notificacionUseCase) enviarPushIndividual(idUsuario string, msg domainService.PushMessage) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	targetUser, err := uc.usuarioRepo.GetByID(ctx, in.IDUsuario)
+	targetUser, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
 	if err != nil || targetUser == nil || targetUser.FCMToken == "" {
-		return // Sin token → el usuario no tiene la app o no aceptó notificaciones
+		return
 	}
 
-	// Título personalizado por tipo de notificación
-	titulo := "🐾 Huellitas al Rescate"
-	switch in.Tipo {
-	case "REPORTE_CERCANO":
-		titulo = "🚨 ¡Reporte cerca de ti!"
-	case "COMENTARIO":
-		titulo = "💬 Nuevo comentario"
-	case "LIKE":
-		titulo = "❤️ ¡Les gusta tu reporte!"
-	case "MENCION":
-		titulo = "📢 Te mencionaron"
-	case "MENSAJE":
-		titulo = "✉️ Nuevo mensaje"
-	case "AVISTAMIENTO":
-		titulo = "👁️ ¡Nuevo avistamiento!"
+	invalidToken, err := uc.pushService.EnviarNotificacion(ctx, targetUser.FCMToken, msg)
+	if invalidToken {
+		_ = uc.usuarioRepo.UpdateFCMToken(ctx, idUsuario, "")
+		return
 	}
-
-	data := map[string]string{
-		"tipo":         in.Tipo,
-		"entidad_tipo": in.EntidadTipo,
-		"id_entidad":   in.IDEntidad,
-		"click_action": "FLUTTER_NOTIFICATION_CLICK",
+	if err != nil {
+		log.Printf("⚠️ FCM push falló para usuario %s: %v", idUsuario, err)
 	}
+}
 
-	if err := uc.fcmService.EnviarNotificacion(ctx, targetUser.FCMToken, titulo, in.Mensaje, data); err != nil {
-		fmt.Printf("⚠️ FCM push falló para usuario %s: %v\n", in.IDUsuario, err)
+func (uc *notificacionUseCase) enviarPushMulticast(tokens []string, tokenToUser map[string]string, msg domainService.PushMessage) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	invalidTokens, err := uc.pushService.EnviarMulticast(ctx, tokens, msg)
+	if err != nil {
+		log.Printf("⚠️ FCM multicast con error parcial: %v", err)
+	}
+	for _, tok := range invalidTokens {
+		if uid, ok := tokenToUser[tok]; ok {
+			_ = uc.usuarioRepo.UpdateFCMToken(ctx, uid, "")
+		}
 	}
 }
 
 func (uc *notificacionUseCase) ObtenerMisNotificaciones(ctx context.Context, idUsuario string, page, limit int) ([]entity.Notificacion, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 20
+	} else if limit > 100 {
+		limit = 100
+	}
 	offset := (page - 1) * limit
 	return uc.repo.FindAllByUser(ctx, idUsuario, limit, offset)
 }
 
-func (uc *notificacionUseCase) MarcarComoLeida(ctx context.Context, idNotificacion string) error {
-	// Primero obtenemos el id_usuario de esa notificación para luego empujar el conteo
-	notif, err := uc.repo.GetByID(ctx, idNotificacion)
+func (uc *notificacionUseCase) MarcarComoLeida(ctx context.Context, idNotificacion, idUsuario string) error {
+	updated, err := uc.repo.MarkAsRead(ctx, idNotificacion, idUsuario)
 	if err != nil {
 		return err
 	}
-	if err := uc.repo.MarkAsRead(ctx, idNotificacion); err != nil {
-		return err
+	if !updated {
+		return ErrNotificacionNoEncontrada
 	}
-	// Empujar conteo actualizado a todas las sesiones WS del usuario
-	if count, err := uc.repo.GetUnreadCount(ctx, notif.IDUsuario); err == nil {
-		uc.hub.NotificarUsuario(notif.IDUsuario, ws.NotificacionWSMessage{
-			Tipo:    "CONTEO",
-			Payload: count,
-		})
-	}
+	uc.emitirConteoNoLeidas(ctx, idUsuario)
 	return nil
 }
 
@@ -166,13 +329,12 @@ func (uc *notificacionUseCase) MarcarTodasComoLeidas(ctx context.Context, idUsua
 	if err := uc.repo.MarkAllAsRead(ctx, idUsuario); err != nil {
 		return err
 	}
-	
-	// Enviar conteo 0 por WS
-	uc.hub.NotificarUsuario(idUsuario, ws.NotificacionWSMessage{
-		Tipo:    "CONTEO",
-		Payload: 0,
-	})
-	
+	if uc.hub != nil && uc.hub.IsConnected(idUsuario) {
+		uc.hub.NotificarUsuario(idUsuario, ws.NotificacionWSMessage{
+			Tipo:    "CONTEO",
+			Payload: int64(0),
+		})
+	}
 	return nil
 }
 
@@ -180,38 +342,27 @@ func (uc *notificacionUseCase) ObtenerConteoNoLeidas(ctx context.Context, idUsua
 	return uc.repo.GetUnreadCount(ctx, idUsuario)
 }
 
-func (uc *notificacionUseCase) OcultarNotificacion(ctx context.Context, idNotificacion string) error {
-	// Obtener id_usuario antes de ocultar para sincronizar conteo por WS
-	notif, err := uc.repo.GetByID(ctx, idNotificacion)
+func (uc *notificacionUseCase) OcultarNotificacion(ctx context.Context, idNotificacion, idUsuario string) error {
+	updated, err := uc.repo.SoftDelete(ctx, idNotificacion, idUsuario)
 	if err != nil {
 		return err
 	}
-	if err := uc.repo.SoftDelete(ctx, idNotificacion); err != nil {
-		return err
+	if !updated {
+		return ErrNotificacionNoEncontrada
 	}
-	if count, err := uc.repo.GetUnreadCount(ctx, notif.IDUsuario); err == nil {
-		uc.hub.NotificarUsuario(notif.IDUsuario, ws.NotificacionWSMessage{
-			Tipo:    "CONTEO",
-			Payload: count,
-		})
-	}
+	uc.emitirConteoNoLeidas(ctx, idUsuario)
 	return nil
 }
 
-func (uc *notificacionUseCase) EliminarNotificacion(ctx context.Context, idNotificacion string) error {
-	notif, err := uc.repo.GetByID(ctx, idNotificacion)
+func (uc *notificacionUseCase) EliminarNotificacion(ctx context.Context, idNotificacion, idUsuario string) error {
+	deleted, err := uc.repo.HardDelete(ctx, idNotificacion, idUsuario)
 	if err != nil {
 		return err
 	}
-	if err := uc.repo.HardDelete(ctx, idNotificacion); err != nil {
-		return err
+	if !deleted {
+		return ErrNotificacionNoEncontrada
 	}
-	if count, err := uc.repo.GetUnreadCount(ctx, notif.IDUsuario); err == nil {
-		uc.hub.NotificarUsuario(notif.IDUsuario, ws.NotificacionWSMessage{
-			Tipo:    "CONTEO",
-			Payload: count,
-		})
-	}
+	uc.emitirConteoNoLeidas(ctx, idUsuario)
 	return nil
 }
 
@@ -219,10 +370,23 @@ func (uc *notificacionUseCase) OcultarTodasNotificaciones(ctx context.Context, i
 	if err := uc.repo.SoftDeleteAll(ctx, idUsuario); err != nil {
 		return err
 	}
-	// Enviar conteo 0 por WS
-	uc.hub.NotificarUsuario(idUsuario, ws.NotificacionWSMessage{
-		Tipo:    "CONTEO",
-		Payload: 0,
-	})
+	if uc.hub != nil && uc.hub.IsConnected(idUsuario) {
+		uc.hub.NotificarUsuario(idUsuario, ws.NotificacionWSMessage{
+			Tipo:    "CONTEO",
+			Payload: int64(0),
+		})
+	}
 	return nil
+}
+
+func (uc *notificacionUseCase) emitirConteoNoLeidas(ctx context.Context, idUsuario string) {
+	if uc.hub == nil || !uc.hub.IsConnected(idUsuario) {
+		return
+	}
+	if count, err := uc.repo.GetUnreadCount(ctx, idUsuario); err == nil {
+		uc.hub.NotificarUsuario(idUsuario, ws.NotificacionWSMessage{
+			Tipo:    "CONTEO",
+			Payload: count,
+		})
+	}
 }

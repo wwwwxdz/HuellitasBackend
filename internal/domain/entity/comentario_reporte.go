@@ -18,7 +18,7 @@ type ComentarioReporte struct {
 	ReporteMascota ReporteMascota      `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"reporte_mascota,omitempty"`
 	Respuestas     []ComentarioReporte `gorm:"foreignKey:IDComentarioPadre" json:"respuestas,omitempty"`
 	Imagenes       []ImagenComentario  `gorm:"foreignKey:IDComentario" json:"imagenes,omitempty"`
-	// Campos calculados (IsLiked sigue siendo dinámico por usuario)
-	TotalLikes int  `gorm:"column:total_likes;default:0" json:"total_likes"`
-	IsLiked    bool `gorm:"->;<-:false;column:is_liked"   json:"is_liked"`
+	// Campos calculados dinámicamente
+	TotalLikes int  `gorm:"->;<-:false;column:total_likes" json:"total_likes"`
+	IsLiked    bool `gorm:"->;<-:false;column:is_liked"    json:"is_liked"`
 }

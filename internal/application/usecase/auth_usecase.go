@@ -10,6 +10,7 @@ import (
 	"mascotas/internal/application/dto"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"mascotas/internal/infrastructure/ws"
 	"net/http"
 	"net/url"
 	"os"
@@ -334,6 +335,9 @@ func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPu
 }
 
 func (uc *authUseCase) Logout(ctx context.Context, idUsuario string) error {
+	// Cerrar WebSockets activos primero para evitar que un Pong posterior vuelva a marcar online
+	ws.GetNotificationHub().DisconnectUser(idUsuario)
+	ws.GetChatHub().DisconnectUser(idUsuario)
 	return uc.repo.ClearUltimoPing(ctx, idUsuario)
 }
 

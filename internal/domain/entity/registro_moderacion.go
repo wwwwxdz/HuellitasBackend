@@ -12,6 +12,8 @@ const (
 	AccionVerificarDNI        = "verificar_dni"
 	AccionRevocarDNI          = "revocar_dni"
 	AccionCambiarRol          = "cambiar_rol"
+	AccionRevisarDenuncia     = "revisar_denuncia"
+	AccionDescartarDenuncia   = "descartar_denuncia"
 )
 
 // Tipos de objetivo válidos
@@ -19,6 +21,7 @@ const (
 	ObjetivoReporte    = "reporte"
 	ObjetivoComentario = "comentario"
 	ObjetivoUsuario    = "usuario"
+	ObjetivoChat       = "chat"
 )
 
 // RegistroModeracion registra todas las acciones tomadas por los moderadores del sistema.

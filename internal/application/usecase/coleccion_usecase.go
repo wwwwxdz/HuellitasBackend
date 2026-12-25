@@ -35,6 +35,7 @@ type ColeccionUseCase interface {
 	MoverGuardado(ctx context.Context, idUsuario, idReporte string, idColeccion *string) (*dto.EstadoGuardadoDTO, error)
 	EstadoGuardado(ctx context.Context, idUsuario, idReporte string) (*dto.EstadoGuardadoDTO, error)
 	ListarGuardados(ctx context.Context, idUsuario string, idColeccion *string, soloSinColeccion bool, page, limit int) ([]dto.GuardadoReporteDTO, int64, error)
+	ListarGuardadosColeccion(ctx context.Context, idUsuarioSolicitante, idColeccion string, page, limit int) ([]dto.GuardadoReporteDTO, int64, error)
 }
 
 type coleccionUseCase struct {
@@ -302,7 +303,36 @@ func (uc *coleccionUseCase) ListarGuardados(ctx context.Context, idUsuario strin
 		}
 	}
 
-	guardados, total, err := uc.guardadoRepo.ListByUsuario(ctx, idUsuario, idColeccion, soloSinColeccion, page, limit)
+	guardados, total, err := uc.guardadoRepo.ListByUsuario(ctx, idUsuario, idUsuario, idColeccion, soloSinColeccion, page, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return dto.ToGuardadoReporteDTOList(guardados), total, nil
+}
+
+// ListarGuardadosColeccion permite listar los reportes de una colección propia o pública de otro usuario.
+func (uc *coleccionUseCase) ListarGuardadosColeccion(ctx context.Context, idUsuarioSolicitante, idColeccion string, page, limit int) ([]dto.GuardadoReporteDTO, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	c, err := uc.coleccionRepo.GetByID(ctx, idColeccion)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, 0, ErrColeccionNoEncontrada
+		}
+		return nil, 0, err
+	}
+
+	if c.EsPrivada && c.IDUsuario != idUsuarioSolicitante {
+		return nil, 0, ErrColeccionNoAutorizada
+	}
+
+	guardados, total, err := uc.guardadoRepo.ListByUsuario(ctx, c.IDUsuario, idUsuarioSolicitante, &c.IDColeccion, false, page, limit)
 	if err != nil {
 		return nil, 0, err
 	}

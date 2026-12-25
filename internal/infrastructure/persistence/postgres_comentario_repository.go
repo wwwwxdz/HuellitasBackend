@@ -4,6 +4,7 @@ import (
 	"context"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -25,8 +26,7 @@ func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *e
 		UsuarioFoto   string    `gorm:"column:usuario_foto"`
 	}
 
-	// Extraer URLs de imágenes
-	var imgs []string
+	imgs := make([]string, 0, len(comentario.Imagenes))
 	for _, img := range comentario.Imagenes {
 		imgs = append(imgs, img.URL)
 	}
@@ -37,9 +37,8 @@ func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *e
 		comentario.IDUsuario,
 		comentario.IDComentarioPadre,
 		comentario.Contenido,
-		fmtArray(imgs),
+		"{"+strings.Join(imgs, ",")+"}",
 	).Scan(&result).Error
-
 	if err != nil {
 		return err
 	}
@@ -54,25 +53,19 @@ func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *e
 	return nil
 }
 
-func fmtArray(s []string) string {
-	if len(s) == 0 {
-		return "{}"
+// buildComentarioTree construye recursivamente el árbol de comentarios y respuestas
+// preservando cualquier nivel de anidamiento y el orden devuelto por el SP.
+func buildComentarioTree(id string, byID map[string]*entity.ComentarioReporte, childrenByParent map[string][]string) entity.ComentarioReporte {
+	node := *byID[id]
+	childIDs := childrenByParent[id]
+	node.Respuestas = make([]entity.ComentarioReporte, 0, len(childIDs))
+	for _, childID := range childIDs {
+		node.Respuestas = append(node.Respuestas, buildComentarioTree(childID, byID, childrenByParent))
 	}
-	return "{" + joinStrings(s, ",") + "}"
+	return node
 }
 
-func joinStrings(s []string, sep string) string {
-	if len(s) == 0 {
-		return ""
-	}
-	res := s[0]
-	for i := 1; i < len(s); i++ {
-		res += sep + s[i]
-	}
-	return res
-}
-
-func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idReporte, idUsuario string) ([]entity.ComentarioReporte, error) {
+func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idReporte, idUsuario string, limit, offset int) ([]entity.ComentarioReporte, int64, error) {
 	type comentarioSPResult struct {
 		TotalCount        int64     `gorm:"column:total_count"`
 		IDComentario      string    `gorm:"column:id_comentario"`
@@ -85,22 +78,32 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 		CalcLikes         int       `gorm:"column:calc_likes"`
 		CalcRespuestas    int       `gorm:"column:calc_respuestas"`
 		LikedPorUsuario   bool      `gorm:"column:liked_por_usuario"`
-		Imagenes          []byte    `gorm:"column:imagenes"` // Postgres ARRAY comes as byte slice if using Raw
+		Imagenes          []byte    `gorm:"column:imagenes"`
 	}
 
 	var results []comentarioSPResult
-	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_comentarios_reporte(?, ?)", idReporte, nilIfEmpty(idUsuario)).Scan(&results).Error
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_comentarios_reporte(?, ?, ?, ?)",
+		idReporte,
+		nilIfEmpty(idUsuario),
+		limit,
+		offset,
+	).Scan(&results).Error
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	// Mapa para organizar el árbol
-	comentariosMap := make(map[string]*entity.ComentarioReporte)
-	var raices []entity.ComentarioReporte
+	if len(results) == 0 {
+		return []entity.ComentarioReporte{}, 0, nil
+	}
 
-	// Primera pasada: Crear entidades y llenar mapa
+	totalCount := results[0].TotalCount
+	byID := make(map[string]*entity.ComentarioReporte, len(results))
+	childrenByParent := make(map[string][]string)
+	var rootIDs []string
+
 	for _, res := range results {
-		comentario := &entity.ComentarioReporte{
+		byID[res.IDComentario] = &entity.ComentarioReporte{
 			IDComentario:      res.IDComentario,
 			IDReporteMascota:  idReporte,
 			IDUsuario:         res.IDUsuario,
@@ -116,30 +119,20 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 			},
 			Respuestas: []entity.ComentarioReporte{},
 		}
-		comentariosMap[res.IDComentario] = comentario
-	}
 
-	// Segunda pasada: Construir jerarquía
-	for _, res := range results {
-		comentario := comentariosMap[res.IDComentario]
 		if res.IDComentarioPadre == nil {
-			raices = append(raices, *comentario)
+			rootIDs = append(rootIDs, res.IDComentario)
 		} else {
-			if padre, ok := comentariosMap[*res.IDComentarioPadre]; ok {
-				padre.Respuestas = append(padre.Respuestas, *comentario)
-			}
+			childrenByParent[*res.IDComentarioPadre] = append(childrenByParent[*res.IDComentarioPadre], res.IDComentario)
 		}
 	}
 
-	// Necesitamos actualizar las raíces con sus respuestas pobladas
-	finalRaices := make([]entity.ComentarioReporte, 0)
-	for _, res := range results {
-		if res.IDComentarioPadre == nil {
-			finalRaices = append(finalRaices, *comentariosMap[res.IDComentario])
-		}
+	raices := make([]entity.ComentarioReporte, 0, len(rootIDs))
+	for _, rootID := range rootIDs {
+		raices = append(raices, buildComentarioTree(rootID, byID, childrenByParent))
 	}
 
-	return finalRaices, nil
+	return raices, totalCount, nil
 }
 
 func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentario string) (*entity.ComentarioReporte, error) {
@@ -147,28 +140,33 @@ func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentari
 	if err := r.db.WithContext(ctx).
 		Select("*, (SELECT COUNT(*) FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario) as total_likes").
 		Preload("Usuario").
+		Where("esta_eliminado = false").
 		First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
 		return nil, err
 	}
 	return &comentario, nil
 }
 
-func (r *postgresComentarioRepository) IncrementarLikes(ctx context.Context, idComentario string) error {
-	return r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
-		Where("id_comentario = ?", idComentario).
-		Update("total_likes", gorm.Expr("total_likes + ?", 1)).Error
-}
-
-func (r *postgresComentarioRepository) DecrementarLikes(ctx context.Context, idComentario string) error {
-	return r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
-		Where("id_comentario = ?", idComentario).
-		Update("total_likes", gorm.Expr("total_likes - ?", 1)).Error
-}
-
 func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario, idUsuario string) error {
-	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_comentario(?, ?)", idComentario, idUsuario).Error
+	var deleted bool
+	err := r.db.WithContext(ctx).Raw("SELECT fn_eliminar_comentario(?, ?)", idComentario, idUsuario).Scan(&deleted).Error
+	if err != nil {
+		return err
+	}
+	if !deleted {
+		return repository.ErrComentarioNoEncontrado
+	}
+	return nil
 }
 
 func (r *postgresComentarioRepository) DeleteByModerador(ctx context.Context, idComentario string) error {
-	return r.db.WithContext(ctx).Exec("SELECT fn_eliminar_comentario(?, NULL)", idComentario).Error
+	var deleted bool
+	err := r.db.WithContext(ctx).Raw("SELECT fn_eliminar_comentario(?, NULL)", idComentario).Scan(&deleted).Error
+	if err != nil {
+		return err
+	}
+	if !deleted {
+		return repository.ErrComentarioNoEncontrado
+	}
+	return nil
 }

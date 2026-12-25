@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type ColeccionHandler struct {
@@ -101,6 +102,10 @@ func (h *ColeccionHandler) ListarMisColecciones(c *gin.Context) {
 // @Router       /api/v1/usuarios/{id}/colecciones [get]
 func (h *ColeccionHandler) ListarColeccionesUsuario(c *gin.Context) {
 	idObjetivo := c.Param("id")
+	if _, err := uuid.Parse(idObjetivo); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de usuario inválido"})
+		return
+	}
 	idSolicitante := c.GetString("id_usuario")
 
 	res, err := h.useCase.ListarColeccionesUsuario(c.Request.Context(), idSolicitante, idObjetivo)
@@ -122,6 +127,10 @@ func (h *ColeccionHandler) ListarColeccionesUsuario(c *gin.Context) {
 // @Router       /api/v1/colecciones/{id} [get]
 func (h *ColeccionHandler) ObtenerColeccion(c *gin.Context) {
 	idColeccion := c.Param("id")
+	if _, err := uuid.Parse(idColeccion); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de colección inválido"})
+		return
+	}
 	idSolicitante := c.GetString("id_usuario")
 
 	res, err := h.useCase.ObtenerColeccion(c.Request.Context(), idSolicitante, idColeccion)
@@ -151,6 +160,10 @@ func (h *ColeccionHandler) ActualizarColeccion(c *gin.Context) {
 		return
 	}
 	idColeccion := c.Param("id")
+	if _, err := uuid.Parse(idColeccion); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de colección inválido"})
+		return
+	}
 
 	var req dto.UpdateColeccionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -183,6 +196,10 @@ func (h *ColeccionHandler) EliminarColeccion(c *gin.Context) {
 		return
 	}
 	idColeccion := c.Param("id")
+	if _, err := uuid.Parse(idColeccion); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de colección inválido"})
+		return
+	}
 
 	if err := h.useCase.EliminarColeccion(c.Request.Context(), idUsuario, idColeccion); err != nil {
 		h.handleError(c, err)
@@ -204,23 +221,34 @@ func (h *ColeccionHandler) EliminarColeccion(c *gin.Context) {
 // @Success      200    {object}  map[string]interface{}
 // @Router       /api/v1/colecciones/{id}/guardados [get]
 func (h *ColeccionHandler) ListarGuardadosColeccion(c *gin.Context) {
-	idUsuario := c.GetString("id_usuario")
-	if idUsuario == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+	idSolicitante := c.GetString("id_usuario")
+	idColeccion := c.Param("id")
+	if _, err := uuid.Parse(idColeccion); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de colección inválido"})
 		return
 	}
-	idColeccion := c.Param("id")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
 
-	items, total, err := h.useCase.ListarGuardados(c.Request.Context(), idUsuario, &idColeccion, false, page, limit)
+	items, total, err := h.useCase.ListarGuardadosColeccion(c.Request.Context(), idSolicitante, idColeccion, page, limit)
 	if err != nil {
 		h.handleError(c, err)
 		return
 	}
 
+	var data interface{} = items
+	if c.Query("view") == "card" {
+		data = dto.ToGuardadoReporteCardDTOListFromSimplificado(items)
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"data":     items,
+		"data":     data,
 		"total":    total,
 		"page":     page,
 		"limit":    limit,
@@ -246,6 +274,10 @@ func (h *ColeccionHandler) GuardarReporte(c *gin.Context) {
 		return
 	}
 	idReporte := c.Param("id")
+	if _, err := uuid.Parse(idReporte); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
 
 	var req dto.GuardarReporteRequest
 	// Permitir cuerpo vacío si se guarda sin colección
@@ -283,6 +315,10 @@ func (h *ColeccionHandler) MoverGuardado(c *gin.Context) {
 		return
 	}
 	idReporte := c.Param("id")
+	if _, err := uuid.Parse(idReporte); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
 
 	var req dto.MoverGuardadoRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -315,6 +351,10 @@ func (h *ColeccionHandler) QuitarGuardado(c *gin.Context) {
 		return
 	}
 	idReporte := c.Param("id")
+	if _, err := uuid.Parse(idReporte); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
 
 	if err := h.useCase.QuitarGuardado(c.Request.Context(), idUsuario, idReporte); err != nil {
 		h.handleError(c, err)
@@ -334,6 +374,10 @@ func (h *ColeccionHandler) QuitarGuardado(c *gin.Context) {
 // @Router       /api/v1/reportes/{id}/guardar [get]
 func (h *ColeccionHandler) EstadoGuardado(c *gin.Context) {
 	idReporte := c.Param("id")
+	if _, err := uuid.Parse(idReporte); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
 	idUsuario := c.GetString("id_usuario")
 
 	res, err := h.useCase.EstadoGuardado(c.Request.Context(), idUsuario, idReporte)
@@ -366,11 +410,21 @@ func (h *ColeccionHandler) ListarGuardados(c *gin.Context) {
 
 	var idColeccionPtr *string
 	if idCol := c.Query("id_coleccion"); idCol != "" {
+		if _, err := uuid.Parse(idCol); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "id_coleccion inválido"})
+			return
+		}
 		idColeccionPtr = &idCol
 	}
 	soloSinColeccion := c.Query("sin_coleccion") == "true"
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
 
 	items, total, err := h.useCase.ListarGuardados(c.Request.Context(), idUsuario, idColeccionPtr, soloSinColeccion, page, limit)
 	if err != nil {
@@ -378,8 +432,13 @@ func (h *ColeccionHandler) ListarGuardados(c *gin.Context) {
 		return
 	}
 
+	var data interface{} = items
+	if c.Query("view") == "card" {
+		data = dto.ToGuardadoReporteCardDTOListFromSimplificado(items)
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"data":     items,
+		"data":     data,
 		"total":    total,
 		"page":     page,
 		"limit":    limit,

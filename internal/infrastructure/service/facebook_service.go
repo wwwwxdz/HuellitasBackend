@@ -12,8 +12,13 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
+
+	"gorm.io/gorm"
 )
+
+const configKeyFacebookAutoPublish = "facebook_auto_publish"
 
 // FacebookService publica reportes automáticamente en la página de Facebook (vía Webhook Make/Zapier si FB_WEBHOOK_URL está definida, o vía Graph API directo).
 type FacebookService struct {
@@ -22,27 +27,82 @@ type FacebookService struct {
 	frontendURL string
 	webhookURL  string
 	client      *http.Client
+	db          *gorm.DB
+	mu          sync.RWMutex
+	autoPublish bool
 }
 
 // NewFacebookService construye el publicador leyendo FB_WEBHOOK_URL, FB_PAGE_ID, FB_PAGE_ACCESS_TOKEN y FRONTEND_URL.
-func NewFacebookService() *FacebookService {
+// La autopublicación inicia desactivada (false) por defecto salvo que en configuracion_sistema esté habilitada.
+func NewFacebookService(db *gorm.DB) *FacebookService {
 	frontendURL := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")
 	if frontendURL == "" {
 		frontendURL = "https://huellitasalrescate.netlify.app"
 	}
 
-	return &FacebookService{
+	svc := &FacebookService{
 		pageID:      strings.TrimSpace(os.Getenv("FB_PAGE_ID")),
 		accessToken: strings.TrimSpace(os.Getenv("FB_PAGE_ACCESS_TOKEN")),
 		frontendURL: frontendURL,
 		webhookURL:  strings.TrimSpace(os.Getenv("FB_WEBHOOK_URL")),
 		client:      &http.Client{Timeout: 20 * time.Second},
+		db:          db,
+		autoPublish: false,
 	}
+
+	svc.loadAutoPublishFromDB()
+	return svc
+}
+
+func (s *FacebookService) loadAutoPublishFromDB() {
+	if s.db == nil {
+		return
+	}
+	var row struct {
+		ValorBool bool `gorm:"column:valor_bool"`
+	}
+	if err := s.db.Raw(
+		"SELECT valor_bool FROM configuracion_sistema WHERE clave = ?",
+		configKeyFacebookAutoPublish,
+	).Scan(&row).Error; err == nil {
+		s.mu.Lock()
+		s.autoPublish = row.ValorBool
+		s.mu.Unlock()
+	}
+}
+
+// IsAutoPublishEnabled indica si la autopublicación en Facebook está activada.
+func (s *FacebookService) IsAutoPublishEnabled() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.autoPublish
+}
+
+// SetAutoPublishEnabled activa o desactiva la autopublicación en Facebook y persiste el cambio en DB.
+func (s *FacebookService) SetAutoPublishEnabled(ctx context.Context, enabled bool) error {
+	if s.db != nil {
+		err := s.db.WithContext(ctx).Exec(`
+			INSERT INTO configuracion_sistema (clave, valor_bool, actualizado_en)
+			VALUES (?, ?, NOW())
+			ON CONFLICT (clave) DO UPDATE
+			SET valor_bool = EXCLUDED.valor_bool,
+			    actualizado_en = NOW()
+		`, configKeyFacebookAutoPublish, enabled).Error
+		if err != nil {
+			return err
+		}
+	}
+
+	s.mu.Lock()
+	s.autoPublish = enabled
+	s.mu.Unlock()
+	log.Printf("[FACEBOOK] Autopublicación cambiada a: %v", enabled)
+	return nil
 }
 
 // PublishReporte publica el reporte en la página de Facebook con todas sus imágenes (o solo texto si no tiene).
 func (s *FacebookService) PublishReporte(ctx context.Context, reporte *entity.ReporteMascota) error {
-	if reporte == nil {
+	if reporte == nil || !s.IsAutoPublishEnabled() {
 		return nil
 	}
 

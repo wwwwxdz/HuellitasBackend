@@ -169,6 +169,44 @@ func ToUsuarioPublicoDTOList(usuarios []entity.Usuario) []UsuarioPublicoDTO {
 	return dtos
 }
 
+func ToUsuarioTablaDTO(u entity.Usuario) UsuarioTablaDTO {
+	var roleDTO *RoleDTO
+	if u.Role != nil {
+		roleDTO = &RoleDTO{
+			IDRole: u.Role.IDRole,
+			Nombre: u.Role.Nombre,
+			Slug:   u.Role.Slug,
+			Color:  u.Role.Color,
+		}
+	}
+	var baneadoHasta *string
+	if u.BaneadoHasta != nil {
+		s := u.BaneadoHasta.Format(time.RFC3339)
+		baneadoHasta = &s
+	}
+	return UsuarioTablaDTO{
+		IDUsuario:     u.IDUsuario,
+		Nombre:        u.Nombre,
+		Email:         u.Email,
+		FotoPerfil:    u.FotoPerfil,
+		IDRol:         u.IDRol,
+		Role:          roleDTO,
+		Activo:        isUserActive(u.UltimoPing, u.Activo),
+		EstaBaneado:   u.EstaBaneado,
+		BaneadoHasta:  baneadoHasta,
+		DNIVerificado: u.DNIVerificado,
+		CreadoEn:      u.CreadoEn.Format(time.RFC3339),
+	}
+}
+
+func ToUsuarioTablaDTOList(usuarios []entity.Usuario) []UsuarioTablaDTO {
+	dtos := make([]UsuarioTablaDTO, len(usuarios))
+	for i, u := range usuarios {
+		dtos[i] = ToUsuarioTablaDTO(u)
+	}
+	return dtos
+}
+
 func ToImagenMascotaDTO(i entity.ImagenMascota) ImagenMascotaDTO {
 	return ImagenMascotaDTO{
 		IDImagenMascota:  i.IDImagenMascota,
@@ -185,6 +223,7 @@ func ToUsuarioResumenDTO(u entity.Usuario) UsuarioResumenDTO {
 		IDUsuario:  u.IDUsuario,
 		Nombre:     u.Nombre,
 		FotoPerfil: u.FotoPerfil,
+		Activo:     isUserActive(u.UltimoPing, u.Activo),
 	}
 }
 
@@ -338,12 +377,12 @@ func ToMensajeDTO(m entity.Mensaje) MensajeDTO {
 		IDReporteMascota: m.IDReporteMascota,
 		Leido:            m.Leido,
 		CreadoEn:         m.CreadoEn,
-		Remitente:        ToUsuarioPublicoDTO(m.Remitente),
+		Remitente:        ToUsuarioResumenDTO(m.Remitente),
 	}
 
-	// Si es un mensaje de tipo reporte y tiene el reporte cargado, incluirlo
+	// Si es un mensaje de tipo reporte y tiene el reporte cargado, incluirlo en formato ligero
 	if m.Tipo == entity.TipoMensajeReporte && m.ReporteMascota != nil {
-		reporteDTO := ToReporteMascotaSimplificadoDTO(*m.ReporteMascota)
+		reporteDTO := ToReporteMascotaCardDTO(*m.ReporteMascota)
 		dto.ReporteMascota = &reporteDTO
 	}
 
@@ -595,6 +634,46 @@ func ToGuardadoReporteDTOList(guardados []entity.GuardadoReporte) []GuardadoRepo
 	dtos := make([]GuardadoReporteDTO, len(guardados))
 	for i, g := range guardados {
 		dtos[i] = ToGuardadoReporteDTO(g)
+	}
+	return dtos
+}
+
+func ToGuardadoReporteCardDTOListFromSimplificado(items []GuardadoReporteDTO) []GuardadoReporteCardDTO {
+	dtos := make([]GuardadoReporteCardDTO, len(items))
+	for i, g := range items {
+		r := g.ReporteMascota
+		imagenes := make([]string, 0, len(r.Imagenes))
+		for _, img := range r.Imagenes {
+			if img.URL != "" {
+				imagenes = append(imagenes, img.URL)
+				if len(imagenes) == 6 {
+					break
+				}
+			}
+		}
+		if len(imagenes) == 0 && r.ImagenPrincipal != nil && r.ImagenPrincipal.URL != "" {
+			imagenes = append(imagenes, r.ImagenPrincipal.URL)
+		}
+		dtos[i] = GuardadoReporteCardDTO{
+			IDUsuario:        g.IDUsuario,
+			IDReporteMascota: g.IDReporteMascota,
+			IDColeccion:      g.IDColeccion,
+			NombreColeccion:  g.NombreColeccion,
+			CreadoEn:         g.CreadoEn,
+			ReporteMascota: ReporteMascotaCardDTO{
+				IDReporteMascota: r.IDReporteMascota,
+				Nombre:           r.Nombre,
+				Tipo:             r.Tipo,
+				Estado:           r.Estado,
+				CreadoEn:         r.CreadoEn,
+				Ubicacion:        r.Ubicacion,
+				Distrito:         r.Distrito,
+				Departamento:     r.Departamento,
+				Recompensa:       r.Recompensa,
+				MontoRecompensa:  r.MontoRecompensa,
+				Imagenes:         imagenes,
+			},
+		}
 	}
 	return dtos
 }

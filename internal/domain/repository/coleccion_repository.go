@@ -21,6 +21,6 @@ type GuardadoReporteRepository interface {
 	GetByUsuarioAndReporte(ctx context.Context, idUsuario, idReporte string) (*entity.GuardadoReporte, error)
 	UpdateColeccion(ctx context.Context, idUsuario, idReporte string, idColeccion *string) error
 	Delete(ctx context.Context, idUsuario, idReporte string) error
-	ListByUsuario(ctx context.Context, idUsuario string, idColeccion *string, soloSinColeccion bool, page, limit int) ([]entity.GuardadoReporte, int64, error)
+	ListByUsuario(ctx context.Context, idPropietario, idSolicitante string, idColeccion *string, soloSinColeccion bool, page, limit int) ([]entity.GuardadoReporte, int64, error)
 	CountByUsuario(ctx context.Context, idUsuario string) (int64, error)
 }

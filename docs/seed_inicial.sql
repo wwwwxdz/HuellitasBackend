@@ -9,7 +9,7 @@ INSERT INTO public.roles (id_role, nombre, slug, descripcion, permisos, color)
 VALUES 
     ('a0000000-0000-0000-0000-000000000001', 'Administrador', 'admin', 'Acceso total al sistema', '[]'::jsonb, '#ef4444'),
     ('b0000000-0000-0000-0000-000000000003', 'Moderador', 'moderator', 'Gestión de reportes y denuncias', '[]'::jsonb, '#f59e0b'),
-    ('c0000000-0000-0000-0000-000000000002', 'Usuario', 'user', 'Usuario estándar de la red', '[]'::jsonb, '#6366f1')
+    ('c0000000-0000-0000-0000-000000000002', 'Usuario', 'user', 'Usuario estándar de la red', '[{"vista":"reportes","acciones":["leer","crear"]},{"vista":"comentarios","acciones":["leer","crear"]}]'::jsonb, '#6366f1')
 ON CONFLICT (slug) DO UPDATE 
 SET nombre = EXCLUDED.nombre,
     permisos = EXCLUDED.permisos;

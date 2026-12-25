@@ -8,10 +8,10 @@ CREATE OR REPLACE FUNCTION fn_obtener_amigos_usuario(p_id_usuario UUID)
 RETURNS TABLE (id_amistad UUID, id_amigo UUID, nombre TEXT, foto_perfil TEXT, es_online BOOLEAN, ultima_conexion TIMESTAMPTZ) AS $$
 BEGIN
     RETURN QUERY
-    SELECT a.id_amistad, u.id_usuario as id_amigo, u.nombre, u.foto_perfil, (u.ultimo_ping > NOW() - INTERVAL '5 minutes'), u.ultimo_ping
+    SELECT a.id_amistad, u.id_usuario as id_amigo, u.nombre, u.foto_perfil, (u.ultimo_ping > NOW() - INTERVAL '90 seconds'), u.ultimo_ping
     FROM amistad a JOIN usuarios u ON (CASE WHEN a.id_solicitante = p_id_usuario THEN a.id_receptor = u.id_usuario ELSE a.id_solicitante = u.id_usuario END)
     WHERE (a.id_solicitante = p_id_usuario OR a.id_receptor = p_id_usuario) AND a.estado = 'aceptada'
-    ORDER BY (u.ultimo_ping > NOW() - INTERVAL '5 minutes') DESC, u.ultimo_ping DESC;
+    ORDER BY (u.ultimo_ping > NOW() - INTERVAL '90 seconds') DESC, u.ultimo_ping DESC;
 END;
 $$ LANGUAGE plpgsql;
 
