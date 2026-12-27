@@ -265,3 +265,39 @@ func respondLikeSpamBlocked(c *gin.Context, blockedUntil time.Time, retry int) {
 		"retry_after":     retry,
 	})
 }
+
+// RateLimitAuth protege login contra ataques de fuerza bruta por IP (máx 12 intentos cada 5 min).
+func RateLimitAuth() gin.HandlerFunc {
+	limiter := NewRateLimiter(12, 5*time.Minute, 10*time.Minute)
+	return func(c *gin.Context) {
+		key := "auth:" + c.ClientIP() + ":" + c.Request.URL.Path
+		if ok, blockedUntil, retry := limiter.Allow(key); !ok {
+			c.Header("Retry-After", strconv.Itoa(retry))
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"error":           "demasiados intentos de autenticación, intenta más tarde",
+				"bloqueado_hasta": blockedUntil.Format(time.RFC3339),
+				"retry_after":     retry,
+			})
+			return
+		}
+		c.Next()
+	}
+}
+
+// RateLimitAuthCodes protege solicitud y verificación de códigos de 6 dígitos contra fuerza bruta (máx 6 intentos cada 10 min).
+func RateLimitAuthCodes() gin.HandlerFunc {
+	limiter := NewRateLimiter(6, 10*time.Minute, 15*time.Minute)
+	return func(c *gin.Context) {
+		key := "auth_code:" + c.ClientIP() + ":" + c.Request.URL.Path
+		if ok, blockedUntil, retry := limiter.Allow(key); !ok {
+			c.Header("Retry-After", strconv.Itoa(retry))
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"error":           "demasiados intentos con código de verificación, espera unos minutos",
+				"bloqueado_hasta": blockedUntil.Format(time.RFC3339),
+				"retry_after":     retry,
+			})
+			return
+		}
+		c.Next()
+	}
+}

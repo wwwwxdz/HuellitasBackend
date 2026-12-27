@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
@@ -14,7 +16,19 @@ import (
 	"time"
 )
 
-var cloudinaryVersionSegmentRe = regexp.MustCompile(`(?:^|/)v\d+/`)
+var (
+	cloudinaryVersionSegmentRe = regexp.MustCompile(`(?:^|/)v\d+/`)
+	cloudinaryFolderSanitizeRe = regexp.MustCompile(`[^a-zA-Z0-9/_-]`)
+)
+
+// CloudinaryUploadSignature contiene los parámetros firmados para subir directamente a Cloudinary sin exponer api_secret.
+type CloudinaryUploadSignature struct {
+	CloudName string `json:"cloud_name"`
+	APIKey    string `json:"api_key"`
+	Timestamp int64  `json:"timestamp"`
+	Folder    string `json:"folder"`
+	Signature string `json:"signature"`
+}
 
 // CloudinaryService gestiona operaciones administrativas en Cloudinary (ej. eliminación de imágenes).
 type CloudinaryService struct {
@@ -51,6 +65,41 @@ func NewCloudinaryService() *CloudinaryService {
 		apiSecret:  apiSecret,
 		httpClient: &http.Client{Timeout: 15 * time.Second},
 	}
+}
+
+// IsConfigured indica si el servicio cuenta con credenciales válidas de Cloudinary.
+func (s *CloudinaryService) IsConfigured() bool {
+	return s != nil && s.cloudName != "" && s.apiKey != "" && s.apiSecret != ""
+}
+
+// GenerateUploadSignature genera una firma SHA-1 temporal para subidas autenticadas a Cloudinary.
+func (s *CloudinaryService) GenerateUploadSignature(rawFolder string) (*CloudinaryUploadSignature, error) {
+	if !s.IsConfigured() {
+		return nil, fmt.Errorf("Cloudinary no está configurado en el servidor")
+	}
+
+	cleaned := cloudinaryFolderSanitizeRe.ReplaceAllString(strings.TrimSpace(rawFolder), "")
+	cleaned = strings.Trim(cleaned, "/")
+	cleaned = strings.ReplaceAll(cleaned, "..", "")
+	if cleaned == "" {
+		cleaned = "reportes"
+	}
+	if !strings.HasPrefix(cleaned, "huellitas/") {
+		cleaned = "huellitas/" + cleaned
+	}
+
+	ts := time.Now().Unix()
+	// Cloudinary exige parámetros ordenados alfabéticamente seguidos por api_secret
+	toSign := fmt.Sprintf("folder=%s&timestamp=%d%s", cleaned, ts, s.apiSecret)
+	hash := sha1.Sum([]byte(toSign))
+
+	return &CloudinaryUploadSignature{
+		CloudName: s.cloudName,
+		APIKey:    s.apiKey,
+		Timestamp: ts,
+		Folder:    cleaned,
+		Signature: hex.EncodeToString(hash[:]),
+	}, nil
 }
 
 // ExtractPublicID extrae el public_id de una URL de Cloudinary perteneciente a este cloud.

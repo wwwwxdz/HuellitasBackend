@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type SolicitudDesbaneoHandler struct {
@@ -29,7 +30,11 @@ func NewSolicitudDesbaneoHandler(uc usecase.SolicitudDesbaneoUseCase) *Solicitud
 // @Failure      403   {object}  map[string]string
 // @Router       /solicitudes-desbaneo [post]
 func (h *SolicitudDesbaneoHandler) Crear(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
 
 	var req dto.CreateSolicitudDesbaneoRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -37,7 +42,7 @@ func (h *SolicitudDesbaneoHandler) Crear(c *gin.Context) {
 		return
 	}
 
-	s, err := h.useCase.Crear(c.Request.Context(), idUsuario.(string), req.Mensaje, req.Imagenes)
+	s, err := h.useCase.Crear(c.Request.Context(), idUsuario, req.Mensaje, req.Imagenes)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -55,9 +60,13 @@ func (h *SolicitudDesbaneoHandler) Crear(c *gin.Context) {
 // @Failure      404  {object}  map[string]string
 // @Router       /solicitudes-desbaneo/mia [get]
 func (h *SolicitudDesbaneoHandler) GetMia(c *gin.Context) {
-	idUsuario, _ := c.Get("id_usuario")
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
 
-	s, err := h.useCase.GetByUsuario(c.Request.Context(), idUsuario.(string))
+	s, err := h.useCase.GetByUsuario(c.Request.Context(), idUsuario)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"solicitud": nil})
 		return
@@ -103,7 +112,15 @@ func (h *SolicitudDesbaneoHandler) GetAll(c *gin.Context) {
 // @Router       /api/v1/solicitudes-desbaneo/{id}/resolver [put]
 func (h *SolicitudDesbaneoHandler) Resolver(c *gin.Context) {
 	id := c.Param("id")
-	idModerador, _ := c.Get("id_usuario")
+	if _, err := uuid.Parse(id); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de solicitud inválido"})
+		return
+	}
+	idModerador, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
 
 	log.Printf("[API] Ejecutando: RESOLVER SOLICITUD DESBANEO (id=%s, moderador=%s)", id, idModerador)
 
@@ -120,7 +137,7 @@ func (h *SolicitudDesbaneoHandler) Resolver(c *gin.Context) {
 		return
 	}
 
-	if err := h.useCase.Resolver(c.Request.Context(), id, idModerador.(string), estado, req.Respuesta); err != nil {
+	if err := h.useCase.Resolver(c.Request.Context(), id, idModerador, estado, req.Respuesta); err != nil {
 		log.Printf("[API] ERROR en UseCase.Resolver id=%s moderador=%s estado=%s: %v", id, idModerador, estado, err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Error al procesar la solicitud: " + err.Error()})
 		return

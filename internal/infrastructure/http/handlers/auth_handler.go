@@ -4,6 +4,7 @@ import (
 	"errors"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
+	"mascotas/internal/infrastructure/ws"
 	"net/http"
 	"strings"
 
@@ -199,4 +200,44 @@ func (h *AuthHandler) Heartbeat(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// IssueWSTicket godoc
+// @Summary      Emitir ticket temporal de WebSocket
+// @Description  Emite un ticket aleatorio de un solo uso válido por 30 segundos para autenticar WebSockets sin exponer el JWT en la URL
+// @Tags         auth
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  map[string]interface{}
+// @Failure      401  {object}  map[string]string
+// @Router       /auth/ws-ticket [post]
+func (h *AuthHandler) IssueWSTicket(c *gin.Context) {
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+
+	email, _ := c.Get("email")
+	rol, _ := c.Get("rol")
+	permisos, _ := c.Get("permisos")
+	estaBaneado, _ := c.Get("esta_baneado")
+	bannedBool, _ := estaBaneado.(bool)
+
+	ticket, expiresIn, err := ws.IssueTicket(ws.WSTicketClaims{
+		IDUsuario:   idUsuario,
+		Email:       email,
+		Rol:         rol,
+		Permisos:    permisos,
+		EstaBaneado: bannedBool,
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo generar el ticket de WebSocket"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"ticket":     ticket,
+		"expires_in": expiresIn,
+	})
 }

@@ -14,7 +14,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, iah *handlers.IAHandler, sch *handlers.SystemConfigHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, iah *handlers.IAHandler, sch *handlers.SystemConfigHandler, uph *handlers.UploadHandler, userRepo repository.UsuarioRepository) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -36,7 +36,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			// 1. Permitir siempre entornos de desarrollo local en cualquier puerto
 			if strings.HasPrefix(cleanOrigin, "http://localhost:") || 
 			   strings.HasPrefix(cleanOrigin, "http://127.0.0.1:") || 
-			   strings.Contains(cleanOrigin, "192.168.") {
+			   strings.HasPrefix(cleanOrigin, "http://192.168.") {
 				return true
 			}
 
@@ -66,23 +66,36 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	// Swagger documentation
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
+	// Inicializar verificación de baneos en tiempo real para JWTAuth
+	middleware.InitBanChecker(userRepo)
+
 	api := r.Group("/api/v1")
 	likeRateLimit := middleware.RateLimitLikes()
 	mensajeRateLimit := middleware.RateLimitMensajes()
+	authRateLimit := middleware.RateLimitAuth()
+	authCodesRateLimit := middleware.RateLimitAuthCodes()
 	{
 		// Auth
 		auth := api.Group("/auth")
 		{
-			auth.POST("/login", ah.Login)
-			auth.POST("/google", ah.GoogleLogin)
-			auth.POST("/facebook", ah.FacebookLogin)
-			auth.POST("/request-code", uh.RequestCode)
-			auth.POST("/reset-password", uh.ResetPasswordWithCode)
-			auth.POST("/request-register-code", uh.RequestRegisterCode)
-			auth.POST("/register-with-code", uh.RegisterWithCode)
+			auth.POST("/login", authRateLimit, ah.Login)
+			auth.POST("/google", authRateLimit, ah.GoogleLogin)
+			auth.POST("/facebook", authRateLimit, ah.FacebookLogin)
+			auth.POST("/request-code", authCodesRateLimit, uh.RequestCode)
+			auth.POST("/reset-password", authCodesRateLimit, uh.ResetPasswordWithCode)
+			auth.POST("/request-register-code", authCodesRateLimit, uh.RequestRegisterCode)
+			auth.POST("/register-with-code", authCodesRateLimit, uh.RegisterWithCode)
 			auth.GET("/me", middleware.JWTAuth(), ah.Me)
 			auth.POST("/logout", middleware.JWTAuth(), ah.Logout)
 			auth.POST("/heartbeat", middleware.JWTAuth(), ah.Heartbeat)
+			auth.POST("/ws-ticket", middleware.JWTAuth(), ah.IssueWSTicket)
+		}
+
+		// Uploads firmados (Cloudinary)
+		uploads := api.Group("/uploads")
+		uploads.Use(middleware.JWTAuth())
+		{
+			uploads.POST("/cloudinary-signature", uph.GetCloudinarySignature)
 		}
 
 		reportes := api.Group("/reportes")
@@ -128,7 +141,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 
 		usuarios := api.Group("/usuarios")
 		{
-			usuarios.POST("", uh.Register)
+			usuarios.POST("", middleware.JWTOptional(), authRateLimit, uh.Register)
 			usuarios.GET("", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "usuarios", "leer"), uh.GetAll)
 			usuarios.GET("/menciones", middleware.JWTAuth(), uh.SearchMentions)
 			usuarios.GET("/me/ajustes", middleware.JWTAuth(), uh.GetMisAjustes)

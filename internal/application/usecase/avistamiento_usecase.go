@@ -12,16 +12,19 @@ import (
 )
 
 var (
-	ErrAvistamientoPropio = errors.New("no puedes reportar un avistamiento en tu propio reporte")
-	ErrReporteCerrado     = errors.New("no se pueden reportar avistamientos en un reporte cerrado")
+	ErrAvistamientoPropio       = errors.New("no puedes reportar un avistamiento en tu propio reporte")
+	ErrReporteCerrado           = errors.New("no se pueden reportar avistamientos en un reporte cerrado")
+	ErrAvistamientoNoEncontrado = errors.New("avistamiento no encontrado")
+	ErrAvistamientoSinPermiso   = errors.New("no tienes permiso para modificar o eliminar este avistamiento")
+	ErrAvistamientoEstadoInval  = errors.New("estado de avistamiento inválido")
 )
 
 // AvistamientoUseCase define las operaciones de negocio para avistamientos.
 type AvistamientoUseCase interface {
 	Create(ctx context.Context, idReporte string, idUsuarioInformante string, req *dto.CreateAvistamientoRequest) (*dto.AvistamientoDTO, error)
 	GetByReporteID(ctx context.Context, reporteID string) ([]dto.AvistamientoDTO, error)
-	UpdateEstado(ctx context.Context, id string, estado int) error
-	Delete(ctx context.Context, id string) error
+	UpdateEstado(ctx context.Context, id, idUsuario, rol string, estado int) error
+	Delete(ctx context.Context, id, idUsuario, rol string) error
 }
 
 type avistamientoUseCase struct {
@@ -213,19 +216,51 @@ func (uc *avistamientoUseCase) GetByReporteID(ctx context.Context, reporteID str
 	return dtos, nil
 }
 
-func (uc *avistamientoUseCase) UpdateEstado(ctx context.Context, id string, estado int) error {
+func isStaffRol(rol string) bool {
+	r := strings.ToLower(strings.TrimSpace(rol))
+	return r == "admin" || r == "moderator" || r == "moderador"
+}
+
+func (uc *avistamientoUseCase) UpdateEstado(ctx context.Context, id, idUsuario, rol string, estado int) error {
+	if estado < 1 || estado > 3 {
+		return ErrAvistamientoEstadoInval
+	}
+
 	avistamiento, err := uc.avistamientoRepo.GetByID(ctx, id)
 	if err != nil || avistamiento == nil {
-		return errors.New("avistamiento no encontrado")
+		return ErrAvistamientoNoEncontrado
+	}
+
+	if !isStaffRol(rol) {
+		reporte, err := uc.reporteRepo.FindBasicByID(ctx, avistamiento.IDReporteMascota)
+		if err != nil || reporte == nil {
+			return ErrReporteNoEncontrado
+		}
+		if !strings.EqualFold(strings.TrimSpace(reporte.IDUsuario), strings.TrimSpace(idUsuario)) {
+			return ErrAvistamientoSinPermiso
+		}
 	}
 
 	return uc.avistamientoRepo.UpdateEstado(ctx, id, estado)
 }
 
-func (uc *avistamientoUseCase) Delete(ctx context.Context, id string) error {
+func (uc *avistamientoUseCase) Delete(ctx context.Context, id, idUsuario, rol string) error {
 	avistamiento, err := uc.avistamientoRepo.GetByID(ctx, id)
 	if err != nil || avistamiento == nil {
-		return errors.New("avistamiento no encontrado")
+		return ErrAvistamientoNoEncontrado
+	}
+
+	if !isStaffRol(rol) {
+		esInformante := strings.EqualFold(strings.TrimSpace(avistamiento.IDUsuarioInformante), strings.TrimSpace(idUsuario))
+		esDuenoReporte := false
+		if !esInformante {
+			if reporte, err := uc.reporteRepo.FindBasicByID(ctx, avistamiento.IDReporteMascota); err == nil && reporte != nil {
+				esDuenoReporte = strings.EqualFold(strings.TrimSpace(reporte.IDUsuario), strings.TrimSpace(idUsuario))
+			}
+		}
+		if !esInformante && !esDuenoReporte {
+			return ErrAvistamientoSinPermiso
+		}
 	}
 
 	return uc.avistamientoRepo.Delete(ctx, id)

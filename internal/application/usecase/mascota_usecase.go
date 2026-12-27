@@ -381,8 +381,9 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 		return fmt.Errorf("el reporte no puede quedar sin imágenes. Por favor, sube al menos una")
 	}
 
-	// 3. Preservar el usuario original si no viene en la petición
-	if reporte.IDUsuario == "" {
+	// 3. Preservar el usuario original (solo staff puede reasignar el propietario de un reporte)
+	esStaff := rolActual == "admin" || rolActual == "moderator" || rolActual == "moderador"
+	if !esStaff || reporte.IDUsuario == "" {
 		reporte.IDUsuario = viejoReporte.IDUsuario
 	}
 

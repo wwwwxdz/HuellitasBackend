@@ -22,7 +22,7 @@ func isOriginAllowed(origin string) bool {
 	cleanOrigin := strings.TrimSuffix(origin, "/")
 	if strings.HasPrefix(cleanOrigin, "http://localhost:") ||
 		strings.HasPrefix(cleanOrigin, "http://127.0.0.1:") ||
-		strings.Contains(cleanOrigin, "192.168.") ||
+		strings.HasPrefix(cleanOrigin, "http://192.168.") ||
 		strings.HasSuffix(cleanOrigin, ".netlify.app") {
 		return true
 	}

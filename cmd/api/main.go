@@ -37,6 +37,9 @@ func main() {
 	if dsnOriginal == "" {
 		log.Fatal("DATABASE_URL variable not set")
 	}
+	if strings.TrimSpace(os.Getenv("JWT_SECRET")) == "" {
+		log.Fatal("JWT_SECRET variable not set")
+	}
 
 	dsn := dsnOriginal
 	// Supabase Pooler (Transaction mode) requires prepareThreshold=0.
@@ -479,8 +482,10 @@ func main() {
 	coleccionUC := usecase.NewColeccionUseCase(coleccionRepo, guardadoRepo, reporteRepo)
 	coleccionHandler := handlers.NewColeccionHandler(coleccionUC)
 
+	uploadHandler := handlers.NewUploadHandler(cloudinaryService)
+
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, systemConfigHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, systemConfigHandler, uploadHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

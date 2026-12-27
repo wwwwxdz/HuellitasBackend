@@ -8,6 +8,7 @@ import (
 	"mascotas/internal/application/usecase"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // AvistamientoHandler maneja las peticiones HTTP de avistamientos.
@@ -35,8 +36,13 @@ func NewAvistamientoHandler(useCase usecase.AvistamientoUseCase) *AvistamientoHa
 // @Router       /reportes/{id}/avistamientos [post]
 func (h *AvistamientoHandler) Create(c *gin.Context) {
 	reporteID := c.Param("id")
-	informanteID, exists := c.Get("id_usuario")
-	if !exists {
+	if _, err := uuid.Parse(reporteID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
+
+	informanteID, ok := getAuthUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "usuario no autenticado"})
 		return
 	}
@@ -47,7 +53,7 @@ func (h *AvistamientoHandler) Create(c *gin.Context) {
 		return
 	}
 
-	res, err := h.useCase.Create(c.Request.Context(), reporteID, informanteID.(string), &req)
+	res, err := h.useCase.Create(c.Request.Context(), reporteID, informanteID, &req)
 	if err != nil {
 		switch {
 		case errors.Is(err, usecase.ErrReporteNoEncontrado):
@@ -55,7 +61,7 @@ func (h *AvistamientoHandler) Create(c *gin.Context) {
 		case errors.Is(err, usecase.ErrAvistamientoPropio), errors.Is(err, usecase.ErrReporteCerrado):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo crear el avistamiento"})
 		}
 		return
 	}
@@ -73,10 +79,14 @@ func (h *AvistamientoHandler) Create(c *gin.Context) {
 // @Router       /reportes/{id}/avistamientos [get]
 func (h *AvistamientoHandler) GetByReporte(c *gin.Context) {
 	reporteID := c.Param("id")
+	if _, err := uuid.Parse(reporteID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
 
 	res, err := h.useCase.GetByReporteID(c.Request.Context(), reporteID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudieron obtener los avistamientos"})
 		return
 	}
 
@@ -85,7 +95,7 @@ func (h *AvistamientoHandler) GetByReporte(c *gin.Context) {
 
 // UpdateEstado actualiza el estado de un avistamiento (aceptar/rechazar).
 // @Summary      Aceptar o rechazar un avistamiento
-// @Description  Permite cambiar el estado de un avistamiento ('aceptado', 'rechazado')
+// @Description  Permite al dueño del reporte o staff cambiar el estado de un avistamiento (1=aceptado, 2=pendiente, 3=rechazado)
 // @Tags         avistamientos
 // @Accept       json
 // @Produce      json
@@ -95,6 +105,18 @@ func (h *AvistamientoHandler) GetByReporte(c *gin.Context) {
 // @Router       /avistamientos/{id}/estado [put]
 func (h *AvistamientoHandler) UpdateEstado(c *gin.Context) {
 	sightingID := c.Param("id")
+	if _, err := uuid.Parse(sightingID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de avistamiento inválido"})
+		return
+	}
+
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "usuario no autenticado"})
+		return
+	}
+	rolStr, _ := c.Get("rol")
+	rol, _ := rolStr.(string)
 
 	var req dto.UpdateAvistamientoEstadoRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -102,9 +124,18 @@ func (h *AvistamientoHandler) UpdateEstado(c *gin.Context) {
 		return
 	}
 
-	err := h.useCase.UpdateEstado(c.Request.Context(), sightingID, req.Estado)
+	err := h.useCase.UpdateEstado(c.Request.Context(), sightingID, idUsuario, rol, req.Estado)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		switch {
+		case errors.Is(err, usecase.ErrAvistamientoNoEncontrado), errors.Is(err, usecase.ErrReporteNoEncontrado):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, usecase.ErrAvistamientoSinPermiso):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		case errors.Is(err, usecase.ErrAvistamientoEstadoInval):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo actualizar el estado del avistamiento"})
+		}
 		return
 	}
 
@@ -113,17 +144,36 @@ func (h *AvistamientoHandler) UpdateEstado(c *gin.Context) {
 
 // Delete elimina físicamente un avistamiento.
 // @Summary      Eliminar un avistamiento
-// @Description  Elimina permanentemente un avistamiento del sistema
+// @Description  Permite al informante, dueño del reporte o staff eliminar un avistamiento
 // @Tags         avistamientos
 // @Param        id   path      string  true  "Avistamiento ID"
 // @Success      200  {object}  map[string]string
 // @Router       /avistamientos/{id} [delete]
 func (h *AvistamientoHandler) Delete(c *gin.Context) {
 	sightingID := c.Param("id")
+	if _, err := uuid.Parse(sightingID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de avistamiento inválido"})
+		return
+	}
 
-	err := h.useCase.Delete(c.Request.Context(), sightingID)
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "usuario no autenticado"})
+		return
+	}
+	rolStr, _ := c.Get("rol")
+	rol, _ := rolStr.(string)
+
+	err := h.useCase.Delete(c.Request.Context(), sightingID, idUsuario, rol)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		switch {
+		case errors.Is(err, usecase.ErrAvistamientoNoEncontrado):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, usecase.ErrAvistamientoSinPermiso):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo eliminar el avistamiento"})
+		}
 		return
 	}
 

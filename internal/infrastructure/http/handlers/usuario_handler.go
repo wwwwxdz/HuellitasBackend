@@ -5,6 +5,7 @@ import (
 	"mascotas/internal/application/usecase"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"mascotas/internal/infrastructure/http/middleware"
 	"fmt"
 	"net/http"
 	"os"
@@ -39,26 +40,36 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 		return
 	}
 
+	// Solo un administrador autenticado (validado contra BD) puede especificar un IDRol o IDUsuario personalizado.
+	// En registro público siempre se asigna el rol "user" por defecto y un UUID generado por el servidor.
 	var idUsuarioReq string
-	if req.IDUsuario != nil {
-		idUsuarioReq = *req.IDUsuario
+	var idRolReq string
+	if callerID, ok := getAuthUserID(c); ok {
+		if caller, err := h.useCase.GetByID(c.Request.Context(), callerID); err == nil && caller != nil {
+			if caller.HasPermission("usuarios", "editar") || caller.HasPermission("permisos", "editar") {
+				if req.IDUsuario != nil {
+					idUsuarioReq = *req.IDUsuario
+				}
+				idRolReq = req.IDRol
+			}
+		}
 	}
 
 	// Mapear DTO a Entidad
 	usuario := entity.Usuario{
-		IDUsuario:  idUsuarioReq,
-		Nombre:     req.Nombre,
-		Email:      req.Email,
-		Password:   req.Password,
-		Telefono:   req.Telefono,
+		IDUsuario:    idUsuarioReq,
+		Nombre:       req.Nombre,
+		Email:        req.Email,
+		Password:     req.Password,
+		Telefono:     req.Telefono,
 		Departamento: req.Departamento,
 		Ciudad:       req.Ciudad,
 		Provincia:    req.Provincia,
-		Distrito:   req.Distrito,
-		FotoPerfil: req.FotoPerfil,
-		Bio:        req.Bio,
-		Radio:      req.Radio,
-		IDRol:      req.IDRol,
+		Distrito:     req.Distrito,
+		FotoPerfil:   req.FotoPerfil,
+		Bio:          req.Bio,
+		Radio:        req.Radio,
+		IDRol:        idRolReq,
 	}
 
 	if req.Latitud != nil && req.Longitud != nil {
@@ -428,21 +439,17 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.FotoPortada != nil {
 		usuario.FotoPortada = *req.FotoPortada
 	}
-	idUsuarioAutenticado, _ := c.Get("id_usuario")
-	esEdicionPropia := idUsuarioAutenticado != nil && idUsuarioAutenticado.(string) == id
+	idUsuarioAutenticado, _ := getAuthUserID(c)
+	esEdicionPropia := idUsuarioAutenticado != "" && idUsuarioAutenticado == id
 
-	if req.DNIVerificado != nil {
+	if req.DNIVerificado != nil && !esEdicionPropia {
 		dniAnterior := usuario.DNIVerificado || usuario.IsVerificado
 		dniNuevo := *req.DNIVerificado
 		if dniAnterior != dniNuevo {
-			idMod := ""
-			if idUsuarioAutenticado != nil {
-				idMod = idUsuarioAutenticado.(string)
-			}
 			if dniNuevo {
-				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "verificar_dni", "usuario", id, "Identidad verificada manualmente por el Staff")
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idUsuarioAutenticado, "verificar_dni", "usuario", id, "Identidad verificada manualmente por el Staff")
 			} else {
-				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "revocar_dni", "usuario", id, "Verificación de DNI retirada por el Staff")
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idUsuarioAutenticado, "revocar_dni", "usuario", id, "Verificación de DNI retirada por el Staff")
 			}
 		}
 		usuario.DNIVerificado = dniNuevo
@@ -452,17 +459,14 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 		baneoAnterior := usuario.EstaBaneado
 		baneoNuevo := *req.EstaBaneado
 		if baneoAnterior != baneoNuevo {
-			idMod := ""
-			if idUsuarioAutenticado != nil {
-				idMod = idUsuarioAutenticado.(string)
-			}
 			if baneoNuevo {
-				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "banear_usuario", "usuario", id, "Usuario suspendido manualmente desde panel")
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idUsuarioAutenticado, "banear_usuario", "usuario", id, "Usuario suspendido manualmente desde panel")
 			} else {
-				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "desbanear_usuario", "usuario", id, "Suspensión levantada manualmente desde panel")
+				_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idUsuarioAutenticado, "desbanear_usuario", "usuario", id, "Suspensión levantada manualmente desde panel")
 			}
 		}
 		usuario.EstaBaneado = baneoNuevo
+		middleware.InvalidateBanCache(id)
 	}
 	if req.Latitud != nil && req.Longitud != nil {
 		usuario.Ubicacion = &entity.Point{Lat: *req.Latitud, Lng: *req.Longitud}
@@ -505,12 +509,8 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 		if updated.Role != nil && updated.Role.Nombre != "" {
 			rolNuevoNombre = updated.Role.Nombre
 		}
-		idMod := ""
-		if idUsuarioAutenticado != nil {
-			idMod = idUsuarioAutenticado.(string)
-		}
 		razon := fmt.Sprintf("Rol actualizado de '%s' a '%s' por el Staff", rolAnteriorNombre, rolNuevoNombre)
-		_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idMod, "cambiar_rol", "usuario", id, razon)
+		_ = h.useCase.RegistrarEventoModeracion(c.Request.Context(), idUsuarioAutenticado, "cambiar_rol", "usuario", id, razon)
 	}
 
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*updated))

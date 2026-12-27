@@ -357,16 +357,16 @@ func (uc *usuarioUseCase) ResetPasswordWithCode(ctx context.Context, identifier,
 	if err != nil {
 		user, err = uc.repo.GetByTelefono(ctx, identifier)
 		if err != nil {
-			return errors.New("usuario no encontrado")
+			return errors.New("código de recuperación inválido o expirado")
 		}
 	}
 
 	if user.RecoveryCode == "" || user.RecoveryCode != code {
-		return errors.New("código de recuperación inválido")
+		return errors.New("código de recuperación inválido o expirado")
 	}
 
 	if user.RecoveryExpires == nil || time.Now().After(*user.RecoveryExpires) {
-		return errors.New("el código ha expirado")
+		return errors.New("código de recuperación inválido o expirado")
 	}
 
 	// Hashear nueva contraseña
