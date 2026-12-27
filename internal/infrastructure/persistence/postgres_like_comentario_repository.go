@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"mascotas/internal/domain/repository"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -27,6 +28,9 @@ func (r *postgresLikeComentarioRepository) Toggle(ctx context.Context, idUsuario
 		idUsuario,
 	).Scan(&result).Error
 	if err != nil {
+		if strings.Contains(err.Error(), "COMENTARIO_NO_ENCONTRADO") {
+			return false, 0, repository.ErrComentarioNoEncontrado
+		}
 		return false, 0, err
 	}
 

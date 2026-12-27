@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var cloudinaryVersionPrefixRe = regexp.MustCompile(`^v\d+/`)
+var cloudinaryVersionSegmentRe = regexp.MustCompile(`(?:^|/)v\d+/`)
 
 // CloudinaryService gestiona operaciones administrativas en Cloudinary (ej. eliminación de imágenes).
 type CloudinaryService struct {
@@ -81,10 +81,8 @@ func (s *CloudinaryService) ExtractPublicID(imageURL string) (string, bool) {
 	}
 
 	// Si hay versión (v123456/...), todo lo previo son transformaciones; avanzamos después de la versión.
-	if loc := regexp.MustCompile(`(?:^|/)v\d+/`).FindStringIndex(rest); loc != nil {
+	if loc := cloudinaryVersionSegmentRe.FindStringIndex(rest); loc != nil {
 		rest = rest[loc[1]:]
-	} else {
-		rest = cloudinaryVersionPrefixRe.ReplaceAllString(rest, "")
 	}
 
 	if rest == "" {
@@ -142,6 +140,7 @@ func (s *CloudinaryService) DeleteImagesByURLs(ctx context.Context, urls []strin
 
 func (s *CloudinaryService) deleteBatch(ctx context.Context, publicIDs []string) error {
 	params := url.Values{}
+	params.Set("invalidate", "true")
 	for _, pid := range publicIDs {
 		params.Add("public_ids[]", pid)
 	}

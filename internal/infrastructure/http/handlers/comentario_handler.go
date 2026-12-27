@@ -111,7 +111,7 @@ func (h *ComentarioHandler) Responder(c *gin.Context) {
 		switch {
 		case errors.Is(err, usecase.ErrContenidoVacio):
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		case errors.Is(err, usecase.ErrComentarioPadreInvalido):
+		case errors.Is(err, usecase.ErrReporteNoEncontrado), errors.Is(err, usecase.ErrComentarioPadreInvalido):
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo crear la respuesta"})
@@ -184,6 +184,12 @@ func (h *ComentarioHandler) Listar(c *gin.Context) {
 // @Failure      404 {object} map[string]string
 // @Router       /api/v1/reportes/{id}/comentarios/{comentario_id} [delete]
 func (h *ComentarioHandler) Eliminar(c *gin.Context) {
+	idReporte := c.Param("id")
+	if _, err := uuid.Parse(idReporte); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
+
 	idComentario := c.Param("comentario_id")
 	if _, err := uuid.Parse(idComentario); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "id de comentario inválido"})
@@ -203,7 +209,7 @@ func (h *ComentarioHandler) Eliminar(c *gin.Context) {
 		}
 	}
 
-	if err := h.useCase.Eliminar(c.Request.Context(), idComentario, idUsuario, rolStr); err != nil {
+	if err := h.useCase.Eliminar(c.Request.Context(), idReporte, idComentario, idUsuario, rolStr); err != nil {
 		if errors.Is(err, repository.ErrComentarioNoEncontrado) {
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 			return

@@ -76,9 +76,7 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 		Contenido         string    `gorm:"column:contenido"`
 		CreadoEn          time.Time `gorm:"column:creado_en"`
 		CalcLikes         int       `gorm:"column:calc_likes"`
-		CalcRespuestas    int       `gorm:"column:calc_respuestas"`
 		LikedPorUsuario   bool      `gorm:"column:liked_por_usuario"`
-		Imagenes          []byte    `gorm:"column:imagenes"`
 	}
 
 	var results []comentarioSPResult
@@ -138,7 +136,6 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentario string) (*entity.ComentarioReporte, error) {
 	var comentario entity.ComentarioReporte
 	if err := r.db.WithContext(ctx).
-		Select("*, (SELECT COUNT(*) FROM like_comentarios WHERE like_comentarios.id_comentario = comentario_reportes.id_comentario) as total_likes").
 		Preload("Usuario").
 		Where("esta_eliminado = false").
 		First(&comentario, "id_comentario = ?", idComentario).Error; err != nil {
@@ -147,9 +144,9 @@ func (r *postgresComentarioRepository) FindByID(ctx context.Context, idComentari
 	return &comentario, nil
 }
 
-func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario, idUsuario string) error {
+func (r *postgresComentarioRepository) Delete(ctx context.Context, idReporte, idComentario, idUsuario string) error {
 	var deleted bool
-	err := r.db.WithContext(ctx).Raw("SELECT fn_eliminar_comentario(?, ?)", idComentario, idUsuario).Scan(&deleted).Error
+	err := r.db.WithContext(ctx).Raw("SELECT fn_eliminar_comentario(?, ?, ?)", idComentario, idUsuario, idReporte).Scan(&deleted).Error
 	if err != nil {
 		return err
 	}
@@ -161,7 +158,19 @@ func (r *postgresComentarioRepository) Delete(ctx context.Context, idComentario,
 
 func (r *postgresComentarioRepository) DeleteByModerador(ctx context.Context, idComentario string) error {
 	var deleted bool
-	err := r.db.WithContext(ctx).Raw("SELECT fn_eliminar_comentario(?, NULL)", idComentario).Scan(&deleted).Error
+	err := r.db.WithContext(ctx).Raw("SELECT fn_eliminar_comentario(?, NULL, NULL)", idComentario).Scan(&deleted).Error
+	if err != nil {
+		return err
+	}
+	if !deleted {
+		return repository.ErrComentarioNoEncontrado
+	}
+	return nil
+}
+
+func (r *postgresComentarioRepository) DeleteByModeradorEnReporte(ctx context.Context, idReporte, idComentario string) error {
+	var deleted bool
+	err := r.db.WithContext(ctx).Raw("SELECT fn_eliminar_comentario(?, NULL, ?)", idComentario, idReporte).Scan(&deleted).Error
 	if err != nil {
 		return err
 	}

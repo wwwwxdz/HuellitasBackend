@@ -277,6 +277,33 @@ func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id stri
 	return &reporte, nil
 }
 
+// FindBasicByID obtiene únicamente los datos mínimos de un reporte activo (sin preloads pesados).
+func (r *postgresReporteMascotaRepository) FindBasicByID(ctx context.Context, id string) (*entity.ReporteMascota, error) {
+	var row struct {
+		IDReporteMascota string `gorm:"column:id_reporte_mascota"`
+		IDUsuario        string `gorm:"column:id_usuario"`
+		EspecieNombre    string `gorm:"column:especie_nombre"`
+	}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT rm.id_reporte_mascota, rm.id_usuario, COALESCE(e.nombre, '') AS especie_nombre
+		FROM reporte_mascotas rm
+		LEFT JOIN especies e ON e.id_especie = rm.id_especie
+		WHERE rm.id_reporte_mascota = ? AND rm.eliminado = 0
+		LIMIT 1
+	`, id).Scan(&row).Error
+	if err != nil {
+		return nil, err
+	}
+	if row.IDReporteMascota == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &entity.ReporteMascota{
+		IDReporteMascota: row.IDReporteMascota,
+		IDUsuario:        row.IDUsuario,
+		Especie:          entity.Especie{Nombre: row.EspecieNombre},
+	}, nil
+}
+
 func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *entity.ReporteMascota) error {
 	var imagenes []string
 	for _, img := range reporte.Imagenes {

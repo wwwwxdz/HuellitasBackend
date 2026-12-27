@@ -54,7 +54,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- TOGGLE LIKE COMENTARIO: Operación atómica sin race conditions
+-- TOGGLE LIKE COMENTARIO: Operación atómica sin race conditions (valida que el comentario esté activo)
 DROP FUNCTION IF EXISTS fn_toggle_like_comentario(uuid, uuid);
 CREATE OR REPLACE FUNCTION fn_toggle_like_comentario(
     p_id_comentario UUID,
@@ -68,6 +68,14 @@ DECLARE
     v_deleted INT;
     v_total INT;
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM comentario_reportes
+        WHERE id_comentario = p_id_comentario
+          AND esta_eliminado = false
+    ) THEN
+        RAISE EXCEPTION 'COMENTARIO_NO_ENCONTRADO' USING ERRCODE = 'P0002';
+    END IF;
+
     -- 1. Intentar eliminar el like si ya existe (atómico)
     DELETE FROM like_comentarios
     WHERE id_comentario = p_id_comentario

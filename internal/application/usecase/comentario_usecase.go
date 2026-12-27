@@ -26,7 +26,7 @@ type ComentarioUseCase interface {
 	Comentar(ctx context.Context, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error)
 	Responder(ctx context.Context, idComentarioPadre, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error)
 	ListarPorReporte(ctx context.Context, idReporte, idUsuario string, page, limit int) ([]entity.ComentarioReporte, int64, error)
-	Eliminar(ctx context.Context, idComentario, idUsuario, rol string) error
+	Eliminar(ctx context.Context, idReporte, idComentario, idUsuario, rol string) error
 }
 
 type comentarioUseCase struct {
@@ -53,32 +53,31 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 		return nil, ErrContenidoVacio
 	}
 
-	reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
+	reporte, err := uc.reporteRepo.FindBasicByID(ctx, idReporte)
 	if err != nil || reporte == nil {
 		return nil, ErrReporteNoEncontrado
 	}
 
 	comentario := &entity.ComentarioReporte{
-		IDComentario:     uuid.New().String(),
 		IDReporteMascota: idReporte,
 		IDUsuario:        idUsuario,
 		Contenido:        contenidoLimpio,
+		Respuestas:       []entity.ComentarioReporte{},
 	}
 	if err := uc.repo.Create(ctx, comentario); err != nil {
 		return nil, err
 	}
 
-	recargado, err := uc.repo.FindByID(ctx, comentario.IDComentario)
-	if err != nil {
-		recargado = comentario
-	}
-
 	if reporte.IDUsuario != idUsuario {
+		mensaje := "comentó en tu reporte"
+		if especie := strings.TrimSpace(reporte.Especie.Nombre); especie != "" {
+			mensaje = fmt.Sprintf("comentó en tu reporte de %s", especie)
+		}
 		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
 			IDUsuario:   reporte.IDUsuario,
 			IDActor:     idUsuario,
 			Tipo:        entity.NotifTipoComentario,
-			Mensaje:     fmt.Sprintf("comentó en tu reporte de %s", reporte.Especie.Nombre),
+			Mensaje:     mensaje,
 			EntidadTipo: entity.NotifEntidadReporte,
 			IDEntidad:   idReporte,
 		})
@@ -86,7 +85,7 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 
 	go uc.notificarMenciones(idUsuario, contenidoLimpio, entity.NotifEntidadReporte, idReporte)
 
-	return recargado, nil
+	return comentario, nil
 }
 
 func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, idReporte, idUsuario, contenido string) (*entity.ComentarioReporte, error) {
@@ -95,25 +94,25 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 		return nil, ErrContenidoVacio
 	}
 
+	reporte, err := uc.reporteRepo.FindBasicByID(ctx, idReporte)
+	if err != nil || reporte == nil {
+		return nil, ErrReporteNoEncontrado
+	}
+
 	padre, err := uc.repo.FindByID(ctx, idComentarioPadre)
 	if err != nil || padre == nil || padre.IDReporteMascota != idReporte {
 		return nil, ErrComentarioPadreInvalido
 	}
 
 	comentario := &entity.ComentarioReporte{
-		IDComentario:      uuid.New().String(),
 		IDReporteMascota:  idReporte,
 		IDUsuario:         idUsuario,
 		IDComentarioPadre: &idComentarioPadre,
 		Contenido:         contenidoLimpio,
+		Respuestas:        []entity.ComentarioReporte{},
 	}
 	if err := uc.repo.Create(ctx, comentario); err != nil {
 		return nil, err
-	}
-
-	recargado, err := uc.repo.FindByID(ctx, comentario.IDComentario)
-	if err != nil {
-		recargado = comentario
 	}
 
 	if padre.IDUsuario != idUsuario {
@@ -129,7 +128,7 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 
 	go uc.notificarMenciones(idUsuario, contenidoLimpio, entity.NotifEntidadReporte, idReporte)
 
-	return recargado, nil
+	return comentario, nil
 }
 
 func (uc *comentarioUseCase) ListarPorReporte(ctx context.Context, idReporte, idUsuario string, page, limit int) ([]entity.ComentarioReporte, int64, error) {
@@ -146,9 +145,9 @@ func (uc *comentarioUseCase) ListarPorReporte(ctx context.Context, idReporte, id
 	return uc.repo.FindByReporte(ctx, idReporte, idUsuario, limit, offset)
 }
 
-func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuario, rol string) error {
+func (uc *comentarioUseCase) Eliminar(ctx context.Context, idReporte, idComentario, idUsuario, rol string) error {
 	if rol == "admin" || rol == "moderator" || rol == "moderador" {
-		if err := uc.repo.DeleteByModerador(ctx, idComentario); err != nil {
+		if err := uc.repo.DeleteByModeradorEnReporte(ctx, idReporte, idComentario); err != nil {
 			return err
 		}
 		if uc.moderacionRepo != nil {
@@ -163,7 +162,7 @@ func (uc *comentarioUseCase) Eliminar(ctx context.Context, idComentario, idUsuar
 		}
 		return nil
 	}
-	return uc.repo.Delete(ctx, idComentario, idUsuario)
+	return uc.repo.Delete(ctx, idReporte, idComentario, idUsuario)
 }
 
 func (uc *comentarioUseCase) notificarMenciones(idActor, contenido, entidadTipo, idEntidad string) {

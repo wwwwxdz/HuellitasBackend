@@ -102,7 +102,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.POST("/:id/comentarios", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Comentar)
 			reportes.GET("/:id/comentarios", middleware.JWTOptional(), ch.Listar)
 			reportes.POST("/:id/comentarios/:comentario_id/responder", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Responder)
-			reportes.DELETE("/:id/comentarios/:comentario_id", middleware.JWTAuth(), middleware.RequierePermiso(userRepo, "comentarios", "eliminar"), ch.Eliminar)
+			reportes.DELETE("/:id/comentarios/:comentario_id", middleware.JWTAuth(), ch.Eliminar)
 			// Likes
 			reportes.POST("/:id/likes", middleware.JWTAuth(), likeRateLimit, lh.Toggle)
 			reportes.GET("/:id/likes", middleware.JWTOptional(), lh.GetLikes)

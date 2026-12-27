@@ -84,6 +84,7 @@ type ReporteMascotaRepository interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
 	FindAll(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, int64, error)
 	FindByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
+	FindBasicByID(ctx context.Context, id string) (*entity.ReporteMascota, error)
 	GetStats(ctx context.Context) (*ReportStats, error)
 	GetDashboardStats(ctx context.Context) (*AdminDashboardStats, error)
 	GetRanking(ctx context.Context, metrica string, periodo string, limit int) ([]RankingReporteItem, error)

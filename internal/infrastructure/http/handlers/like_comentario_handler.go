@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"errors"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
+	"mascotas/internal/domain/repository"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -49,6 +51,10 @@ func (h *LikeComentarioHandler) Toggle(c *gin.Context) {
 
 	liked, total, err := h.useCase.Toggle(c.Request.Context(), idUsuario, idComentario)
 	if err != nil {
+		if errors.Is(err, repository.ErrComentarioNoEncontrado) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "comentario no encontrado"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo procesar el like del comentario"})
 		return
 	}
