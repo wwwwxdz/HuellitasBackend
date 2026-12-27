@@ -4,10 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+)
+
+var (
+	ErrAvistamientoPropio = errors.New("no puedes reportar un avistamiento en tu propio reporte")
+	ErrReporteCerrado     = errors.New("no se pueden reportar avistamientos en un reporte cerrado")
 )
 
 // AvistamientoUseCase define las operaciones de negocio para avistamientos.
@@ -47,7 +53,17 @@ func (uc *avistamientoUseCase) Create(ctx context.Context, idReporte string, idU
 	// 1. Validar que exista el reporte
 	reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
 	if err != nil || reporte == nil {
-		return nil, errors.New("reporte de mascota no encontrado")
+		return nil, ErrReporteNoEncontrado
+	}
+
+	// 1.1 Validar que el usuario no reporte un avistamiento en su propio reporte
+	if strings.EqualFold(strings.TrimSpace(idUsuarioInformante), strings.TrimSpace(reporte.IDUsuario)) {
+		return nil, ErrAvistamientoPropio
+	}
+
+	// 1.2 Validar que el reporte no esté cerrado (4=reunido, 6=adoptado)
+	if reporte.Estado == 4 || reporte.Estado == 6 {
+		return nil, ErrReporteCerrado
 	}
 
 	// 2. Crear la entidad Avistamiento
@@ -137,13 +153,14 @@ func (uc *avistamientoUseCase) notificarUsuariosCercanos(idReporte string, idInf
 	}
 
 	// 2. Obtener datos del informante
-	informante, err := uc.usuarioRepo.GetByID(ctx, idInformante)
+	informante, err := uc.usuarioRepo.GetBasicByID(ctx, idInformante)
 	if err != nil {
 		return
 	}
 
-	// 3. Buscar usuarios interesados cercanos (El SP filtra al informante)
-	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, lat, lng, idInformante)
+	// 3. Buscar usuarios interesados cercanos filtrando por preferencias (estado=3 avistamiento y especie del reporte)
+	estadoAvistamiento := 3
+	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, lat, lng, idInformante, &estadoAvistamiento, reporte.IDEspecie)
 	if err != nil {
 		fmt.Printf("ERROR: falló búsqueda de usuarios cercanos para avistamiento: %v\n", err)
 		return

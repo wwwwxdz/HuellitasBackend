@@ -550,9 +550,15 @@ func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, fil
 		return nil, err
 	}
 
-	reportes := make([]entity.ReporteMascota, len(results))
-	for i, res := range results {
-		reportes[i] = entity.ReporteMascota{
+	hasCenter := filtros.Latitud != 0 || filtros.Longitud != 0
+	reportes := make([]entity.ReporteMascota, 0, len(results))
+	for _, res := range results {
+		// El SP filtra por Bounding Box cuadrado (esquinas a √2 * R ≈ 1.414R);
+		// aplicamos Haversine exacto para devolver únicamente puntos dentro del círculo real.
+		if hasCenter && haversineKm(filtros.Latitud, filtros.Longitud, res.Latitud, res.Longitud) > filtros.Radio {
+			continue
+		}
+		reportes = append(reportes, entity.ReporteMascota{
 			IDReporteMascota: res.IDReporteMascota,
 			Nombre:           res.Nombre,
 			Estado:           res.Estado,
@@ -564,10 +570,20 @@ func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, fil
 			Imagenes: []entity.ImagenMascota{
 				{URL: res.FotoPrincipal},
 			},
-		}
+		})
 	}
 
 	return reportes, nil
+}
+
+func haversineKm(lat1, lon1, lat2, lon2 float64) float64 {
+	const earthRadiusKm = 6371.0
+	dLat := (lat2 - lat1) * math.Pi / 180.0
+	dLon := (lon2 - lon1) * math.Pi / 180.0
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
+		math.Cos(lat1*math.Pi/180.0)*math.Cos(lat2*math.Pi/180.0)*
+			math.Sin(dLon/2)*math.Sin(dLon/2)
+	return earthRadiusKm * 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 }
 
 func (r *postgresReporteMascotaRepository) GetRanking(ctx context.Context, metrica string, periodo string, limit int) ([]repository.RankingReporteItem, error) {

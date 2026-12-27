@@ -40,8 +40,9 @@ type CrearNotificacionInput struct {
 }
 
 type DestinatarioNotificacion struct {
-	IDUsuario string
-	FCMToken  string
+	IDUsuario    string
+	FCMToken     string
+	Preferencias *entity.PreferenciasNotificacion
 }
 
 type CrearNotificacionesLoteInput struct {
@@ -108,6 +109,15 @@ func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNo
 	tipo := normalizeTipo(in.Tipo)
 	entidadTipo := normalizeTipo(in.EntidadTipo)
 
+	// Verificar preferencias del destinatario (consulta ligera de 1 sola fila) y reutilizar su FCMToken
+	var fcmToken string
+	if targetUser, err := uc.usuarioRepo.GetBasicByID(ctx, in.IDUsuario); err == nil && targetUser != nil {
+		if !targetUser.PreferenciasNotificacion.PermiteTipo(tipo) {
+			return nil
+		}
+		fcmToken = targetUser.FCMToken
+	}
+
 	notif := &entity.Notificacion{
 		IDNotificacion: uuid.New().String(),
 		IDUsuario:      in.IDUsuario,
@@ -126,7 +136,7 @@ func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNo
 	// Solo consultamos actor y conteo WS si el destinatario tiene una sesión WebSocket activa
 	if uc.hub != nil && uc.hub.IsConnected(in.IDUsuario) {
 		if in.IDActor != "" {
-			if actor, err := uc.usuarioRepo.GetByID(ctx, in.IDActor); err == nil && actor != nil {
+			if actor, err := uc.usuarioRepo.GetBasicByID(ctx, in.IDActor); err == nil && actor != nil {
 				notif.Actor = *actor
 			}
 		}
@@ -144,10 +154,10 @@ func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNo
 		}
 	}
 
-	// Enviar Push FCM en segundo plano
-	if uc.pushService != nil {
+	// Enviar Push FCM en segundo plano solo si el destinatario tiene token registrado
+	if uc.pushService != nil && strings.TrimSpace(fcmToken) != "" {
 		pushMsg := buildPushMessage(tipo, in.Mensaje, entidadTipo, in.IDEntidad)
-		go uc.enviarPushIndividual(in.IDUsuario, pushMsg)
+		go uc.enviarPushIndividualConToken(in.IDUsuario, fcmToken, pushMsg)
 	}
 
 	return nil
@@ -188,6 +198,9 @@ func (uc *notificacionUseCase) CrearNotificacionesEnLote(ctx context.Context, in
 
 	for _, d := range in.Destinatarios {
 		if d.IDUsuario == "" || d.IDUsuario == in.IDActor {
+			continue
+		}
+		if d.Preferencias != nil && !d.Preferencias.PermiteTipo(tipo) {
 			continue
 		}
 		if _, dup := seen[d.IDUsuario]; dup {
@@ -232,7 +245,7 @@ func (uc *notificacionUseCase) CrearNotificacionesEnLote(ctx context.Context, in
 		if len(connectedIDs) > 0 {
 			var actor entity.Usuario
 			if in.IDActor != "" {
-				if a, err := uc.usuarioRepo.GetByID(ctx, in.IDActor); err == nil && a != nil {
+				if a, err := uc.usuarioRepo.GetBasicByID(ctx, in.IDActor); err == nil && a != nil {
 					actor = *a
 				}
 			}
@@ -266,16 +279,11 @@ func (uc *notificacionUseCase) CrearNotificacionesEnLote(ctx context.Context, in
 	return nil
 }
 
-func (uc *notificacionUseCase) enviarPushIndividual(idUsuario string, msg domainService.PushMessage) {
+func (uc *notificacionUseCase) enviarPushIndividualConToken(idUsuario, fcmToken string, msg domainService.PushMessage) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	targetUser, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
-	if err != nil || targetUser == nil || targetUser.FCMToken == "" {
-		return
-	}
-
-	invalidToken, err := uc.pushService.EnviarNotificacion(ctx, targetUser.FCMToken, msg)
+	invalidToken, err := uc.pushService.EnviarNotificacion(ctx, fcmToken, msg)
 	if invalidToken {
 		_ = uc.usuarioRepo.UpdateFCMToken(ctx, idUsuario, "")
 		return

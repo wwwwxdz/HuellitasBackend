@@ -260,9 +260,11 @@ func (uc *reporteMascotaUseCase) notificarMenciones(_ context.Context, idActor, 
 		if u.IDUsuario == idActor {
 			continue
 		}
+		prefs := u.PreferenciasNotificacion
 		destinatarios = append(destinatarios, DestinatarioNotificacion{
-			IDUsuario: u.IDUsuario,
-			FCMToken:  u.FCMToken,
+			IDUsuario:    u.IDUsuario,
+			FCMToken:     u.FCMToken,
+			Preferencias: &prefs,
 		})
 	}
 	if len(destinatarios) > 0 {
@@ -279,30 +281,47 @@ func (uc *reporteMascotaUseCase) notificarMenciones(_ context.Context, idActor, 
 
 
 func (uc *reporteMascotaUseCase) notificarUsuariosCercanos(reporte *entity.ReporteMascota) {
+	// No emitir alertas cercanas para reportes archivados o ya reunidos (estado 4)
+	if reporte == nil || reporte.Ubicacion == nil || reporte.EstaArchivado || reporte.Estado == 4 {
+		return
+	}
+
 	// Crear un contexto independiente para la tarea en segundo plano
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	// 1. Obtener nombre del autor para personalizar el mensaje
-	autor, err := uc.usuarioRepo.GetByID(ctx, reporte.IDUsuario)
+	autor, err := uc.usuarioRepo.GetBasicByID(ctx, reporte.IDUsuario)
 	if err != nil {
 		fmt.Printf("ERROR: no se pudo obtener el autor del reporte: %v\n", err)
 		return
 	}
 
-	// 2. Buscar usuarios interesados (El SP ya filtra al autor)
-	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, reporte.Ubicacion.Lat, reporte.Ubicacion.Lng, reporte.IDUsuario)
+	// 2. Buscar usuarios cuya cobertura cubre el punto y cuyas preferencias coinciden con estado y especie
+	estado := reporte.Estado
+	usuarios, err := uc.usuarioRepo.FindUsersByAreaOfInterest(ctx, reporte.Ubicacion.Lat, reporte.Ubicacion.Lng, reporte.IDUsuario, &estado, reporte.IDEspecie)
 	if err != nil {
 		fmt.Printf("ERROR: falló búsqueda de usuarios cercanos: %v\n", err)
 		return
 	}
 
-	// 3. Construir mensaje personalizado
+	// 3. Construir mensaje personalizado con contexto del estado del reporte
 	nombreMascota := reporte.Nombre
 	if nombreMascota == "" {
 		nombreMascota = "una mascota"
 	}
-	mensaje := fmt.Sprintf("%s publicó un reporte de %s cerca de tu zona 🐾", autor.Nombre, nombreMascota)
+	etiquetaEstado := "un reporte de"
+	switch reporte.Estado {
+	case 1:
+		etiquetaEstado = "una mascota encontrada:"
+	case 2:
+		etiquetaEstado = "una mascota perdida:"
+	case 3:
+		etiquetaEstado = "un avistamiento de"
+	case 5:
+		etiquetaEstado = "una mascota en adopción:"
+	}
+	mensaje := fmt.Sprintf("%s reportó %s %s cerca de tu zona 🐾", autor.Nombre, etiquetaEstado, nombreMascota)
 
 	// 4. Enviar notificaciones en lote (1 batch SQL + 1 multicast FCM en bloques de 500)
 	destinatarios := make([]DestinatarioNotificacion, 0, len(usuarios))
@@ -395,6 +414,28 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 	// 5. Guardar el reporte actualizado
 	if err := uc.repo.Update(ctx, reporte); err != nil {
 		return err
+	}
+
+	// 5b. Limpiar en Cloudinary las imágenes eliminadas o reemplazadas del reporte
+	if uc.mediaCleaner != nil && len(viejoReporte.Imagenes) > 0 {
+		nuevasURLs := make(map[string]struct{}, len(reporte.Imagenes))
+		for _, img := range reporte.Imagenes {
+			if img.URL != "" {
+				nuevasURLs[img.URL] = struct{}{}
+			}
+		}
+		var obsoletas []string
+		for _, oldImg := range viejoReporte.Imagenes {
+			if oldImg.URL == "" {
+				continue
+			}
+			if _, sigue := nuevasURLs[oldImg.URL]; !sigue {
+				obsoletas = append(obsoletas, oldImg.URL)
+			}
+		}
+		if len(obsoletas) > 0 {
+			go uc.mediaCleaner.DeleteImagesByURLs(context.Background(), obsoletas)
+		}
 	}
 
 	// 6. Registrar cambios en historial

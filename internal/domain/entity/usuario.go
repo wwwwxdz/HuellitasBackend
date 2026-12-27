@@ -29,6 +29,7 @@ type Usuario struct {
 	UltimoPing    *time.Time  `gorm:"column:ultimo_ping" json:"ultimo_ping"`
 	Ubicacion     *Point      `gorm:"type:geography(Point, 4326)" json:"ubicacion,omitempty"`
 	Radio         *float64    `gorm:"type:numeric" json:"radio"`
+	PreferenciasNotificacion PreferenciasNotificacion `gorm:"column:preferencias_notificacion;type:jsonb;default:'{}'" json:"preferencias_notificacion"`
 	RecoveryCode  string      `gorm:"column:recovery_code;type:varchar(6)" json:"-"`
 	RecoveryExpires *time.Time `gorm:"column:recovery_expires" json:"-"`
 	FCMToken      string      `gorm:"column:fcm_token" json:"fcm_token"`

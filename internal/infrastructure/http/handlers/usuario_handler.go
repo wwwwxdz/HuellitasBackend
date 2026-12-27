@@ -52,6 +52,7 @@ func (h *UsuarioHandler) Register(c *gin.Context) {
 		Password:   req.Password,
 		Telefono:   req.Telefono,
 		Departamento: req.Departamento,
+		Ciudad:       req.Ciudad,
 		Provincia:    req.Provincia,
 		Distrito:   req.Distrito,
 		FotoPerfil: req.FotoPerfil,
@@ -99,6 +100,155 @@ func (h *UsuarioHandler) GetByID(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*usuario))
+}
+
+// GetMisAjustes godoc
+// @Summary      Obtener ajustes de mi cuenta
+// @Description  Devuelve únicamente los datos editables del usuario autenticado (consulta rápida sin conteos)
+// @Tags         usuarios
+// @Produce      json
+// @Success      200  {object}  dto.UsuarioAjustesDTO
+// @Router       /api/v1/usuarios/me/ajustes [get]
+func (h *UsuarioHandler) GetMisAjustes(c *gin.Context) {
+	idVal, exists := c.Get("id_usuario")
+	if !exists || idVal == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autenticado"})
+		return
+	}
+	usuario, err := h.useCase.GetBasicByID(c.Request.Context(), idVal.(string))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Usuario no encontrado"})
+		return
+	}
+	c.JSON(http.StatusOK, dto.ToUsuarioAjustesDTO(*usuario))
+}
+
+// UpdateMisAjustes godoc
+// @Summary      Actualizar ajustes de mi cuenta
+// @Description  Actualiza únicamente los campos de perfil y ubicación del usuario autenticado
+// @Tags         usuarios
+// @Accept       json
+// @Produce      json
+// @Param        datos body      dto.UpdateAjustesRequest  true  "Datos de perfil y cobertura"
+// @Success      200   {object}  dto.UsuarioAjustesDTO
+// @Router       /api/v1/usuarios/me/ajustes [put]
+func (h *UsuarioHandler) UpdateMisAjustes(c *gin.Context) {
+	idVal, exists := c.Get("id_usuario")
+	if !exists || idVal == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autenticado"})
+		return
+	}
+	var req dto.UpdateAjustesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	usuario, err := h.useCase.GetBasicByID(c.Request.Context(), idVal.(string))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Usuario no encontrado"})
+		return
+	}
+
+	usuario.Password = ""
+	if req.Nombre != nil {
+		usuario.Nombre = *req.Nombre
+	}
+	if req.Email != nil {
+		usuario.Email = *req.Email
+	}
+	if req.Telefono != nil {
+		usuario.Telefono = *req.Telefono
+	}
+	if req.Bio != nil {
+		usuario.Bio = *req.Bio
+	}
+	if req.FotoPerfil != nil {
+		usuario.FotoPerfil = *req.FotoPerfil
+	}
+	if req.FotoPortada != nil {
+		usuario.FotoPortada = *req.FotoPortada
+	}
+	if req.Departamento != nil {
+		usuario.Departamento = *req.Departamento
+	}
+	if req.Provincia != nil {
+		usuario.Provincia = *req.Provincia
+	}
+	if req.Distrito != nil {
+		usuario.Distrito = *req.Distrito
+	}
+	if req.Ciudad != nil {
+		usuario.Ciudad = *req.Ciudad
+	}
+	if req.Latitud != nil && req.Longitud != nil {
+		usuario.Ubicacion = &entity.Point{Lat: *req.Latitud, Lng: *req.Longitud}
+	}
+	if req.Radio != nil {
+		usuario.Radio = req.Radio
+	}
+	if req.PreferenciasNotificacion != nil {
+		prefs := *req.PreferenciasNotificacion
+		prefs.Normalize()
+		usuario.PreferenciasNotificacion = prefs
+	}
+	usuario.ActualizadoEn = time.Now()
+
+	if err := h.useCase.Update(c.Request.Context(), usuario); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.ToUsuarioAjustesDTO(*usuario))
+}
+
+// GetMisPreferenciasNotificacion godoc
+// @Summary      Obtener preferencias de notificación
+// @Description  Devuelve los switches y filtros de cobertura de notificaciones del usuario autenticado
+// @Tags         usuarios
+// @Produce      json
+// @Success      200  {object}  entity.PreferenciasNotificacion
+// @Router       /api/v1/usuarios/me/notificaciones-preferencias [get]
+func (h *UsuarioHandler) GetMisPreferenciasNotificacion(c *gin.Context) {
+	idVal, exists := c.Get("id_usuario")
+	if !exists || idVal == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autenticado"})
+		return
+	}
+	prefs, err := h.useCase.GetPreferenciasNotificacion(c.Request.Context(), idVal.(string))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Usuario no encontrado"})
+		return
+	}
+	c.JSON(http.StatusOK, prefs)
+}
+
+// UpdateMisPreferenciasNotificacion godoc
+// @Summary      Actualizar preferencias de notificación
+// @Description  Actualiza total o parcialmente los switches y filtros geográficos de notificaciones del usuario autenticado
+// @Tags         usuarios
+// @Accept       json
+// @Produce      json
+// @Param        datos body      dto.UpdatePreferenciasNotificacionRequest  true  "Preferencias a actualizar"
+// @Success      200   {object}  entity.PreferenciasNotificacion
+// @Router       /api/v1/usuarios/me/notificaciones-preferencias [put]
+func (h *UsuarioHandler) UpdateMisPreferenciasNotificacion(c *gin.Context) {
+	idVal, exists := c.Get("id_usuario")
+	if !exists || idVal == nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "No autenticado"})
+		return
+	}
+	var req dto.UpdatePreferenciasNotificacionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	prefs, err := h.useCase.UpdatePreferenciasNotificacion(c.Request.Context(), idVal.(string), req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "No se pudieron actualizar las preferencias"})
+		return
+	}
+	c.JSON(http.StatusOK, prefs)
 }
 
 
@@ -260,6 +410,9 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	if req.Departamento != nil {
 		usuario.Departamento = *req.Departamento
 	}
+	if req.Ciudad != nil {
+		usuario.Ciudad = *req.Ciudad
+	}
 	if req.Provincia != nil {
 		usuario.Provincia = *req.Provincia
 	}
@@ -316,6 +469,11 @@ func (h *UsuarioHandler) Update(c *gin.Context) {
 	}
 	if req.Radio != nil {
 		usuario.Radio = req.Radio
+	}
+	if req.PreferenciasNotificacion != nil {
+		prefs := *req.PreferenciasNotificacion
+		prefs.Normalize()
+		usuario.PreferenciasNotificacion = prefs
 	}
 	rolCambio := false
 	rolAnteriorNombre := "Sin Rol"

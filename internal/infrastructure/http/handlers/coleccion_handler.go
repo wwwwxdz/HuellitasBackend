@@ -211,14 +211,16 @@ func (h *ColeccionHandler) EliminarColeccion(c *gin.Context) {
 
 // ListarGuardadosColeccion godoc
 // @Summary      Listar reportes guardados de una colección
-// @Description  Devuelve los reportes guardados dentro de una colección específica del usuario autenticado
+// @Description  Devuelve los reportes guardados dentro de una colección propia o pública de otro usuario
 // @Tags         colecciones
 // @Produce      json
-// @Security     ApiKeyAuth
-// @Param        id     path   string  true   "ID de la colección"
+// @Param        id     path   string  true   "ID de la colección (UUID)"
 // @Param        page   query  int     false  "Página (default 1)"
-// @Param        limit  query  int     false  "Límite por página (default 20)"
+// @Param        limit  query  int     false  "Límite por página (default 20, max 100)"
+// @Param        view   query  string  false  "Formato de respuesta: omitir para simplificado o 'card' (GuardadoReporteCardDTO)"
 // @Success      200    {object}  map[string]interface{}
+// @Failure      403    {object}  map[string]string
+// @Failure      404    {object}  map[string]string
 // @Router       /api/v1/colecciones/{id}/guardados [get]
 func (h *ColeccionHandler) ListarGuardadosColeccion(c *gin.Context) {
 	idSolicitante := c.GetString("id_usuario")
@@ -399,6 +401,7 @@ func (h *ColeccionHandler) EstadoGuardado(c *gin.Context) {
 // @Param        sin_coleccion  query  bool    false  "Si es true, devuelve solo guardados sin colección"
 // @Param        page           query  int     false  "Página (default 1)"
 // @Param        limit          query  int     false  "Límite por página (default 20)"
+// @Param        view           query  string  false  "Formato de respuesta: omitir para simplificado o 'card' (GuardadoReporteCardDTO)"
 // @Success      200            {object}  map[string]interface{}
 // @Router       /api/v1/guardados [get]
 func (h *ColeccionHandler) ListarGuardados(c *gin.Context) {

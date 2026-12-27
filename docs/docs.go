@@ -18,6 +18,324 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/chats": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Devuelve los chats visibles del usuario autenticado con último mensaje, conteo de no leídos y estado online (umbral 90s)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Listar mis chats",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Devuelve el chat existente entre el usuario autenticado y otro usuario, o crea uno nuevo de forma atómica (respetando bloqueos)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Obtener o crear chat 1-a-1",
+                "parameters": [
+                    {
+                        "description": "ID del destinatario",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateChatRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ChatDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/chats/unread-count": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Devuelve el total de mensajes sin leer del usuario autenticado en sus chats visibles",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Conteo global de mensajes no leídos",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer",
+                                "format": "int64"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/chats/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Oculta un chat de la bandeja del usuario autenticado sin eliminarlo para el otro participante",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Ocultar chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del chat (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/chats/{id}/leidos": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Marca como leídos los mensajes recibidos en un chat (solo para participantes)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Marcar mensajes como leídos",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del chat (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/chats/{id}/mensajes": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Devuelve el historial paginado de un chat y marca mensajes como leídos si el solicitante es participante",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Listar mensajes de un chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del chat (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Límite por página (default 30, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Guarda y difunde por WebSocket un mensaje (texto, reporte o avistamiento). Protegido con rate limit anti-spam (429).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "chats"
+                ],
+                "summary": "Enviar mensaje en un chat",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del chat (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Contenido del mensaje",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.CreateMensajeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.MensajeDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/colecciones": {
             "get": {
                 "security": [
@@ -193,12 +511,7 @@ const docTemplate = `{
         },
         "/api/v1/colecciones/{id}/guardados": {
             "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "Devuelve los reportes guardados dentro de una colección específica del usuario autenticado",
+                "description": "Devuelve los reportes guardados dentro de una colección propia o pública de otro usuario",
                 "produces": [
                     "application/json"
                 ],
@@ -209,7 +522,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID de la colección",
+                        "description": "ID de la colección (UUID)",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -222,8 +535,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "integer",
-                        "description": "Límite por página (default 20)",
+                        "description": "Límite por página (default 20, max 100)",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Formato de respuesta: omitir para simplificado o 'card' (GuardadoReporteCardDTO)",
+                        "name": "view",
                         "in": "query"
                     }
                 ],
@@ -233,6 +552,24 @@ const docTemplate = `{
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -240,6 +577,10 @@ const docTemplate = `{
         },
         "/api/v1/comentarios/{comentario_id}/likes": {
             "get": {
+                "description": "Devuelve el total de likes del comentario y si el usuario actual dio like",
+                "produces": [
+                    "application/json"
+                ],
                 "tags": [
                     "comentarios"
                 ],
@@ -247,14 +588,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del comentario",
+                        "description": "ID del comentario (UUID)",
                         "name": "comentario_id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "ID del usuario",
+                        "description": "ID del usuario (opcional si no hay JWT)",
                         "name": "id_usuario",
                         "in": "query"
                     }
@@ -263,13 +604,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
+                            "$ref": "#/definitions/dto.LikeEstadoDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
                             "type": "object",
-                            "additionalProperties": true
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
             },
             "post": {
+                "description": "Alterna el like del usuario autenticado (JWT) en un comentario",
+                "produces": [
+                    "application/json"
+                ],
                 "tags": [
                     "comentarios"
                 ],
@@ -277,22 +630,39 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del comentario",
+                        "description": "ID del comentario (UUID)",
                         "name": "comentario_id",
                         "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "ID del usuario",
-                        "name": "id_usuario",
-                        "in": "query",
                         "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LikeEstadoDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -718,6 +1088,12 @@ const docTemplate = `{
                         "description": "Límite por página (default 20)",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Formato de respuesta: omitir para simplificado o 'card' (GuardadoReporteCardDTO)",
+                        "name": "view",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1137,6 +1513,267 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/notificaciones": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Lista de forma paginada las notificaciones activas del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notificaciones"
+                ],
+                "summary": "Listar mis notificaciones",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Elementos por página (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notificaciones/hard-delete/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Elimina definitivamente una notificación propia",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notificaciones"
+                ],
+                "summary": "Eliminar notificación permanentemente (hard delete)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la notificación (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notificaciones/limpiar-todas": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Oculta todas las notificaciones del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notificaciones"
+                ],
+                "summary": "Limpiar todas las notificaciones",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notificaciones/marcar-leida/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Marca una notificación propia como leída y sincroniza el conteo por WebSocket",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notificaciones"
+                ],
+                "summary": "Marcar notificación como leída",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la notificación (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notificaciones/marcar-todas-leidas": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notificaciones"
+                ],
+                "summary": "Marcar todas las notificaciones como leídas",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notificaciones/unread-count": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notificaciones"
+                ],
+                "summary": "Obtener conteo de notificaciones no leídas",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "integer",
+                                "format": "int64"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notificaciones/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Oculta una notificación propia de la bandeja del usuario",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "notificaciones"
+                ],
+                "summary": "Ocultar notificación (soft delete)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID de la notificación (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/razas": {
             "get": {
                 "description": "Obtiene todas las razas registradas",
@@ -1276,7 +1913,7 @@ const docTemplate = `{
         },
         "/api/v1/reportes/{id}/comentarios": {
             "get": {
-                "description": "Lista los comentarios de un reporte con sus respuestas",
+                "description": "Lista de forma paginada los comentarios raíz de un reporte con su árbol de respuestas",
                 "produces": [
                     "application/json"
                 ],
@@ -1287,10 +1924,22 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID del reporte (UUID)",
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Número de página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Comentarios raíz por página (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1300,6 +1949,15 @@ const docTemplate = `{
                             "type": "array",
                             "items": {
                                 "$ref": "#/definitions/dto.ComentarioDTO"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
                             }
                         }
                     }
@@ -1320,7 +1978,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID del reporte (UUID)",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -1341,13 +1999,40 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.ComentarioDTO"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
         },
         "/api/v1/reportes/{id}/comentarios/{comentario_id}": {
             "delete": {
-                "description": "Elimina lógicamente un comentario (solo el autor)",
+                "description": "Elimina lógicamente un comentario y sus respuestas (solo el autor o staff)",
                 "produces": [
                     "application/json"
                 ],
@@ -1358,14 +2043,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID del reporte (UUID)",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "ID del comentario",
+                        "description": "ID del comentario (UUID)",
                         "name": "comentario_id",
                         "in": "path",
                         "required": true
@@ -1380,13 +2065,40 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
         },
         "/api/v1/reportes/{id}/comentarios/{comentario_id}/responder": {
             "post": {
-                "description": "Responde a un comentario existente",
+                "description": "Responde a un comentario existente dentro del mismo reporte",
                 "consumes": [
                     "application/json"
                 ],
@@ -1400,14 +2112,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID del reporte (UUID)",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "ID del comentario padre",
+                        "description": "ID del comentario padre (UUID)",
                         "name": "comentario_id",
                         "in": "path",
                         "required": true
@@ -1427,6 +2139,33 @@ const docTemplate = `{
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/dto.ComentarioDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1593,14 +2332,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID del reporte (UUID)",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
                         "type": "string",
-                        "description": "ID del usuario (para saber si dio like)",
+                        "description": "ID del usuario (opcional si no hay JWT)",
                         "name": "id_usuario",
                         "in": "query"
                     }
@@ -1609,14 +2348,22 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
+                            "$ref": "#/definitions/dto.LikeEstadoDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
                             "type": "object",
-                            "additionalProperties": true
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
             },
             "post": {
-                "description": "Alterna el like de un usuario en un reporte",
+                "description": "Alterna el like del usuario autenticado (JWT) en un reporte",
                 "produces": [
                     "application/json"
                 ],
@@ -1627,22 +2374,39 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del reporte",
+                        "description": "ID del reporte (UUID)",
                         "name": "id",
                         "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "ID del usuario",
-                        "name": "id_usuario",
-                        "in": "query",
                         "required": true
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LikeEstadoDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Advertencia o bloqueo temporal por spam",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -1963,6 +2727,110 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/usuarios/me/ajustes": {
+            "get": {
+                "description": "Devuelve únicamente los datos editables del usuario autenticado (consulta rápida sin conteos)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Obtener ajustes de mi cuenta",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UsuarioAjustesDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Actualiza únicamente los campos de perfil y ubicación del usuario autenticado",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Actualizar ajustes de mi cuenta",
+                "parameters": [
+                    {
+                        "description": "Datos de perfil y cobertura",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdateAjustesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.UsuarioAjustesDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/usuarios/me/notificaciones-preferencias": {
+            "get": {
+                "description": "Devuelve los switches y filtros de cobertura de notificaciones del usuario autenticado",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Obtener preferencias de notificación",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entity.PreferenciasNotificacion"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Actualiza total o parcialmente los switches y filtros geográficos de notificaciones del usuario autenticado",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "usuarios"
+                ],
+                "summary": "Actualizar preferencias de notificación",
+                "parameters": [
+                    {
+                        "description": "Preferencias a actualizar",
+                        "name": "datos",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.UpdatePreferenciasNotificacionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/entity.PreferenciasNotificacion"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/usuarios/menciones": {
             "get": {
                 "description": "Busca usuarios por nombre para sugerencias de menciones (@). Requiere estar autenticado.",
@@ -2194,7 +3062,7 @@ const docTemplate = `{
         },
         "/api/v1/usuarios/{id}/likes": {
             "get": {
-                "description": "Lista todos los reportes a los que un usuario dio like",
+                "description": "Lista de forma paginada los reportes a los que un usuario dio like",
                 "produces": [
                     "application/json"
                 ],
@@ -2205,10 +3073,28 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ID del usuario",
+                        "description": "ID del usuario (UUID)",
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Número de página (default 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Elementos por página (default 20, max 100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Formato de respuesta: omitir para simplificado o 'feed' (LikeReporteFeedItemDTO)",
+                        "name": "view",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2217,7 +3103,16 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/entity.LikeReporte"
+                                "$ref": "#/definitions/dto.LikeReporteItemDTO"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
                             }
                         }
                     }
@@ -2833,7 +3728,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Formato de respuesta: omitir para simplificado o 'card' para tarjeta ligera (ReporteMascotaCardDTO)",
+                        "description": "Formato de respuesta: omitir para simplificado, 'card' (ReporteMascotaCardDTO) o 'feed' (ReporteMascotaFeedDTO)",
                         "name": "view",
                         "in": "query"
                     }
@@ -2984,6 +3879,33 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.AvistamientoDTO"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             }
@@ -3064,6 +3986,97 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/usuarios/{id}/compartidos": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lista los reportes compartidos (reposts) por un usuario. Soporta ?view=feed para formato ligero.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Reportes compartidos por un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Formato de respuesta: omitir o 'feed' (CompartidoReporteFeedItemDTO)",
+                        "name": "view",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.CompartidoReporteFeedItemDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/usuarios/{id}/reportes": {
+            "get": {
+                "description": "Lista los reportes publicados por un usuario específico con soporte de formato ligero (?view=card o ?view=feed)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "reportes"
+                ],
+                "summary": "Reportes creados por un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID del usuario",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Número de página",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Límite por página",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Formato de respuesta: omitir para simplificado, 'card' (ReporteMascotaCardDTO) o 'feed' (ReporteMascotaFeedDTO)",
+                        "name": "view",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -3171,7 +4184,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "usuario_informante": {
-                    "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                    "$ref": "#/definitions/dto.UsuarioResumenDTO"
                 }
             }
         },
@@ -3282,6 +4295,26 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.CompartidoReporteFeedItemDTO": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_compartido": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "reporte_mascota": {
+                    "$ref": "#/definitions/dto.ReporteMascotaFeedDTO"
+                }
+            }
+        },
         "dto.CrearDenunciaRequest": {
             "type": "object",
             "required": [
@@ -3356,6 +4389,18 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.CreateChatRequest": {
+            "type": "object",
+            "required": [
+                "id_usuario_dos"
+            ],
+            "properties": {
+                "id_usuario_dos": {
+                    "type": "string",
+                    "example": "uuid-de-otro-usuario"
+                }
+            }
+        },
         "dto.CreateColeccionRequest": {
             "type": "object",
             "required": [
@@ -3384,6 +4429,28 @@ const docTemplate = `{
                 "contenido": {
                     "type": "string",
                     "example": "He visto a esta mascota cerca de la plaza."
+                }
+            }
+        },
+        "dto.CreateMensajeRequest": {
+            "type": "object",
+            "properties": {
+                "contenido": {
+                    "type": "string",
+                    "example": "Hola, tengo información sobre tu mascota."
+                },
+                "id_reporte_mascota": {
+                    "type": "string",
+                    "example": "RPT0000001"
+                },
+                "tipo": {
+                    "description": "texto | reporte",
+                    "type": "string",
+                    "enum": [
+                        "texto",
+                        "reporte"
+                    ],
+                    "example": "texto"
                 }
             }
         },
@@ -3640,6 +4707,40 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.LikeEstadoDTO": {
+            "type": "object",
+            "properties": {
+                "liked": {
+                    "type": "boolean"
+                },
+                "liked_por_usuario": {
+                    "type": "boolean"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "total_likes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.LikeReporteItemDTO": {
+            "type": "object",
+            "properties": {
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "reporte_mascota": {
+                    "$ref": "#/definitions/dto.ReporteMascotaSimplificadoDTO"
+                }
+            }
+        },
         "dto.LoginRequest": {
             "type": "object",
             "required": [
@@ -3665,6 +4766,39 @@ const docTemplate = `{
                 },
                 "usuario": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
+        "dto.MensajeDTO": {
+            "type": "object",
+            "properties": {
+                "contenido": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "id_chat": {
+                    "type": "string"
+                },
+                "id_mensaje": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "leido": {
+                    "type": "boolean"
+                },
+                "remitente": {
+                    "$ref": "#/definitions/dto.UsuarioResumenDTO"
+                },
+                "reporte_mascota": {
+                    "$ref": "#/definitions/dto.ReporteMascotaCardDTO"
+                },
+                "tipo": {
+                    "description": "texto | reporte",
+                    "type": "string"
                 }
             }
         },
@@ -3780,6 +4914,53 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "tipo_restriccion": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.ReporteMascotaCardDTO": {
+            "type": "object",
+            "properties": {
+                "condicion_encontrado": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "departamento": {
+                    "type": "string"
+                },
+                "distrito": {
+                    "type": "string"
+                },
+                "estado": {
+                    "type": "integer"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "monto_recompensa": {
+                    "type": "number"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "recompensa": {
+                    "type": "boolean"
+                },
+                "sexo": {
+                    "type": "string"
+                },
+                "tipo": {
+                    "type": "string"
+                },
+                "ubicacion": {
                     "type": "string"
                 }
             }
@@ -3908,6 +5089,182 @@ const docTemplate = `{
                 },
                 "usuario": {
                     "$ref": "#/definitions/dto.UsuarioPublicoDTO"
+                }
+            }
+        },
+        "dto.ReporteMascotaFeedDTO": {
+            "type": "object",
+            "properties": {
+                "collar": {
+                    "type": "boolean"
+                },
+                "collar_color": {
+                    "type": "string"
+                },
+                "compartido_por_id": {
+                    "type": "string"
+                },
+                "compartido_por_nombre": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "distrito": {
+                    "type": "string"
+                },
+                "esta_compartido": {
+                    "type": "boolean"
+                },
+                "estado": {
+                    "type": "integer"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "liked_por_usuario": {
+                    "type": "boolean"
+                },
+                "monto_recompensa": {
+                    "type": "number"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "provincia": {
+                    "type": "string"
+                },
+                "recompensa": {
+                    "type": "boolean"
+                },
+                "total_comentarios": {
+                    "type": "integer"
+                },
+                "total_compartidos": {
+                    "type": "integer"
+                },
+                "total_likes": {
+                    "type": "integer"
+                },
+                "ubicacion": {
+                    "type": "string"
+                },
+                "usuario": {
+                    "$ref": "#/definitions/dto.UsuarioResumenDTO"
+                }
+            }
+        },
+        "dto.ReporteMascotaSimplificadoDTO": {
+            "type": "object",
+            "properties": {
+                "caracteristicas": {},
+                "collar": {
+                    "type": "boolean"
+                },
+                "collar_color": {
+                    "type": "string"
+                },
+                "compartido_por_id": {
+                    "type": "string"
+                },
+                "compartido_por_nombre": {
+                    "type": "string"
+                },
+                "creado_en": {
+                    "type": "string"
+                },
+                "creado_en_feed": {
+                    "type": "string"
+                },
+                "departamento": {
+                    "type": "string"
+                },
+                "descripcion": {
+                    "type": "string"
+                },
+                "distrito": {
+                    "type": "string"
+                },
+                "esta_compartido": {
+                    "type": "boolean"
+                },
+                "estado": {
+                    "type": "integer"
+                },
+                "id_especie": {
+                    "type": "string"
+                },
+                "id_pelaje": {
+                    "type": "string"
+                },
+                "id_raza": {
+                    "type": "string"
+                },
+                "id_reporte_mascota": {
+                    "type": "string"
+                },
+                "id_tamanio": {
+                    "type": "string"
+                },
+                "imagen_principal": {
+                    "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                },
+                "imagenes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.ImagenMascotaDTO"
+                    }
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "liked_por_usuario": {
+                    "type": "boolean"
+                },
+                "longitud": {
+                    "type": "number"
+                },
+                "monto_recompensa": {
+                    "type": "number"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "provincia": {
+                    "type": "string"
+                },
+                "raza": {
+                    "type": "string"
+                },
+                "recompensa": {
+                    "type": "boolean"
+                },
+                "tipo": {
+                    "type": "string"
+                },
+                "total_comentarios": {
+                    "type": "integer"
+                },
+                "total_compartidos": {
+                    "type": "integer"
+                },
+                "total_likes": {
+                    "type": "integer"
+                },
+                "ubicacion": {
+                    "type": "string"
+                },
+                "usuario": {
+                    "$ref": "#/definitions/dto.UsuarioResumenDTO"
                 }
             }
         },
@@ -4042,6 +5399,53 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.UpdateAjustesRequest": {
+            "type": "object",
+            "properties": {
+                "bio": {
+                    "type": "string"
+                },
+                "ciudad": {
+                    "type": "string"
+                },
+                "departamento": {
+                    "type": "string"
+                },
+                "distrito": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "foto_perfil": {
+                    "type": "string"
+                },
+                "foto_portada": {
+                    "type": "string"
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "preferencias_notificacion": {
+                    "$ref": "#/definitions/entity.PreferenciasNotificacion"
+                },
+                "provincia": {
+                    "type": "string"
+                },
+                "radio": {
+                    "type": "number"
+                },
+                "telefono": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.UpdateAvistamientoEstadoRequest": {
             "type": "object",
             "required": [
@@ -4119,6 +5523,41 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dto.PermisoDTO"
                     }
+                }
+            }
+        },
+        "dto.UpdatePreferenciasNotificacionRequest": {
+            "type": "object",
+            "properties": {
+                "alertas_cercanas": {
+                    "type": "boolean"
+                },
+                "avistamientos": {
+                    "type": "boolean"
+                },
+                "comentarios": {
+                    "type": "boolean"
+                },
+                "especies_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "estados_reporte": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "likes": {
+                    "type": "boolean"
+                },
+                "menciones": {
+                    "type": "boolean"
+                },
+                "mensajes": {
+                    "type": "boolean"
                 }
             }
         },
@@ -4287,6 +5726,9 @@ const docTemplate = `{
                 "password": {
                     "type": "string"
                 },
+                "preferencias_notificacion": {
+                    "$ref": "#/definitions/entity.PreferenciasNotificacion"
+                },
                 "provincia": {
                     "type": "string"
                 },
@@ -4350,6 +5792,59 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.UsuarioAjustesDTO": {
+            "type": "object",
+            "properties": {
+                "bio": {
+                    "type": "string"
+                },
+                "ciudad": {
+                    "type": "string"
+                },
+                "departamento": {
+                    "type": "string"
+                },
+                "distrito": {
+                    "type": "string"
+                },
+                "dni_verificado": {
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "foto_perfil": {
+                    "type": "string"
+                },
+                "foto_portada": {
+                    "type": "string"
+                },
+                "id_usuario": {
+                    "type": "string"
+                },
+                "latitud": {
+                    "type": "number"
+                },
+                "longitud": {
+                    "type": "number"
+                },
+                "nombre": {
+                    "type": "string"
+                },
+                "preferencias_notificacion": {
+                    "$ref": "#/definitions/entity.PreferenciasNotificacion"
+                },
+                "provincia": {
+                    "type": "string"
+                },
+                "radio": {
+                    "type": "number"
+                },
+                "telefono": {
+                    "type": "string"
                 }
             }
         },
@@ -4456,6 +5951,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/dto.PermisoDTO"
                     }
                 },
+                "preferencias_notificacion": {
+                    "$ref": "#/definitions/entity.PreferenciasNotificacion"
+                },
                 "provincia": {
                     "type": "string"
                 },
@@ -4480,6 +5978,9 @@ const docTemplate = `{
         "dto.UsuarioResumenDTO": {
             "type": "object",
             "properties": {
+                "activo": {
+                    "type": "boolean"
+                },
                 "foto_perfil": {
                     "type": "string"
                 },
@@ -4732,23 +6233,6 @@ const docTemplate = `{
                 }
             }
         },
-        "entity.LikeReporte": {
-            "type": "object",
-            "properties": {
-                "creado_en": {
-                    "type": "string"
-                },
-                "id_reporte_mascota": {
-                    "type": "string"
-                },
-                "id_usuario": {
-                    "type": "string"
-                },
-                "reporte_mascota": {
-                    "$ref": "#/definitions/entity.ReporteMascota"
-                }
-            }
-        },
         "entity.LimiteComparacionUsuario": {
             "type": "object",
             "properties": {
@@ -4826,6 +6310,49 @@ const docTemplate = `{
                 "lng": {
                     "type": "number",
                     "format": "float64"
+                }
+            }
+        },
+        "entity.PreferenciasNotificacion": {
+            "type": "object",
+            "properties": {
+                "alertas_cercanas": {
+                    "description": "REPORTE_CERCANO y AVISTAMIENTO_CERCANO",
+                    "type": "boolean"
+                },
+                "avistamientos": {
+                    "description": "AVISTAMIENTO en mis reportes",
+                    "type": "boolean"
+                },
+                "comentarios": {
+                    "description": "COMENTARIO y RESPUESTA",
+                    "type": "boolean"
+                },
+                "especies_ids": {
+                    "description": "Vacío = todas las especies",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "estados_reporte": {
+                    "description": "Vacío = todos los estados activos (1=encontrado, 2=perdido, 3=avistado, 5=adopcion)",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "likes": {
+                    "description": "LIKE y COMPARTIDO",
+                    "type": "boolean"
+                },
+                "menciones": {
+                    "description": "MENCION con @",
+                    "type": "boolean"
+                },
+                "mensajes": {
+                    "description": "MENSAJE de chat",
+                    "type": "boolean"
                 }
             }
         },
@@ -5173,6 +6700,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/entity.Permiso"
                     }
+                },
+                "preferencias_notificacion": {
+                    "$ref": "#/definitions/entity.PreferenciasNotificacion"
                 },
                 "provincia": {
                     "type": "string"

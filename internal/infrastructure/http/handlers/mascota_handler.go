@@ -595,6 +595,16 @@ func (h *ReporteMascotaHandler) Descompartir(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Compartido eliminado correctamente"})
 }
 
+// CompartidosPorUsuario godoc
+// @Summary      Reportes compartidos por un usuario
+// @Description  Lista los reportes compartidos (reposts) por un usuario. Soporta ?view=feed para formato ligero.
+// @Tags         reportes
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id    path   string  true   "ID del usuario (UUID)"
+// @Param        view  query  string  false  "Formato de respuesta: omitir o 'feed' (CompartidoReporteFeedItemDTO)"
+// @Success      200   {array}  dto.CompartidoReporteFeedItemDTO
+// @Router       /usuarios/{id}/compartidos [get]
 func (h *ReporteMascotaHandler) CompartidosPorUsuario(c *gin.Context) {
 	idUsuario := c.Param("id")
 

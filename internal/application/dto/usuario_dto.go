@@ -26,10 +26,11 @@ type UsuarioPublicoDTO struct {
 	FotoPortada   string       `json:"foto_portada"`
 	Bio           string       `json:"bio"`
 	Activo        bool         `json:"activo"`
-	Latitud       *float64     `json:"latitud,omitempty"`
-	Longitud      *float64     `json:"longitud,omitempty"`
-	Radio              *float64     `json:"radio,omitempty"`
-	IDRol              string       `json:"id_role"`
+	Latitud                  *float64                        `json:"latitud,omitempty"`
+	Longitud                 *float64                        `json:"longitud,omitempty"`
+	Radio                    *float64                        `json:"radio,omitempty"`
+	PreferenciasNotificacion entity.PreferenciasNotificacion `json:"preferencias_notificacion"`
+	IDRol                    string                          `json:"id_role"`
 	Role               *RoleDTO     `json:"role,omitempty"`
 	CreadoEn           string       `json:"creado_en,omitempty"`
 	ReportesCreados    *int64       `json:"reportes_creados,omitempty"`
@@ -71,10 +72,61 @@ type UpdateUsuarioRequest struct {
 	Bio           *string `json:"bio"`
 	DNIVerificado *bool  `json:"dni_verificado"`
 	EstaBaneado   *bool  `json:"esta_baneado"`
-	Latitud       *float64 `json:"latitud"`
-	Longitud      *float64 `json:"longitud"`
-	Radio         *float64 `json:"radio"`
-	IDRol         *string `json:"id_role"` // ID del nuevo rol a asignar
+	Latitud                  *float64                         `json:"latitud"`
+	Longitud                 *float64                         `json:"longitud"`
+	Radio                    *float64                         `json:"radio"`
+	PreferenciasNotificacion *entity.PreferenciasNotificacion `json:"preferencias_notificacion"`
+	IDRol                    *string                          `json:"id_role"` // ID del nuevo rol a asignar
+}
+
+// UsuarioAjustesDTO contiene únicamente los datos necesarios en la vista de Ajustes de cuenta.
+type UsuarioAjustesDTO struct {
+	IDUsuario                string                          `json:"id_usuario"`
+	Nombre                   string                          `json:"nombre"`
+	Email                    string                          `json:"email"`
+	Telefono                 string                          `json:"telefono"`
+	Bio                      string                          `json:"bio"`
+	FotoPerfil               string                          `json:"foto_perfil"`
+	FotoPortada              string                          `json:"foto_portada"`
+	Departamento             string                          `json:"departamento"`
+	Provincia                string                          `json:"provincia"`
+	Distrito                 string                          `json:"distrito"`
+	Ciudad                   string                          `json:"ciudad"`
+	Latitud                  *float64                        `json:"latitud,omitempty"`
+	Longitud                 *float64                        `json:"longitud,omitempty"`
+	Radio                    *float64                        `json:"radio,omitempty"`
+	PreferenciasNotificacion entity.PreferenciasNotificacion `json:"preferencias_notificacion"`
+	DNIVerificado            bool                            `json:"dni_verificado"`
+}
+
+// UpdateAjustesRequest permite al usuario autenticado editar únicamente sus datos de perfil y ubicación.
+type UpdateAjustesRequest struct {
+	Nombre                   *string                          `json:"nombre"`
+	Email                    *string                          `json:"email"`
+	Telefono                 *string                          `json:"telefono"`
+	Bio                      *string                          `json:"bio"`
+	FotoPerfil               *string                          `json:"foto_perfil"`
+	FotoPortada              *string                          `json:"foto_portada"`
+	Departamento             *string                          `json:"departamento"`
+	Provincia                *string                          `json:"provincia"`
+	Distrito                 *string                          `json:"distrito"`
+	Ciudad                   *string                          `json:"ciudad"`
+	Latitud                  *float64                         `json:"latitud"`
+	Longitud                 *float64                         `json:"longitud"`
+	Radio                    *float64                         `json:"radio"`
+	PreferenciasNotificacion *entity.PreferenciasNotificacion `json:"preferencias_notificacion"`
+}
+
+// UpdatePreferenciasNotificacionRequest permite actualizar parcialmente o totalmente las preferencias de notificación.
+type UpdatePreferenciasNotificacionRequest struct {
+	AlertasCercanas *bool     `json:"alertas_cercanas"`
+	Avistamientos   *bool     `json:"avistamientos"`
+	Mensajes        *bool     `json:"mensajes"`
+	Menciones       *bool     `json:"menciones"`
+	Comentarios     *bool     `json:"comentarios"`
+	Likes           *bool     `json:"likes"`
+	EstadosReporte  *[]int    `json:"estados_reporte"`
+	EspeciesIDs     *[]string `json:"especies_ids"`
 }
 
 type UsuarioStatsDTO struct {

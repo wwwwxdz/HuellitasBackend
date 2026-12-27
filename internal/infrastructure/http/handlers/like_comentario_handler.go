@@ -26,6 +26,7 @@ func NewLikeComentarioHandler(uc usecase.LikeComentarioUseCase) *LikeComentarioH
 // @Success      200  {object}  dto.LikeEstadoDTO
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
+// @Failure      429  {object}  map[string]interface{}
 // @Router       /api/v1/comentarios/{comentario_id}/likes [post]
 func (h *LikeComentarioHandler) Toggle(c *gin.Context) {
 	idComentario := c.Param("comentario_id")

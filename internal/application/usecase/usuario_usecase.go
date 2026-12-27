@@ -18,12 +18,15 @@ import (
 type UsuarioUseCase interface {
 	Register(ctx context.Context, usuario *entity.Usuario) error
 	GetByID(ctx context.Context, id string) (*entity.Usuario, error)
+	GetBasicByID(ctx context.Context, id string) (*entity.Usuario, error)
 	GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error)
 	GetStats(ctx context.Context) (repository.UsuarioStats, error)
 	Update(ctx context.Context, usuario *entity.Usuario) error
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	UpdatePassword(ctx context.Context, id string, newPass string) error
 	UpdateFCMToken(ctx context.Context, id string, token string) error
+	GetPreferenciasNotificacion(ctx context.Context, id string) (entity.PreferenciasNotificacion, error)
+	UpdatePreferenciasNotificacion(ctx context.Context, id string, req dto.UpdatePreferenciasNotificacionRequest) (entity.PreferenciasNotificacion, error)
 	RequestRecoveryCode(ctx context.Context, identifier string) (string, error)
 	RequestRegistrationCode(ctx context.Context, email string) (string, error)
 	ResetPasswordWithCode(ctx context.Context, identifier, code, newPass string) error
@@ -40,10 +43,23 @@ type usuarioUseCase struct {
 	roleRepo           repository.RoleRepository
 	codigoRegistroRepo repository.CodigoRegistroRepository
 	emailService       service.EmailService
+	mediaCleaner       MediaCleaner
 }
 
-func NewUsuarioUseCase(repo repository.UsuarioRepository, roleRepo repository.RoleRepository, codigoRegistroRepo repository.CodigoRegistroRepository, emailService service.EmailService) UsuarioUseCase {
-	return &usuarioUseCase{repo, roleRepo, codigoRegistroRepo, emailService}
+func NewUsuarioUseCase(
+	repo repository.UsuarioRepository,
+	roleRepo repository.RoleRepository,
+	codigoRegistroRepo repository.CodigoRegistroRepository,
+	emailService service.EmailService,
+	mediaCleaner MediaCleaner,
+) UsuarioUseCase {
+	return &usuarioUseCase{
+		repo:               repo,
+		roleRepo:           roleRepo,
+		codigoRegistroRepo: codigoRegistroRepo,
+		emailService:       emailService,
+		mediaCleaner:       mediaCleaner,
+	}
 }
 
 func (uc *usuarioUseCase) Register(ctx context.Context, usuario *entity.Usuario) error {
@@ -78,6 +94,10 @@ func (uc *usuarioUseCase) GetByID(ctx context.Context, id string) (*entity.Usuar
 	return uc.repo.GetByID(ctx, id)
 }
 
+func (uc *usuarioUseCase) GetBasicByID(ctx context.Context, id string) (*entity.Usuario, error) {
+	return uc.repo.GetBasicByID(ctx, id)
+}
+
 func (uc *usuarioUseCase) GetAll(ctx context.Context, limit, offset int, filters repository.UsuarioFilters) ([]entity.Usuario, int64, error) {
 	return uc.repo.GetAll(ctx, limit, offset, filters)
 }
@@ -91,7 +111,7 @@ func (uc *usuarioUseCase) Update(ctx context.Context, usuario *entity.Usuario) e
 	usuario.ActualizadoEn = time.Now()
 
 	// Verificar regla de cambio de nombre (1 vez al mes)
-	dbUser, err := uc.repo.GetByID(ctx, usuario.IDUsuario)
+	dbUser, err := uc.repo.GetBasicByID(ctx, usuario.IDUsuario)
 	if err == nil {
 		if dbUser.Nombre != usuario.Nombre {
 			if dbUser.UltimoCambioNombre != nil {
@@ -118,7 +138,25 @@ func (uc *usuarioUseCase) Update(ctx context.Context, usuario *entity.Usuario) e
 		usuario.Password = string(hashed)
 	}
 
-	return uc.repo.Update(ctx, usuario)
+	if err := uc.repo.Update(ctx, usuario); err != nil {
+		return err
+	}
+
+	// Eliminar de Cloudinary la foto de perfil/portada anterior si fue reemplazada o quitada
+	if uc.mediaCleaner != nil && dbUser != nil {
+		var urlsToDelete []string
+		if dbUser.FotoPerfil != "" && dbUser.FotoPerfil != usuario.FotoPerfil {
+			urlsToDelete = append(urlsToDelete, dbUser.FotoPerfil)
+		}
+		if dbUser.FotoPortada != "" && dbUser.FotoPortada != usuario.FotoPortada {
+			urlsToDelete = append(urlsToDelete, dbUser.FotoPortada)
+		}
+		if len(urlsToDelete) > 0 {
+			go uc.mediaCleaner.DeleteImagesByURLs(context.Background(), urlsToDelete)
+		}
+	}
+
+	return nil
 }
 
 func (uc *usuarioUseCase) UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error {
@@ -135,6 +173,55 @@ func (uc *usuarioUseCase) UpdatePassword(ctx context.Context, id string, newPass
 
 func (uc *usuarioUseCase) UpdateFCMToken(ctx context.Context, id string, token string) error {
 	return uc.repo.UpdateFCMToken(ctx, id, token)
+}
+
+func (uc *usuarioUseCase) GetPreferenciasNotificacion(ctx context.Context, id string) (entity.PreferenciasNotificacion, error) {
+	usuario, err := uc.repo.GetBasicByID(ctx, id)
+	if err != nil {
+		return entity.DefaultPreferenciasNotificacion(), err
+	}
+	prefs := usuario.PreferenciasNotificacion
+	prefs.Normalize()
+	return prefs, nil
+}
+
+func (uc *usuarioUseCase) UpdatePreferenciasNotificacion(ctx context.Context, id string, req dto.UpdatePreferenciasNotificacionRequest) (entity.PreferenciasNotificacion, error) {
+	usuario, err := uc.repo.GetBasicByID(ctx, id)
+	if err != nil {
+		return entity.DefaultPreferenciasNotificacion(), err
+	}
+
+	prefs := usuario.PreferenciasNotificacion
+	if req.AlertasCercanas != nil {
+		prefs.AlertasCercanas = *req.AlertasCercanas
+	}
+	if req.Avistamientos != nil {
+		prefs.Avistamientos = *req.Avistamientos
+	}
+	if req.Mensajes != nil {
+		prefs.Mensajes = *req.Mensajes
+	}
+	if req.Menciones != nil {
+		prefs.Menciones = *req.Menciones
+	}
+	if req.Comentarios != nil {
+		prefs.Comentarios = *req.Comentarios
+	}
+	if req.Likes != nil {
+		prefs.Likes = *req.Likes
+	}
+	if req.EstadosReporte != nil {
+		prefs.EstadosReporte = *req.EstadosReporte
+	}
+	if req.EspeciesIDs != nil {
+		prefs.EspeciesIDs = *req.EspeciesIDs
+	}
+
+	prefs.Normalize()
+	if err := uc.repo.UpdatePreferenciasNotificacion(ctx, id, prefs); err != nil {
+		return prefs, err
+	}
+	return prefs, nil
 }
 
 func (uc *usuarioUseCase) RequestRecoveryCode(ctx context.Context, identifier string) (string, error) {
@@ -306,7 +393,26 @@ func (uc *usuarioUseCase) GetByNames(ctx context.Context, names []string) ([]ent
 }
 
 func (uc *usuarioUseCase) Delete(ctx context.Context, id string) error {
-	return uc.repo.Delete(ctx, id)
+	var urlsToDelete []string
+	if uc.mediaCleaner != nil {
+		if dbUser, err := uc.repo.GetByID(ctx, id); err == nil && dbUser != nil {
+			if dbUser.FotoPerfil != "" {
+				urlsToDelete = append(urlsToDelete, dbUser.FotoPerfil)
+			}
+			if dbUser.FotoPortada != "" {
+				urlsToDelete = append(urlsToDelete, dbUser.FotoPortada)
+			}
+		}
+	}
+
+	if err := uc.repo.Delete(ctx, id); err != nil {
+		return err
+	}
+
+	if uc.mediaCleaner != nil && len(urlsToDelete) > 0 {
+		go uc.mediaCleaner.DeleteImagesByURLs(context.Background(), urlsToDelete)
+	}
+	return nil
 }
 
 func (uc *usuarioUseCase) getDefaultUserRoleID(ctx context.Context) string {

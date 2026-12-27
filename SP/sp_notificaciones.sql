@@ -3,22 +3,44 @@
 -- ==========================================
 
 -- ALERTA DE REPORTE CERCANO: Busca usuarios cuya ubicación + radio cubre la posición del reporte
+-- y cuyas preferencias de notificación habilitan alertas cercanas + coinciden con el estado y especie.
 DROP FUNCTION IF EXISTS fn_obtener_usuarios_para_alerta_mascota(float, float, uuid);
+DROP FUNCTION IF EXISTS fn_obtener_usuarios_para_alerta_mascota(float, float, uuid, integer, uuid);
 CREATE OR REPLACE FUNCTION fn_obtener_usuarios_para_alerta_mascota(
     p_lat FLOAT,
     p_lng FLOAT,
-    p_id_autor UUID DEFAULT NULL
+    p_id_autor UUID DEFAULT NULL,
+    p_estado INT DEFAULT NULL,
+    p_id_especie UUID DEFAULT NULL
 )
 RETURNS TABLE (id_usuario UUID, nombre TEXT, email TEXT, fcm_token TEXT) AS $$
 BEGIN
     RETURN QUERY
-    SELECT u.id_usuario, u.nombre::TEXT, u.email::TEXT, u.fcm_token::TEXT
+    SELECT u.id_usuario, u.nombre::TEXT, u.email::TEXT, COALESCE(u.fcm_token, '')::TEXT
     FROM usuarios u
     WHERE u.ubicacion IS NOT NULL
       AND u.radio IS NOT NULL
       AND u.radio > 0
       AND u.esta_baneado = false
       AND (p_id_autor IS NULL OR u.id_usuario != p_id_autor)
+      -- Respetar toggle de alertas cercanas (default true si no está configurado)
+      AND COALESCE((u.preferencias_notificacion->>'alertas_cercanas')::boolean, true) = true
+      -- Filtro opcional por estados de reporte (array vacío o ausente = todos los estados)
+      AND (
+          p_estado IS NULL
+          OR u.preferencias_notificacion->'estados_reporte' IS NULL
+          OR jsonb_typeof(u.preferencias_notificacion->'estados_reporte') <> 'array'
+          OR jsonb_array_length(u.preferencias_notificacion->'estados_reporte') = 0
+          OR (u.preferencias_notificacion->'estados_reporte') @> to_jsonb(p_estado)
+      )
+      -- Filtro opcional por especies (array vacío o ausente = todas las especies)
+      AND (
+          p_id_especie IS NULL
+          OR u.preferencias_notificacion->'especies_ids' IS NULL
+          OR jsonb_typeof(u.preferencias_notificacion->'especies_ids') <> 'array'
+          OR jsonb_array_length(u.preferencias_notificacion->'especies_ids') = 0
+          OR (u.preferencias_notificacion->'especies_ids') @> to_jsonb(p_id_especie::TEXT)
+      )
       AND ST_DWithin(
           u.ubicacion,
           ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography,

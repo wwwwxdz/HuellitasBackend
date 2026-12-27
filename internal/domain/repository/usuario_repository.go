@@ -18,6 +18,7 @@ type UsuarioFilters struct {
 type UsuarioRepository interface {
 	Create(ctx context.Context, usuario *entity.Usuario) error
 	GetByID(ctx context.Context, id string) (*entity.Usuario, error)
+	GetBasicByID(ctx context.Context, id string) (*entity.Usuario, error)
 	GetByEmail(ctx context.Context, email string) (*entity.Usuario, error)
 	GetByTelefono(ctx context.Context, telefono string) (*entity.Usuario, error)
 	GetAll(ctx context.Context, limit, offset int, filters UsuarioFilters) ([]entity.Usuario, int64, error)
@@ -31,7 +32,8 @@ type UsuarioRepository interface {
 	UpdatePermisos(ctx context.Context, id string, permisos entity.PermisoList) error
 	UpdatePassword(ctx context.Context, id string, hashedPass string) error
 	UpdateFCMToken(ctx context.Context, id string, token string) error
-	FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64, idAutor string) ([]entity.Usuario, error)
+	UpdatePreferenciasNotificacion(ctx context.Context, id string, prefs entity.PreferenciasNotificacion) error
+	FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64, idAutor string, estado *int, idEspecie string) ([]entity.Usuario, error)
 	SearchMentions(ctx context.Context, query string, limit int) ([]entity.Usuario, error)
 	GetByNames(ctx context.Context, names []string) ([]entity.Usuario, error)
 	Delete(ctx context.Context, id string) error

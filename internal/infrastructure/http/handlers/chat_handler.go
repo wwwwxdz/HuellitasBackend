@@ -45,6 +45,18 @@ func handleChatError(c *gin.Context, err error) {
 	}
 }
 
+// ObtenerOCrearChat godoc
+// @Summary      Obtener o crear chat 1-a-1
+// @Description  Devuelve el chat existente entre el usuario autenticado y otro usuario, o crea uno nuevo de forma atómica (respetando bloqueos)
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        body  body      dto.CreateChatRequest  true  "ID del destinatario"
+// @Success      200   {object}  dto.ChatDTO
+// @Failure      400   {object}  map[string]string
+// @Failure      403   {object}  map[string]string
+// @Router       /api/v1/chats [post]
 func (h *ChatHandler) ObtenerOCrearChat(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -70,6 +82,14 @@ func (h *ChatHandler) ObtenerOCrearChat(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToChatDTO(chat))
 }
 
+// GetMisChats godoc
+// @Summary      Listar mis chats
+// @Description  Devuelve los chats visibles del usuario autenticado con último mensaje, conteo de no leídos y estado online (umbral 90s)
+// @Tags         chats
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Success      200  {object}  map[string]interface{}
+// @Router       /api/v1/chats [get]
 func (h *ChatHandler) GetMisChats(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -89,6 +109,14 @@ func (h *ChatHandler) GetMisChats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": dtos, "total": len(dtos)})
 }
 
+// GetUnreadCount godoc
+// @Summary      Conteo global de mensajes no leídos
+// @Description  Devuelve el total de mensajes sin leer del usuario autenticado en sus chats visibles
+// @Tags         chats
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Success      200  {object}  map[string]int64
+// @Router       /api/v1/chats/unread-count [get]
 func (h *ChatHandler) GetUnreadCount(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -104,6 +132,19 @@ func (h *ChatHandler) GetUnreadCount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"count": count})
 }
 
+// GetMensajes godoc
+// @Summary      Listar mensajes de un chat
+// @Description  Devuelve el historial paginado de un chat y marca mensajes como leídos si el solicitante es participante
+// @Tags         chats
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        id     path   string  true   "ID del chat (UUID)"
+// @Param        page   query  int     false  "Página (default 1)"
+// @Param        limit  query  int     false  "Límite por página (default 30, max 100)"
+// @Success      200    {object}  map[string]interface{}
+// @Failure      403    {object}  map[string]string
+// @Failure      404    {object}  map[string]string
+// @Router       /api/v1/chats/{id}/mensajes [get]
 func (h *ChatHandler) GetMensajes(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -143,6 +184,15 @@ func (h *ChatHandler) GetMensajes(c *gin.Context) {
 	})
 }
 
+// MarcarLeidos godoc
+// @Summary      Marcar mensajes como leídos
+// @Description  Marca como leídos los mensajes recibidos en un chat (solo para participantes)
+// @Tags         chats
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        id   path      string  true  "ID del chat (UUID)"
+// @Success      200  {object}  map[string]string
+// @Router       /api/v1/chats/{id}/leidos [put]
 func (h *ChatHandler) MarcarLeidos(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -163,6 +213,15 @@ func (h *ChatHandler) MarcarLeidos(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"mensaje": "mensajes marcados como leídos"})
 }
 
+// OcultarChat godoc
+// @Summary      Ocultar chat
+// @Description  Oculta un chat de la bandeja del usuario autenticado sin eliminarlo para el otro participante
+// @Tags         chats
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        id   path      string  true  "ID del chat (UUID)"
+// @Success      200  {object}  map[string]string
+// @Router       /api/v1/chats/{id} [delete]
 func (h *ChatHandler) OcultarChat(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -306,6 +365,20 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 	)
 }
 
+// EnviarMensaje godoc
+// @Summary      Enviar mensaje en un chat
+// @Description  Guarda y difunde por WebSocket un mensaje (texto, reporte o avistamiento). Protegido con rate limit anti-spam (429).
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        id    path      string                    true  "ID del chat (UUID)"
+// @Param        body  body      dto.CreateMensajeRequest  true  "Contenido del mensaje"
+// @Success      201   {object}  dto.MensajeDTO
+// @Failure      400   {object}  map[string]string
+// @Failure      403   {object}  map[string]string
+// @Failure      429   {object}  map[string]interface{}
+// @Router       /api/v1/chats/{id}/mensajes [post]
 func (h *ChatHandler) EnviarMensaje(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 
 	"mascotas/internal/application/dto"
@@ -28,6 +29,9 @@ func NewAvistamientoHandler(useCase usecase.AvistamientoUseCase) *AvistamientoHa
 // @Param        id   path      string                        true  "Reporte ID"
 // @Param        body body      dto.CreateAvistamientoRequest  true  "Datos del avistamiento"
 // @Success      201  {object}  dto.AvistamientoDTO
+// @Failure      400  {object}  map[string]string
+// @Failure      401  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
 // @Router       /reportes/{id}/avistamientos [post]
 func (h *AvistamientoHandler) Create(c *gin.Context) {
 	reporteID := c.Param("id")
@@ -45,7 +49,14 @@ func (h *AvistamientoHandler) Create(c *gin.Context) {
 
 	res, err := h.useCase.Create(c.Request.Context(), reporteID, informanteID.(string), &req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		switch {
+		case errors.Is(err, usecase.ErrReporteNoEncontrado):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, usecase.ErrAvistamientoPropio), errors.Is(err, usecase.ErrReporteCerrado):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
 		return
 	}
 

@@ -111,6 +111,15 @@ func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*en
 	return &usuario, nil
 }
 
+// GetBasicByID obtiene únicamente la fila del usuario sin preload de rol ni conteos pesados.
+func (r *postgresUsuarioRepository) GetBasicByID(ctx context.Context, id string) (*entity.Usuario, error) {
+	var usuario entity.Usuario
+	if err := r.db.WithContext(ctx).First(&usuario, "id_usuario = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &usuario, nil
+}
+
 func (r *postgresUsuarioRepository) GetByEmail(ctx context.Context, email string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
 	emailClean := strings.ToLower(strings.TrimSpace(email))
@@ -278,9 +287,10 @@ func (r *postgresUsuarioRepository) Update(ctx context.Context, usuario *entity.
 		"esta_baneado":    usuario.EstaBaneado,
 		"dni_verificado":  usuario.DNIVerificado,
 		"is_verificado":   usuario.DNIVerificado,
-		"ubicacion":       usuario.Ubicacion,
-		"radio":           usuario.Radio,
-		"recovery_code":   usuario.RecoveryCode,
+		"ubicacion":                 usuario.Ubicacion,
+		"radio":                     usuario.Radio,
+		"preferencias_notificacion": usuario.PreferenciasNotificacion,
+		"recovery_code":             usuario.RecoveryCode,
 		"recovery_expires": usuario.RecoveryExpires,
 		"ultimo_cambio_nombre": usuario.UltimoCambioNombre,
 		"actualizado_en":  usuario.ActualizadoEn,
@@ -409,12 +419,22 @@ func (r *postgresUsuarioRepository) UpdateFCMToken(ctx context.Context, id strin
 		Update("fcm_token", token).Error
 }
 
-func (r *postgresUsuarioRepository) FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64, idAutor string) ([]entity.Usuario, error) {
+func (r *postgresUsuarioRepository) UpdatePreferenciasNotificacion(ctx context.Context, id string, prefs entity.PreferenciasNotificacion) error {
+	prefs.Normalize()
+	return r.db.WithContext(ctx).Model(&entity.Usuario{}).
+		Where("id_usuario = ?", id).
+		Updates(map[string]interface{}{
+			"preferencias_notificacion": prefs,
+			"actualizado_en":            time.Now(),
+		}).Error
+}
+
+func (r *postgresUsuarioRepository) FindUsersByAreaOfInterest(ctx context.Context, lat, lng float64, idAutor string, estado *int, idEspecie string) ([]entity.Usuario, error) {
 	var usuarios []entity.Usuario
-	// Usamos el Stored Procedure para una búsqueda espacial optimizada
+	// Usamos el Stored Procedure PostGIS con filtros de preferencias de notificación, estado y especie
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT id_usuario, nombre, email, fcm_token FROM fn_obtener_usuarios_para_alerta_mascota(?, ?, ?::uuid)",
-		lat, lng, nilIfEmpty(idAutor),
+		"SELECT id_usuario, nombre, email, fcm_token FROM fn_obtener_usuarios_para_alerta_mascota(?, ?, ?::uuid, ?, ?::uuid)",
+		lat, lng, nilIfEmpty(idAutor), estado, nilIfEmpty(idEspecie),
 	).Scan(&usuarios).Error
 	return usuarios, err
 }
@@ -444,7 +464,7 @@ func (r *postgresUsuarioRepository) GetByNames(ctx context.Context, names []stri
 	}
 
 	err := r.db.WithContext(ctx).
-		Select("id_usuario, nombre").
+		Select("id_usuario, nombre, fcm_token, preferencias_notificacion").
 		Where("LOWER(nombre) IN ?", lowerNames).
 		Find(&usuarios).Error
 	return usuarios, err

@@ -185,9 +185,11 @@ func (uc *comentarioUseCase) notificarMenciones(idActor, contenido, entidadTipo,
 		if u.IDUsuario == idActor {
 			continue
 		}
+		prefs := u.PreferenciasNotificacion
 		destinatarios = append(destinatarios, DestinatarioNotificacion{
-			IDUsuario: u.IDUsuario,
-			FCMToken:  u.FCMToken,
+			IDUsuario:    u.IDUsuario,
+			FCMToken:     u.FCMToken,
+			Preferencias: &prefs,
 		})
 	}
 	if len(destinatarios) == 0 {

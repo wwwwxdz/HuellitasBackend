@@ -112,9 +112,19 @@ func main() {
 		log.Printf("Warning: no se pudo añadir la columna ultimo_cambio_nombre: %v", err)
 	}
 
-	// Asegurar columna foto_portada en la tabla usuarios
+	// Asegurar columna foto_portada y preferencias_notificacion en la tabla usuarios
 	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto_portada text DEFAULT ''").Error; err != nil {
 		log.Printf("Warning: no se pudo añadir la columna foto_portada: %v", err)
+	}
+	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS preferencias_notificacion jsonb NOT NULL DEFAULT '{}'::jsonb").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna preferencias_notificacion: %v", err)
+	}
+	if err := db.Exec(`
+		CREATE INDEX IF NOT EXISTS idx_usuarios_ubicacion_gist
+		ON usuarios USING GIST (ubicacion)
+		WHERE ubicacion IS NOT NULL AND radio IS NOT NULL AND radio > 0 AND esta_baneado = false;
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudo asegurar el índice GIST de usuarios.ubicacion: %v", err)
 	}
 
 	// Asegurar tabla registro_usos para auditoría
@@ -392,7 +402,8 @@ func main() {
 	usuarioRepo := persistence.NewPostgresUsuarioRepository(db)
 	codigoRegistroRepo := persistence.NewPostgresCodigoRegistroRepository(db)
 	emailService := service.NewEmailService()
-	usuarioUC := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, codigoRegistroRepo, emailService)
+	cloudinaryService := service.NewCloudinaryService()
+	usuarioUC := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, codigoRegistroRepo, emailService, cloudinaryService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
 
 	authUC := usecase.NewAuthUseCase(usuarioRepo)
@@ -425,7 +436,6 @@ func main() {
 
 	fbPublisher := service.NewFacebookService(db)
 	systemConfigHandler := handlers.NewSystemConfigHandler(fbPublisher, usuarioRepo)
-	cloudinaryService := service.NewCloudinaryService()
 	reporteUC := usecase.NewReporteMascotaUseCase(reporteRepo, historialRepo, usuarioRepo, notifUC, compartirRepo, fbPublisher, iaUC, cloudinaryService, moderacionRepo)
 	reporteHandler := handlers.NewReporteMascotaHandler(reporteUC)
 

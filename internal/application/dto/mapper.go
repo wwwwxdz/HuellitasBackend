@@ -124,12 +124,14 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		Email:         u.Email,
 		Telefono:      u.Telefono,
 		Departamento:  u.Departamento,
+		Ciudad:        u.Ciudad,
 		Provincia:     u.Provincia,
 		Distrito:      u.Distrito,
-		Latitud:       func() *float64 { if u.Ubicacion != nil { return &u.Ubicacion.Lat }; return nil }(),
-		Longitud:      func() *float64 { if u.Ubicacion != nil { return &u.Ubicacion.Lng }; return nil }(),
-		Radio:         u.Radio,
-		IDRol:         u.IDRol,
+		Latitud:                  func() *float64 { if u.Ubicacion != nil { return &u.Ubicacion.Lat }; return nil }(),
+		Longitud:                 func() *float64 { if u.Ubicacion != nil { return &u.Ubicacion.Lng }; return nil }(),
+		Radio:                    u.Radio,
+		PreferenciasNotificacion: u.PreferenciasNotificacion,
+		IDRol:                    u.IDRol,
 		Role:          roleDTO,
 		Permisos:      permisosFiltrados,
 		DNIVerificado: u.DNIVerificado || u.IsVerificado,
@@ -144,6 +146,32 @@ func ToUsuarioPublicoDTO(u entity.Usuario) UsuarioPublicoDTO {
 		ReportesCreados:   &u.ReportesCreados,
 		DenunciasHechas:   &u.DenunciasHechas,
 		DenunciasRecibidas: &u.DenunciasRecibidas,
+	}
+}
+
+func ToUsuarioAjustesDTO(u entity.Usuario) UsuarioAjustesDTO {
+	var lat, lng *float64
+	if u.Ubicacion != nil {
+		lat = &u.Ubicacion.Lat
+		lng = &u.Ubicacion.Lng
+	}
+	return UsuarioAjustesDTO{
+		IDUsuario:     u.IDUsuario,
+		Nombre:        u.Nombre,
+		Email:         u.Email,
+		Telefono:      u.Telefono,
+		Bio:           u.Bio,
+		FotoPerfil:    u.FotoPerfil,
+		FotoPortada:   u.FotoPortada,
+		Departamento:  u.Departamento,
+		Provincia:     u.Provincia,
+		Distrito:      u.Distrito,
+		Ciudad:        u.Ciudad,
+		Latitud:                  lat,
+		Longitud:                 lng,
+		Radio:                    u.Radio,
+		PreferenciasNotificacion: u.PreferenciasNotificacion,
+		DNIVerificado:            u.DNIVerificado || u.IsVerificado,
 	}
 }
 

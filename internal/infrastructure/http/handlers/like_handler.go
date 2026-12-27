@@ -27,6 +27,7 @@ func NewLikeHandler(uc usecase.LikeUseCase) *LikeHandler {
 // @Success      200  {object}  dto.LikeEstadoDTO
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
+// @Failure      429  {object}  map[string]interface{}  "Advertencia o bloqueo temporal por spam"
 // @Router       /api/v1/reportes/{id}/likes [post]
 func (h *LikeHandler) Toggle(c *gin.Context) {
 	idReporte := c.Param("id")
@@ -103,6 +104,7 @@ func (h *LikeHandler) GetLikes(c *gin.Context) {
 // @Param        id     path   string  true   "ID del usuario (UUID)"
 // @Param        page   query  int     false  "Número de página (default 1)"
 // @Param        limit  query  int     false  "Elementos por página (default 20, max 100)"
+// @Param        view   query  string  false  "Formato de respuesta: omitir para simplificado o 'feed' (LikeReporteFeedItemDTO)"
 // @Success      200    {array}  dto.LikeReporteItemDTO
 // @Failure      400    {object} map[string]string
 // @Router       /api/v1/usuarios/{id}/likes [get]

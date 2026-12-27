@@ -93,6 +93,7 @@ Tabla principal de autenticación y perfil de usuario.
 | ultimo_ping | timestamp | NULL | Último ping online |
 | ubicacion | geography | NULL | Coordenadas GPS del usuario |
 | radio | numeric | NULL | Radio de alcance (metros) |
+| preferencias_notificacion | jsonb | NOT NULL, DEFAULT '{}' | Preferencias de notificaciones y filtros del mapa de cobertura (`alertas_cercanas`, `avistamientos`, `mensajes`, `menciones`, `comentarios`, `likes`, `estados_reporte`, `especies_ids`) |
 | recovery_code | varchar(6) | NULL | Código de recuperación |
 | recovery_expires | timestamp | NULL | Expiración del código |
 | fcm_token | text | NULL | Token de Firebase Cloud Messaging para push notifications |
@@ -519,6 +520,7 @@ Registro de notificaciones enviadas.
 | id_entidad | uuid | NULL | ID de entidad para enlace rápido |
 | leido | boolean | DEFAULT false | Estado de lectura |
 | leido_en | timestamp | NULL | Fecha de lectura |
+| esta_eliminado | boolean | DEFAULT false | Soft delete en la bandeja del usuario |
 | creado_en | timestamp | AUTO | Fecha de creación |
 
 ### `registro_usos`

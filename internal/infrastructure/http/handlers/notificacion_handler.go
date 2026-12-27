@@ -35,6 +35,16 @@ func getAuthUserID(c *gin.Context) (string, bool) {
 	return id, ok && id != ""
 }
 
+// GetMisNotificaciones godoc
+// @Summary      Listar mis notificaciones
+// @Description  Lista de forma paginada las notificaciones activas del usuario autenticado
+// @Tags         notificaciones
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        page   query  int  false  "Página (default 1)"
+// @Param        limit  query  int  false  "Elementos por página (default 20, max 100)"
+// @Success      200    {object}  map[string]interface{}
+// @Router       /api/v1/notificaciones [get]
 func (h *NotificacionHandler) GetMisNotificaciones(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -67,6 +77,16 @@ func (h *NotificacionHandler) GetMisNotificaciones(c *gin.Context) {
 	})
 }
 
+// MarcarLeida godoc
+// @Summary      Marcar notificación como leída
+// @Description  Marca una notificación propia como leída y sincroniza el conteo por WebSocket
+// @Tags         notificaciones
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        id   path      string  true  "ID de la notificación (UUID)"
+// @Success      200  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/notificaciones/marcar-leida/{id} [put]
 func (h *NotificacionHandler) MarcarLeida(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -91,6 +111,13 @@ func (h *NotificacionHandler) MarcarLeida(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "notificación marcada como leída"})
 }
 
+// MarcarTodasLeidas godoc
+// @Summary      Marcar todas las notificaciones como leídas
+// @Tags         notificaciones
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Success      200  {object}  map[string]string
+// @Router       /api/v1/notificaciones/marcar-todas-leidas [put]
 func (h *NotificacionHandler) MarcarTodasLeidas(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -105,6 +132,13 @@ func (h *NotificacionHandler) MarcarTodasLeidas(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "todas las notificaciones marcadas como leídas"})
 }
 
+// GetConteoNoLeidas godoc
+// @Summary      Obtener conteo de notificaciones no leídas
+// @Tags         notificaciones
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Success      200  {object}  map[string]int64
+// @Router       /api/v1/notificaciones/unread-count [get]
 func (h *NotificacionHandler) GetConteoNoLeidas(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -153,6 +187,16 @@ func (h *NotificacionHandler) ConectarWS(c *gin.Context) {
 	}
 }
 
+// Ocultar godoc
+// @Summary      Ocultar notificación (soft delete)
+// @Description  Oculta una notificación propia de la bandeja del usuario
+// @Tags         notificaciones
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        id   path      string  true  "ID de la notificación (UUID)"
+// @Success      200  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/notificaciones/{id} [delete]
 func (h *NotificacionHandler) Ocultar(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -177,6 +221,16 @@ func (h *NotificacionHandler) Ocultar(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "notificación ocultada"})
 }
 
+// Eliminar godoc
+// @Summary      Eliminar notificación permanentemente (hard delete)
+// @Description  Elimina definitivamente una notificación propia
+// @Tags         notificaciones
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        id   path      string  true  "ID de la notificación (UUID)"
+// @Success      200  {object}  map[string]string
+// @Failure      404  {object}  map[string]string
+// @Router       /api/v1/notificaciones/hard-delete/{id} [delete]
 func (h *NotificacionHandler) Eliminar(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
@@ -201,6 +255,14 @@ func (h *NotificacionHandler) Eliminar(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "notificación eliminada"})
 }
 
+// OcultarTodas godoc
+// @Summary      Limpiar todas las notificaciones
+// @Description  Oculta todas las notificaciones del usuario autenticado
+// @Tags         notificaciones
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Success      200  {object}  map[string]string
+// @Router       /api/v1/notificaciones/limpiar-todas [delete]
 func (h *NotificacionHandler) OcultarTodas(c *gin.Context) {
 	idUsuario, ok := getAuthUserID(c)
 	if !ok {
