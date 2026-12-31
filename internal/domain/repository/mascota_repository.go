@@ -80,6 +80,27 @@ type RankingReporteItem struct {
 	TotalCompartidos int64     `gorm:"column:total_compartidos" json:"total_compartidos"`
 }
 
+// ReporteRecordatorioCandidato contiene los datos mínimos para enviar un recordatorio de reporte antiguo.
+type ReporteRecordatorioCandidato struct {
+	IDReporteMascota  string    `gorm:"column:id_reporte_mascota"`
+	IDUsuario         string    `gorm:"column:id_usuario"`
+	UsuarioNombre     string    `gorm:"column:usuario_nombre"`
+	UsuarioEmail      string    `gorm:"column:usuario_email"`
+	NombreMascota     string    `gorm:"column:nombre_mascota"`
+	Estado            int       `gorm:"column:estado"`
+	RecordatorioNivel int       `gorm:"column:recordatorio_nivel"`
+	FechaReferencia   time.Time `gorm:"column:fecha_referencia"`
+}
+
+// ReencuentroDatos agrupa los campos persistidos al marcar un reporte como reunido.
+type ReencuentroDatos struct {
+	HistoriaReencuentro string
+	FotoReencuentro     string
+	ReunidoConAyudaApp  bool
+	IDUsuarioAyudante   *string
+	IDAvistamientoClave *string
+}
+
 type ReporteMascotaRepository interface {
 	Create(ctx context.Context, reporte *entity.ReporteMascota) error
 	FindAll(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, int64, error)
@@ -100,4 +121,7 @@ type ReporteMascotaRepository interface {
 	IncrementarLikes(ctx context.Context, id string) error
 	DecrementarLikes(ctx context.Context, id string) error
 	GetMapPoints(ctx context.Context, filtros ReporteFiltros) ([]entity.ReporteMascota, error)
+	FindPendientesRecordatorio(ctx context.Context, limit int) ([]ReporteRecordatorioCandidato, error)
+	MarcarRecordatorioEnviado(ctx context.Context, idReporte string, nuevoNivel int) (bool, error)
+	MarcarReunido(ctx context.Context, idReporte string, datos ReencuentroDatos) error
 }

@@ -61,18 +61,57 @@ func (h *AuthHandler) Me(c *gin.Context) {
 // @Failure      401  {object}  map[string]string
 // @Router       /auth/logout [post]
 func (h *AuthHandler) Logout(c *gin.Context) {
-	idUsuario, exists := c.Get("id_usuario")
-	if !exists {
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
 		return
 	}
 
-	if err := h.useCase.Logout(c.Request.Context(), idUsuario.(string)); err != nil {
+	var req dto.LogoutRequest
+	_ = c.ShouldBindJSON(&req) // Opcional: mantiene compatibilidad con clientes que no envían body
+
+	if err := h.useCase.Logout(c.Request.Context(), idUsuario, req.RefreshToken); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error al cerrar sesión"})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "sesión cerrada"})
+}
+
+// Refresh godoc
+// @Summary      Renovar sesión (Refresh Token)
+// @Description  Valida y rota el refresh_token (30 días) emitiendo un nuevo par JWT + refresh_token sin pedir credenciales
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        body  body      dto.RefreshTokenRequest  true  "Refresh token vigente"
+// @Success      200   {object}  dto.LoginResponse
+// @Failure      400   {object}  map[string]string
+// @Failure      401   {object}  map[string]string
+// @Failure      403   {object}  map[string]string
+// @Router       /api/v1/auth/refresh [post]
+func (h *AuthHandler) Refresh(c *gin.Context) {
+	var req dto.RefreshTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "refresh_token requerido"})
+		return
+	}
+
+	resp, err := h.useCase.RefreshSession(c.Request.Context(), req.RefreshToken)
+	if err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrUsuarioBaneado):
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":  "usuario baneado",
+				"reason": "Tu acceso está restringido. Solo puedes enviar una apelación.",
+			})
+		default:
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "sesión expirada o refresh token inválido"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, resp)
 }// @Summary      Iniciar sesión
 // @Description  Autentica a un moderador o admin y devuelve un token JWT
 // @Tags         auth

@@ -43,6 +43,12 @@ type ReporteMascotaDTO struct {
 	CollarColor               *string            `json:"collar_color"`
 	Recompensa                *bool              `json:"recompensa"`
 	MontoRecompensa           float64            `json:"monto_recompensa"`
+	HistoriaReencuentro       string             `json:"historia_reencuentro,omitempty"`
+	FotoReencuentro           string             `json:"foto_reencuentro,omitempty"`
+	ReunidoEn                 *time.Time         `json:"reunido_en,omitempty"`
+	ReunidoConAyudaApp        bool               `json:"reunido_con_ayuda_app,omitempty"`
+	IDUsuarioAyudante         *string            `json:"id_usuario_ayudante,omitempty"`
+	IDAvistamientoClave       *string            `json:"id_avistamiento_clave,omitempty"`
 }
 
 type ReporteMascotaSimplificadoDTO struct {
@@ -79,6 +85,10 @@ type ReporteMascotaSimplificadoDTO struct {
 	Recompensa                *bool              `json:"recompensa"`
 	MontoRecompensa           float64            `json:"monto_recompensa"`
 	Caracteristicas           interface{}        `json:"caracteristicas"`
+	HistoriaReencuentro       string             `json:"historia_reencuentro,omitempty"`
+	FotoReencuentro           string             `json:"foto_reencuentro,omitempty"`
+	ReunidoEn                 *time.Time         `json:"reunido_en,omitempty"`
+	ReunidoConAyudaApp        bool               `json:"reunido_con_ayuda_app,omitempty"`
 }
 
 type ReporteMascotaPuntoMapaDTO struct {
@@ -99,13 +109,15 @@ type ReporteMascotaCardDTO struct {
 	Estado              int       `json:"estado"`
 	Sexo                string    `json:"sexo,omitempty"`
 	CondicionEncontrado string    `json:"condicion_encontrado,omitempty"`
-	CreadoEn            time.Time `json:"creado_en"`
-	Ubicacion           string    `json:"ubicacion"`
+	CreadoEn            time.Time  `json:"creado_en"`
+	ReunidoEn           *time.Time `json:"reunido_en,omitempty"`
+	Ubicacion           string     `json:"ubicacion"`
 	Distrito            string    `json:"distrito"`
 	Departamento        string    `json:"departamento"`
-	Recompensa          *bool     `json:"recompensa"`
-	MontoRecompensa     float64   `json:"monto_recompensa"`
-	Imagenes            []string  `json:"imagenes"`
+	Recompensa          *bool              `json:"recompensa"`
+	MontoRecompensa     float64            `json:"monto_recompensa"`
+	Imagenes            []string           `json:"imagenes"`
+	Usuario             *UsuarioResumenDTO `json:"usuario,omitempty"`
 }
 
 // ReporteMascotaFeedDTO contiene únicamente los datos necesarios para la tarjeta social del feed móvil.
@@ -118,6 +130,7 @@ type ReporteMascotaFeedDTO struct {
 	Distrito            string            `json:"distrito,omitempty"`
 	Descripcion         string            `json:"descripcion,omitempty"`
 	CreadoEn            time.Time         `json:"creado_en"`
+	ReunidoEn           *time.Time        `json:"reunido_en,omitempty"`
 	Usuario             UsuarioResumenDTO `json:"usuario"`
 	Imagenes            []string          `json:"imagenes"`
 	TotalLikes          int               `json:"total_likes"`

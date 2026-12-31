@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"path/filepath"
 
@@ -9,6 +10,7 @@ import (
 	"mascotas/internal/infrastructure/http/handlers"
 	"mascotas/internal/infrastructure/persistence"
 	"mascotas/internal/infrastructure/service"
+	"mascotas/internal/infrastructure/worker"
 	"mascotas/internal/infrastructure/ws"
 	"os"
 	"strings"
@@ -92,6 +94,32 @@ func main() {
 	}
 	if err := db.Exec("ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS total_vistas bigint DEFAULT 0").Error; err != nil {
 		log.Printf("Warning: no se pudo añadir la columna total_vistas: %v", err)
+	}
+	if err := db.Exec("ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS recordatorio_nivel integer NOT NULL DEFAULT 0").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna recordatorio_nivel: %v", err)
+	}
+	if err := db.Exec("ALTER TABLE reporte_mascotas ADD COLUMN IF NOT EXISTS ultimo_recordatorio_en timestamp with time zone").Error; err != nil {
+		log.Printf("Warning: no se pudo añadir la columna ultimo_recordatorio_en: %v", err)
+	}
+	if err := db.Exec(`
+		ALTER TABLE reporte_mascotas
+			ADD COLUMN IF NOT EXISTS historia_reencuentro text DEFAULT '',
+			ADD COLUMN IF NOT EXISTS foto_reencuentro text DEFAULT '',
+			ADD COLUMN IF NOT EXISTS reunido_en timestamp with time zone,
+			ADD COLUMN IF NOT EXISTS reunido_con_ayuda_app boolean NOT NULL DEFAULT false,
+			ADD COLUMN IF NOT EXISTS id_usuario_ayudante uuid REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+			ADD COLUMN IF NOT EXISTS id_avistamiento_clave uuid REFERENCES avistamientos(id_avistamiento) ON DELETE SET NULL;
+		CREATE TABLE IF NOT EXISTS refresh_tokens (
+			id_refresh_token uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_usuario uuid NOT NULL REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+			token_hash varchar(64) NOT NULL UNIQUE,
+			expira_en timestamp with time zone NOT NULL,
+			revocado boolean NOT NULL DEFAULT false,
+			creado_en timestamp with time zone NOT NULL DEFAULT NOW()
+		);
+		CREATE INDEX IF NOT EXISTS idx_refresh_tokens_usuario ON refresh_tokens(id_usuario) WHERE revocado = false;
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudieron asegurar tablas/columnas de reencuentro y refresh_tokens: %v", err)
 	}
 
 	// Asegurar tabla reporte_vistas_diarias para agregación de métricas sin sobrecarga
@@ -348,6 +376,8 @@ func main() {
 		CREATE INDEX IF NOT EXISTS idx_mensajes_chat_creado ON mensajes(id_chat, creado_en DESC);
 		CREATE INDEX IF NOT EXISTS idx_mensajes_no_leidos ON mensajes(id_chat, id_remitente) WHERE leido = false;
 		CREATE INDEX IF NOT EXISTS idx_chats_usuario_uno ON chats(id_usuario_uno);
+		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_ubicacion_texto ON reporte_mascotas(departamento, provincia, distrito) WHERE eliminado = 0 AND esta_archivado = false;
+		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_recordatorio ON reporte_mascotas(estado, recordatorio_nivel, creado_en) WHERE eliminado = 0 AND esta_archivado = false AND estado IN (1, 2, 3);
 		CREATE INDEX IF NOT EXISTS idx_chats_usuario_dos ON chats(id_usuario_dos);
 		CREATE INDEX IF NOT EXISTS idx_usuario_bloqueados_par ON usuario_bloqueados(id_usuario_que_bloquea, id_usuario_que_es_bloqueado);
 	`).Error; err != nil {
@@ -409,7 +439,8 @@ func main() {
 	usuarioUC := usecase.NewUsuarioUseCase(usuarioRepo, roleRepo, codigoRegistroRepo, emailService, cloudinaryService)
 	usuarioHandler := handlers.NewUsuarioHandler(usuarioUC)
 
-	authUC := usecase.NewAuthUseCase(usuarioRepo)
+	refreshTokenRepo := persistence.NewPostgresRefreshTokenRepository(db)
+	authUC := usecase.NewAuthUseCase(usuarioRepo, refreshTokenRepo)
 	authHandler := handlers.NewAuthHandler(authUC)
 
 	// Notificaciones (singleton hub)
@@ -474,7 +505,8 @@ func main() {
 	denunciaHandler := handlers.NewDenunciaHandler(denunciaUC)
 
 	geoProvider := service.NewNominatimService("HuellitasApp/1.0 (contacto: admin@huellitas.com)")
-	locationUC := usecase.NewLocationUseCase(geoProvider)
+	ipGeoProvider := service.NewIPGeoService()
+	locationUC := usecase.NewLocationUseCase(geoProvider, ipGeoProvider)
 	locationHandler := handlers.NewLocationHandler(locationUC)
 
 	coleccionRepo := persistence.NewPostgresColeccionRepository(db)
@@ -484,8 +516,18 @@ func main() {
 
 	uploadHandler := handlers.NewUploadHandler(cloudinaryService)
 
+	var sqlDBPinger handlers.DBPinger
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDBPinger = sqlDB
+	}
+	healthHandler := handlers.NewHealthHandler(sqlDBPinger, iaService)
+
+	// Worker periódico de recordatorios para reportes abiertos (15 y 30 días)
+	recordatorioWorker := worker.NewReporteRecordatorioWorker(reporteRepo, notifUC, emailService)
+	go recordatorioWorker.Start(context.Background())
+
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, systemConfigHandler, uploadHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, systemConfigHandler, uploadHandler, healthHandler, usuarioRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

@@ -338,6 +338,12 @@ func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
 		CollarColor:               r.CollarColor,
 		Recompensa:                r.Recompensa,
 		MontoRecompensa:           r.MontoRecompensa,
+		HistoriaReencuentro:       r.HistoriaReencuentro,
+		FotoReencuentro:           r.FotoReencuentro,
+		ReunidoEn:                 r.ReunidoEn,
+		ReunidoConAyudaApp:        r.ReunidoConAyudaApp,
+		IDUsuarioAyudante:         r.IDUsuarioAyudante,
+		IDAvistamientoClave:       r.IDAvistamientoClave,
 	}
 }
 
@@ -375,8 +381,12 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Collar:            dto.Collar,
 		CollarColor:       dto.CollarColor,
 		Recompensa:        dto.Recompensa,
-			MontoRecompensa:   dto.MontoRecompensa,
+		MontoRecompensa:   dto.MontoRecompensa,
 		Caracteristicas:   dto.Caracteristicas,
+		HistoriaReencuentro: dto.HistoriaReencuentro,
+		FotoReencuentro:     dto.FotoReencuentro,
+		ReunidoEn:           dto.ReunidoEn,
+		ReunidoConAyudaApp:  dto.ReunidoConAyudaApp,
 	}
 }
 
@@ -534,6 +544,12 @@ func ToReporteMascotaCardDTO(r entity.ReporteMascota) ReporteMascotaCardDTO {
 		}
 	}
 
+	var usuarioCard *UsuarioResumenDTO
+	if r.Usuario.IDUsuario != "" || r.Usuario.Nombre != "" {
+		u := ToUsuarioResumenDTO(r.Usuario)
+		usuarioCard = &u
+	}
+
 	return ReporteMascotaCardDTO{
 		IDReporteMascota:    r.IDReporteMascota,
 		Nombre:              r.Nombre,
@@ -542,12 +558,14 @@ func ToReporteMascotaCardDTO(r entity.ReporteMascota) ReporteMascotaCardDTO {
 		Sexo:                sexo,
 		CondicionEncontrado: condicionEncontrado,
 		CreadoEn:            r.CreadoEn,
+		ReunidoEn:           r.ReunidoEn,
 		Ubicacion:           r.Direccion,
 		Distrito:            r.Distrito,
 		Departamento:        r.Departamento,
 		Recompensa:          recompensa,
 		MontoRecompensa:     r.MontoRecompensa,
 		Imagenes:            imagenes,
+		Usuario:             usuarioCard,
 	}
 }
 
@@ -597,6 +615,7 @@ func ToReporteMascotaFeedDTO(r entity.ReporteMascota) ReporteMascotaFeedDTO {
 		Distrito:            r.Distrito,
 		Descripcion:         r.Descripcion,
 		CreadoEn:            r.CreadoEn,
+		ReunidoEn:           r.ReunidoEn,
 		Usuario:             ToUsuarioResumenDTO(r.Usuario),
 		Imagenes:            imagenes,
 		TotalLikes:          r.TotalLikes,

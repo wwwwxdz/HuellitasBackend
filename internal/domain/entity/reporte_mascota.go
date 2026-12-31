@@ -40,9 +40,15 @@ type ReporteMascota struct {
 	CollarColor       *string         `gorm:"column:collar_color" json:"collar_color"`
 	Recompensa        *bool           `gorm:"column:recompensa;default:false" json:"recompensa"`
 	MontoRecompensa   float64         `gorm:"column:monto_recompensa;type:numeric;default:0" json:"monto_recompensa"`
-	CreadoEn          time.Time       `gorm:"column:creado_en;autoCreateTime" json:"creado_en"`
-	ActualizadoEn     time.Time       `gorm:"column:actualizado_en;autoUpdateTime" json:"actualizado_en"`
-	Eliminado         int             `gorm:"column:eliminado;default:0" json:"eliminado"`
+	CreadoEn            time.Time  `gorm:"column:creado_en;autoCreateTime" json:"creado_en"`
+	ActualizadoEn       time.Time  `gorm:"column:actualizado_en;autoUpdateTime" json:"actualizado_en"`
+	Eliminado           int        `gorm:"column:eliminado;default:0" json:"eliminado"`
+	HistoriaReencuentro string     `gorm:"column:historia_reencuentro;default:''" json:"historia_reencuentro,omitempty"`
+	FotoReencuentro     string     `gorm:"column:foto_reencuentro;default:''" json:"foto_reencuentro,omitempty"`
+	ReunidoEn           *time.Time `gorm:"column:reunido_en" json:"reunido_en,omitempty"`
+	ReunidoConAyudaApp  bool       `gorm:"column:reunido_con_ayuda_app;default:false" json:"reunido_con_ayuda_app"`
+	IDUsuarioAyudante   *string    `gorm:"column:id_usuario_ayudante;type:uuid" json:"id_usuario_ayudante,omitempty"`
+	IDAvistamientoClave *string    `gorm:"column:id_avistamiento_clave;type:uuid" json:"id_avistamiento_clave,omitempty"`
 
 	// Ubicación física georreferenciada de PostGIS
 	Ubicacion         *Point          `gorm:"column:ubicacion;type:geography(Point, 4326)" json:"ubicacion,omitempty"`

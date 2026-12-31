@@ -270,7 +270,25 @@ CREATE TABLE IF NOT EXISTS public.reporte_mascotas (
     collar_color TEXT,
     recompensa BOOLEAN DEFAULT false,
     monto_recompensa NUMERIC DEFAULT 0,
-    eliminado INT DEFAULT 0
+    eliminado INT DEFAULT 0,
+    recordatorio_nivel INT NOT NULL DEFAULT 0,
+    ultimo_recordatorio_en TIMESTAMP WITH TIME ZONE,
+    historia_reencuentro TEXT DEFAULT '',
+    foto_reencuentro TEXT DEFAULT '',
+    reunido_en TIMESTAMP WITH TIME ZONE,
+    reunido_con_ayuda_app BOOLEAN NOT NULL DEFAULT false,
+    id_usuario_ayudante UUID REFERENCES public.usuarios(id_usuario) ON DELETE SET NULL,
+    id_avistamiento_clave UUID REFERENCES public.avistamientos(id_avistamiento) ON DELETE SET NULL
+);
+
+-- refresh_tokens (sesiones persistentes con rotación)
+CREATE TABLE IF NOT EXISTS public.refresh_tokens (
+    id_refresh_token UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id_usuario UUID NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expira_en TIMESTAMP WITH TIME ZONE NOT NULL,
+    revocado BOOLEAN NOT NULL DEFAULT false,
+    creado_en TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- 18. mensajes

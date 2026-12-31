@@ -22,7 +22,11 @@ CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
     p_end_date DATE DEFAULT NULL,
     p_limit INT DEFAULT 12,
     p_offset INT DEFAULT 0,
-    p_order_by TEXT DEFAULT 'desc'  -- 'asc' = más antiguos, 'desc' = más recientes
+    p_order_by TEXT DEFAULT 'desc',  -- 'asc' = más antiguos, 'desc' = más recientes
+    p_ubicacion TEXT DEFAULT NULL,
+    p_departamento TEXT DEFAULT NULL,
+    p_provincia TEXT DEFAULT NULL,
+    p_distrito TEXT DEFAULT NULL
 )
 RETURNS TABLE (
     id_reporte_mascota UUID,
@@ -35,6 +39,11 @@ RETURNS TABLE (
     creado_en_feed TIMESTAMP WITH TIME ZONE,
     total_count BIGINT
 ) AS $$
+DECLARE
+    v_ubicacion TEXT := NULLIF(translate(lower(trim(COALESCE(p_ubicacion, ''))), 'áéíóúüñ', 'aeiouun'), '');
+    v_depto     TEXT := NULLIF(translate(lower(trim(COALESCE(p_departamento, ''))), 'áéíóúüñ', 'aeiouun'), '');
+    v_prov      TEXT := NULLIF(translate(lower(trim(COALESCE(p_provincia, ''))), 'áéíóúüñ', 'aeiouun'), '');
+    v_dist      TEXT := NULLIF(translate(lower(trim(COALESCE(p_distrito, ''))), 'áéíóúüñ', 'aeiouun'), '');
 BEGIN
     RETURN QUERY
     WITH items_feed AS (
@@ -49,9 +58,14 @@ BEGIN
             rm.nombre,
             rm.descripcion,
             rm.estado,
+            rm.reunido_en,
             rm.id_especie,
             rm.id_raza,
             rm.ubicacion,
+            rm.departamento,
+            rm.provincia,
+            rm.distrito,
+            rm.direccion,
             COALESCE(rm.total_likes, 0)::INT as total_likes
         FROM reporte_mascotas rm
         WHERE rm.eliminado = 0
@@ -69,9 +83,14 @@ BEGIN
             rm.nombre,
             rm.descripcion,
             rm.estado,
+            rm.reunido_en,
             rm.id_especie,
             rm.id_raza,
             rm.ubicacion,
+            rm.departamento,
+            rm.provincia,
+            rm.distrito,
+            rm.direccion,
             COALESCE(rm.total_likes, 0)::INT as total_likes
         FROM compartido_reportes c
         JOIN reporte_mascotas rm ON rm.id_reporte_mascota = c.id_reporte_mascota
@@ -115,6 +134,7 @@ BEGIN
         p_estado IS NULL 
         OR p_estado = 0 
         OR f.estado = p_estado 
+        OR (p_estado = 4 AND f.reunido_en IS NOT NULL)
         OR (p_estado = 2 AND f.estado = 3) 
         OR (p_estado = 3 AND f.estado = 2)
     )
@@ -122,6 +142,16 @@ BEGIN
     AND (p_id_raza IS NULL OR f.id_raza = p_id_raza)
     AND (p_start_date IS NULL OR f.creado_en_feed::DATE >= p_start_date)
     AND (p_end_date IS NULL OR f.creado_en_feed::DATE <= p_end_date)
+    AND (v_depto IS NULL OR translate(lower(COALESCE(f.departamento, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_depto || '%')
+    AND (v_prov IS NULL OR translate(lower(COALESCE(f.provincia, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_prov || '%')
+    AND (v_dist IS NULL OR translate(lower(COALESCE(f.distrito, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_dist || '%')
+    AND (
+        v_ubicacion IS NULL
+        OR translate(lower(COALESCE(f.departamento, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+        OR translate(lower(COALESCE(f.provincia, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+        OR translate(lower(COALESCE(f.distrito, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+        OR translate(lower(COALESCE(f.direccion, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+    )
     AND (
         (p_lat IS NULL OR p_lng IS NULL OR p_radio_metros IS NULL) 
         OR 
@@ -269,6 +299,8 @@ BEGIN
     FROM reporte_mascotas rm
     WHERE rm.esta_archivado = false
     AND rm.eliminado = 0
+    AND rm.reunido_en IS NULL
+    AND rm.estado <> 4
     AND ST_Y(rm.ubicacion::geometry) BETWEEN p_min_lat AND p_max_lat
     AND ST_X(rm.ubicacion::geometry) BETWEEN p_min_lng AND p_max_lng
     -- Filtrado radial exacto para evitar mostrar puntos en las esquinas fuera del círculo visible

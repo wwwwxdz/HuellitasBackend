@@ -14,7 +14,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, iah *handlers.IAHandler, sch *handlers.SystemConfigHandler, uph *handlers.UploadHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, iah *handlers.IAHandler, sch *handlers.SystemConfigHandler, uph *handlers.UploadHandler, hh *handlers.HealthHandler, userRepo repository.UsuarioRepository) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -63,6 +63,9 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	}))
 
 
+	// Healthcheck público para Dokploy / Docker / Render
+	r.GET("/health", hh.Check)
+
 	// Swagger documentation
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -70,6 +73,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	middleware.InitBanChecker(userRepo)
 
 	api := r.Group("/api/v1")
+	api.GET("/health", hh.Check)
 	likeRateLimit := middleware.RateLimitLikes()
 	mensajeRateLimit := middleware.RateLimitMensajes()
 	authRateLimit := middleware.RateLimitAuth()
@@ -81,6 +85,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			auth.POST("/login", authRateLimit, ah.Login)
 			auth.POST("/google", authRateLimit, ah.GoogleLogin)
 			auth.POST("/facebook", authRateLimit, ah.FacebookLogin)
+			auth.POST("/refresh", authRateLimit, ah.Refresh)
 			auth.POST("/request-code", authCodesRateLimit, uh.RequestCode)
 			auth.POST("/reset-password", authCodesRateLimit, uh.ResetPasswordWithCode)
 			auth.POST("/request-register-code", authCodesRateLimit, uh.RequestRegisterCode)
@@ -109,6 +114,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.GET("/:id", h.GetByID)
 			reportes.GET("/:id/historial", h.GetHistorial)
 			reportes.PUT("/:id", middleware.JWTAuth(), h.Update)
+			reportes.POST("/:id/reunir", middleware.JWTAuth(), h.MarcarReunido)
 			reportes.DELETE("/:id", middleware.JWTAuth(), h.Delete)
 			reportes.DELETE("/bulk", middleware.JWTAuth(), h.DeleteBulk)
 			// Comentarios
@@ -301,6 +307,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		location := api.Group("/location")
 		{
 			location.GET("/reverse", loch.ReverseGeocode)
+			location.GET("/ip", loch.GetLocationByIP)
 		}
 
 		// Colecciones de guardados

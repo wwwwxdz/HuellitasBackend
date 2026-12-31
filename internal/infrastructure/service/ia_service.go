@@ -75,6 +75,29 @@ func (s *IAService) IsConfigured() bool {
 	return s != nil && s.baseURL != "" && s.apiKey != ""
 }
 
+// Ping verifica la salud del microservicio HuellitasIA (GET /health) con timeout corto.
+func (s *IAService) Ping(ctx context.Context) error {
+	if !s.IsConfigured() {
+		return fmt.Errorf("unconfigured")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+"/health", nil)
+	if err != nil {
+		return err
+	}
+	if s.apiKey != "" {
+		req.Header.Set("X-API-Key", s.apiKey)
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
+	return nil
+}
+
 func (s *IAService) embedEndpoint(modelo string) string {
 	ep := s.baseURL + "/embed"
 	if m := strings.TrimSpace(modelo); m != "" {

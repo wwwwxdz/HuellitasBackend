@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,30 +24,39 @@ import (
 	"gorm.io/gorm"
 )
 
-const defaultUserRoleID = "c0000000-0000-0000-0000-000000000002"
+const (
+	defaultUserRoleID    = "c0000000-0000-0000-0000-000000000002"
+	refreshTokenDuration = 30 * 24 * time.Hour
+)
 
 var (
 	ErrGoogleTokenInvalido   = errors.New("token de Google inválido o no verificado")
 	ErrFacebookTokenInvalido = errors.New("token de Facebook inválido")
 	ErrFacebookSinEmail      = errors.New("Tu cuenta de Facebook no tiene un correo electrónico asociado.")
 	ErrUsuarioBaneado        = errors.New("usuario baneado")
+	ErrRefreshTokenInvalido  = errors.New("refresh token inválido o expirado")
 )
 
 type AuthUseCase interface {
 	Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error)
 	LoginWithGoogle(ctx context.Context, accessToken string) (*dto.LoginResponse, error)
 	LoginWithFacebook(ctx context.Context, accessToken string) (*dto.LoginResponse, error)
-	Logout(ctx context.Context, idUsuario string) error
+	RefreshSession(ctx context.Context, rawRefreshToken string) (*dto.LoginResponse, error)
+	Logout(ctx context.Context, idUsuario, rawRefreshToken string) error
 	Heartbeat(ctx context.Context, idUsuario string) error
 	Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error)
 }
 
 type authUseCase struct {
-	repo repository.UsuarioRepository
+	repo        repository.UsuarioRepository
+	refreshRepo repository.RefreshTokenRepository
 }
 
-func NewAuthUseCase(repo repository.UsuarioRepository) AuthUseCase {
-	return &authUseCase{repo: repo}
+func NewAuthUseCase(repo repository.UsuarioRepository, refreshRepo repository.RefreshTokenRepository) AuthUseCase {
+	return &authUseCase{
+		repo:        repo,
+		refreshRepo: refreshRepo,
+	}
 }
 
 func (uc *authUseCase) Login(ctx context.Context, req dto.LoginRequest) (*dto.LoginResponse, error) {
@@ -315,10 +325,70 @@ func (uc *authUseCase) generarSesionLogin(ctx context.Context, usuario *entity.U
 	usuario.UltimoPing = &now
 	_ = uc.repo.UpdateUltimoPing(ctx, usuario.IDUsuario)
 
+	var refreshToken string
+	if uc.refreshRepo != nil && !usuario.EstaBaneado {
+		if raw, hash, err := generarRefreshTokenSeguro(); err == nil {
+			rt := &entity.RefreshToken{
+				IDRefreshToken: uuid.New().String(),
+				IDUsuario:      usuario.IDUsuario,
+				TokenHash:      hash,
+				ExpiraEn:       now.Add(refreshTokenDuration),
+				Revocado:       false,
+				CreadoEn:       now,
+			}
+			if err := uc.refreshRepo.Create(ctx, rt); err == nil {
+				refreshToken = raw
+			}
+		}
+	}
+
 	return &dto.LoginResponse{
-		Token:   tokenString,
-		Usuario: dto.ToUsuarioPublicoDTO(*usuario),
+		Token:        tokenString,
+		RefreshToken: refreshToken,
+		Usuario:      dto.ToUsuarioPublicoDTO(*usuario),
 	}, nil
+}
+
+func hashRefreshToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func generarRefreshTokenSeguro() (raw string, hash string, err error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", "", err
+	}
+	raw = hex.EncodeToString(buf)
+	return raw, hashRefreshToken(raw), nil
+}
+
+func (uc *authUseCase) RefreshSession(ctx context.Context, rawRefreshToken string) (*dto.LoginResponse, error) {
+	clean := strings.TrimSpace(rawRefreshToken)
+	if clean == "" || uc.refreshRepo == nil {
+		return nil, ErrRefreshTokenInvalido
+	}
+
+	hash := hashRefreshToken(clean)
+	stored, err := uc.refreshRepo.FindActiveByHash(ctx, hash)
+	if err != nil || stored == nil {
+		return nil, ErrRefreshTokenInvalido
+	}
+
+	// Rotación: invalidar el refresh token usado (un solo uso)
+	_ = uc.refreshRepo.RevokeByHash(ctx, hash)
+
+	usuario, err := uc.repo.GetByID(ctx, stored.IDUsuario)
+	if err != nil || usuario == nil {
+		return nil, ErrRefreshTokenInvalido
+	}
+
+	if usuario.EstaBaneado {
+		_ = uc.refreshRepo.RevokeAllByUsuario(ctx, usuario.IDUsuario)
+		return nil, ErrUsuarioBaneado
+	}
+
+	return uc.generarSesionLogin(ctx, usuario)
 }
 
 func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPublicoDTO, error) {
@@ -334,7 +404,15 @@ func (uc *authUseCase) Me(ctx context.Context, idUsuario string) (*dto.UsuarioPu
 	return &result, nil
 }
 
-func (uc *authUseCase) Logout(ctx context.Context, idUsuario string) error {
+func (uc *authUseCase) Logout(ctx context.Context, idUsuario, rawRefreshToken string) error {
+	// Revocar refresh token específico o todas las sesiones persistentes del usuario
+	if uc.refreshRepo != nil {
+		if clean := strings.TrimSpace(rawRefreshToken); clean != "" {
+			_ = uc.refreshRepo.RevokeByHash(ctx, hashRefreshToken(clean))
+		} else {
+			_ = uc.refreshRepo.RevokeAllByUsuario(ctx, idUsuario)
+		}
+	}
 	// Cerrar WebSockets activos primero para evitar que un Pong posterior vuelva a marcar online
 	ws.GetNotificationHub().DisconnectUser(idUsuario)
 	ws.GetChatHub().DisconnectUser(idUsuario)

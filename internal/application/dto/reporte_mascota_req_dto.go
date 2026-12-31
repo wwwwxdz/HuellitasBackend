@@ -57,3 +57,12 @@ type UpdateReporteMascotaRequest struct {
 	Recompensa                *bool    `json:"recompensa"`
 	MontoRecompensa           float64  `json:"monto_recompensa"`
 }
+
+// MarcarReunidoRequest define los datos opcionales al cerrar un caso como reunido.
+type MarcarReunidoRequest struct {
+	HistoriaReencuentro string  `json:"historia_reencuentro" example:"Lo encontramos gracias a un vecino que lo vio en el parque."`
+	FotoReencuentro     string  `json:"foto_reencuentro" example:"https://res.cloudinary.com/.../reencuentro.jpg"`
+	ReunidoConAyudaApp  bool    `json:"reunido_con_ayuda_app" example:"true"`
+	IDUsuarioAyudante   *string `json:"id_usuario_ayudante,omitempty"`
+	IDAvistamientoClave *string `json:"id_avistamiento_clave,omitempty"`
+}

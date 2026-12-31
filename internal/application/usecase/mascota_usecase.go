@@ -3,8 +3,10 @@ package usecase
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
@@ -28,7 +30,10 @@ type ReporteMascotaUseCase interface {
 	Compartir(ctx context.Context, idUsuario, idReporte string) error
 	Descompartir(ctx context.Context, idUsuario, idReporte string) error
 	GetCompartidosPorUsuario(ctx context.Context, idUsuario string) ([]entity.Compartir, error)
+	MarcarReunido(ctx context.Context, idReporte, idUsuarioActual, rolActual string, datos repository.ReencuentroDatos) (*entity.ReporteMascota, error)
 }
+
+var ErrSinPermisoReunir = errors.New("no tienes permiso para marcar este reporte como reunido")
 
 type FacebookPublisher interface {
 	PublishReporte(ctx context.Context, reporte *entity.ReporteMascota) error
@@ -677,4 +682,59 @@ func (uc *reporteMascotaUseCase) GetRanking(ctx context.Context, metrica, period
 
 func (uc *reporteMascotaUseCase) RegistrarVista(ctx context.Context, id string) (int64, error) {
 	return uc.repo.RegistrarVista(ctx, id)
+}
+
+func (uc *reporteMascotaUseCase) MarcarReunido(ctx context.Context, idReporte, idUsuarioActual, rolActual string, datos repository.ReencuentroDatos) (*entity.ReporteMascota, error) {
+	reporte, err := uc.repo.FindBasicByID(ctx, idReporte)
+	if err != nil || reporte == nil {
+		return nil, ErrReporteNoEncontrado
+	}
+
+	esStaff := isStaffRol(rolActual)
+	if !esStaff && !strings.EqualFold(strings.TrimSpace(reporte.IDUsuario), strings.TrimSpace(idUsuarioActual)) {
+		return nil, ErrSinPermisoReunir
+	}
+
+	datos.HistoriaReencuentro = strings.TrimSpace(datos.HistoriaReencuentro)
+	datos.FotoReencuentro = strings.TrimSpace(datos.FotoReencuentro)
+
+	if err := uc.repo.MarcarReunido(ctx, idReporte, datos); err != nil {
+		return nil, err
+	}
+
+	// Si hubo un usuario de la comunidad que ayudó en el reencuentro, enviar notificación de agradecimiento
+	if uc.notifUC != nil && datos.IDUsuarioAyudante != nil {
+		idAyudante := strings.TrimSpace(*datos.IDUsuarioAyudante)
+		if idAyudante != "" && !strings.EqualFold(idAyudante, reporte.IDUsuario) {
+			nombreMascota := "la mascota"
+			if full, err := uc.repo.FindByID(ctx, idReporte); err == nil && full != nil {
+				if strings.TrimSpace(full.Nombre) != "" {
+					nombreMascota = strings.TrimSpace(full.Nombre)
+				}
+				_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+					IDUsuario:   idAyudante,
+					IDActor:     idUsuarioActual,
+					Tipo:        entity.NotifTipoAvistamiento,
+					Mensaje:     fmt.Sprintf("¡Gracias a tu ayuda, %s se reunió con su familia! 🎉", nombreMascota),
+					EntidadTipo: entity.NotifEntidadReporte,
+					IDEntidad:   idReporte,
+				})
+				return full, nil
+			}
+			_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
+				IDUsuario:   idAyudante,
+				IDActor:     idUsuarioActual,
+				Tipo:        entity.NotifTipoAvistamiento,
+				Mensaje:     fmt.Sprintf("¡Gracias a tu ayuda, %s se reunió con su familia! 🎉", nombreMascota),
+				EntidadTipo: entity.NotifEntidadReporte,
+				IDEntidad:   idReporte,
+			})
+		}
+	}
+
+	updated, err := uc.repo.FindByID(ctx, idReporte)
+	if err != nil {
+		return reporte, nil
+	}
+	return updated, nil
 }

@@ -15,6 +15,7 @@ const (
 	NotifTipoReporteCercano      = "REPORTE_CERCANO"
 	NotifTipoModeracion          = "MODERACION"
 	NotifTipoMatchIA             = "MATCH_IA"
+	NotifTipoRecordatorioReporte = "RECORDATORIO_REPORTE"
 )
 
 // Tipos estandarizados de entidad relacionada.
@@ -88,6 +89,8 @@ func NotificacionTituloPush(tipo string) string {
 		return "🛡️ Aviso de moderación"
 	case NotifTipoMatchIA:
 		return "✨ ¡Posible coincidencia IA!"
+	case NotifTipoRecordatorioReporte:
+		return "🐾 ¿Alguna novedad con tu reporte?"
 	default:
 		return "🐾 Huellitas al Rescate"
 	}

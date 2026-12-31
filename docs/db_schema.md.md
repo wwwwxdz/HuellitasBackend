@@ -135,6 +135,18 @@ Códigos temporales enviados por correo electrónico para verificar el registro 
 | expira_en | timestamp | NOT NULL | Expiración del código |
 | creado_en | timestamp | AUTO | Fecha de generación |
 
+### `refresh_tokens`
+Tokens de renovación persistentes (30 días, hash SHA-256) para sesiones continuas con rotación automática.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_refresh_token | uuid | PK, DEFAULT | ID único del token |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario propietario |
+| token_hash | varchar(64) | NOT NULL, UNIQUE | Hash SHA-256 del token opaco |
+| expira_en | timestamp | NOT NULL | Fecha de expiración (30 días) |
+| revocado | boolean | NOT NULL, DEFAULT false | Si fue rotado o revocado en logout/baneo |
+| creado_en | timestamp | AUTO | Fecha de emisión |
+
 ---
 
 ## 🐾 2. Módulo de Mascotas y Reportes
@@ -235,6 +247,14 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | recompensa | boolean | DEFAULT false | Indica si ofrece recompensa |
 | monto_recompensa | numeric | DEFAULT 0 | Monto de la recompensa |
 | eliminado | int | DEFAULT 0 | Soft delete (`0` activo, `1` eliminado) |
+| recordatorio_nivel | int | NOT NULL, DEFAULT 0 | Nivel de recordatorio automático enviado (`0`=ninguno, `1`=15 días, `2`=30 días) |
+| ultimo_recordatorio_en | timestamp | NULL | Fecha del último recordatorio automático enviado |
+| historia_reencuentro | text | DEFAULT '' | Relato opcional del cierre de caso / reencuentro |
+| foto_reencuentro | text | DEFAULT '' | URL de la foto opcional del reencuentro |
+| reunido_en | timestamp | NULL | Fecha y hora en que se marcó como reunido |
+| reunido_con_ayuda_app | boolean | NOT NULL, DEFAULT false | Indica si la app/comunidad ayudó en el reencuentro |
+| id_usuario_ayudante | uuid | FK → usuarios, NULL | Usuario de la comunidad que ayudó a encontrarla |
+| id_avistamiento_clave | uuid | FK → avistamientos, NULL | Avistamiento clave que llevó al reencuentro |
 
 ### `reporte_vistas_diarias`
 Agregación diaria de vistas por reporte para métricas sin sobrecarga.

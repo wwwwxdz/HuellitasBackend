@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
@@ -12,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 var condicionesEncontradoPermitidas = map[string]struct{}{
@@ -619,4 +621,76 @@ func (h *ReporteMascotaHandler) CompartidosPorUsuario(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, compartidos)
+}
+
+// MarcarReunido godoc
+// @Summary      Cerrar caso como reunido
+// @Description  Marca un reporte como Reunido (estado=4) guardando opcionalmente historia, foto del reencuentro y si fue gracias a la app/usuario/avistamiento
+// @Tags         reportes
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id    path  string                    true  "ID del reporte (UUID)"
+// @Param        body  body  dto.MarcarReunidoRequest  false "Datos del reencuentro"
+// @Success      200   {object} dto.ReporteMascotaDTO
+// @Failure      400   {object} map[string]string
+// @Failure      403   {object} map[string]string
+// @Failure      404   {object} map[string]string
+// @Router       /api/v1/reportes/{id}/reunir [post]
+func (h *ReporteMascotaHandler) MarcarReunido(c *gin.Context) {
+	idReporte := c.Param("id")
+	if _, err := uuid.Parse(idReporte); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de reporte inválido"})
+		return
+	}
+
+	idUsuario, ok := getAuthUserID(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no autenticado"})
+		return
+	}
+	rolRaw, _ := c.Get("rol")
+	rol, _ := rolRaw.(string)
+
+	var req dto.MarcarReunidoRequest
+	_ = c.ShouldBindJSON(&req) // Todos los campos son opcionales
+
+	if req.IDUsuarioAyudante != nil && strings.TrimSpace(*req.IDUsuarioAyudante) != "" {
+		if _, err := uuid.Parse(*req.IDUsuarioAyudante); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario_ayudante inválido"})
+			return
+		}
+	} else {
+		req.IDUsuarioAyudante = nil
+	}
+
+	if req.IDAvistamientoClave != nil && strings.TrimSpace(*req.IDAvistamientoClave) != "" {
+		if _, err := uuid.Parse(*req.IDAvistamientoClave); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "id_avistamiento_clave inválido"})
+			return
+		}
+	} else {
+		req.IDAvistamientoClave = nil
+	}
+
+	updated, err := h.useCase.MarcarReunido(c.Request.Context(), idReporte, idUsuario, rol, repository.ReencuentroDatos{
+		HistoriaReencuentro: req.HistoriaReencuentro,
+		FotoReencuentro:     req.FotoReencuentro,
+		ReunidoConAyudaApp:  req.ReunidoConAyudaApp,
+		IDUsuarioAyudante:   req.IDUsuarioAyudante,
+		IDAvistamientoClave: req.IDAvistamientoClave,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrReporteNoEncontrado):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, usecase.ErrSinPermisoReunir):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo marcar el reporte como reunido"})
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, dto.ToReporteMascotaDTO(*updated))
 }

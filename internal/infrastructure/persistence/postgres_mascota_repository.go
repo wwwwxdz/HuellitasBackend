@@ -119,7 +119,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		).Scan(&spResultados).Error
 	} else {
 		err = r.db.WithContext(ctx).Raw(
-			"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			nilIfEmpty(filtros.IDUsuarioActual),
 			nilIfZero(filtros.Latitud),
 			nilIfZero(filtros.Longitud),
@@ -134,6 +134,10 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 			limit,
 			offset,
 			orderByOrDefault(filtros.OrderBy), // 'desc' = más recientes, 'asc' = más antiguos
+			nilIfEmpty(filtros.Ubicacion),
+			nilIfEmpty(filtros.Departamento),
+			nilIfEmpty(filtros.Provincia),
+			nilIfEmpty(filtros.Distrito),
 		).Scan(&spResultados).Error
 	}
 
@@ -302,6 +306,75 @@ func (r *postgresReporteMascotaRepository) FindBasicByID(ctx context.Context, id
 		IDUsuario:        row.IDUsuario,
 		Especie:          entity.Especie{Nombre: row.EspecieNombre},
 	}, nil
+}
+
+// FindPendientesRecordatorio devuelve reportes activos (perdido/encontrado/avistado) que llevan >=15 o >=30 días sin actualización.
+func (r *postgresReporteMascotaRepository) FindPendientesRecordatorio(ctx context.Context, limit int) ([]repository.ReporteRecordatorioCandidato, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	var candidatos []repository.ReporteRecordatorioCandidato
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			rm.id_reporte_mascota,
+			rm.id_usuario,
+			COALESCE(u.nombre, '') AS usuario_nombre,
+			COALESCE(u.email, '') AS usuario_email,
+			COALESCE(rm.nombre, '') AS nombre_mascota,
+			rm.estado,
+			COALESCE(rm.recordatorio_nivel, 0) AS recordatorio_nivel,
+			COALESCE(rm.actualizado_en, rm.creado_en) AS fecha_referencia
+		FROM reporte_mascotas rm
+		JOIN usuarios u ON u.id_usuario = rm.id_usuario
+		WHERE rm.eliminado = 0
+		  AND rm.esta_archivado = false
+		  AND rm.estado IN (1, 2, 3)
+		  AND COALESCE(u.esta_baneado, false) = false
+		  AND (
+			(COALESCE(rm.recordatorio_nivel, 0) = 0 AND COALESCE(rm.actualizado_en, rm.creado_en) <= NOW() - INTERVAL '15 days')
+			OR
+			(COALESCE(rm.recordatorio_nivel, 0) < 2 AND COALESCE(rm.actualizado_en, rm.creado_en) <= NOW() - INTERVAL '30 days')
+		  )
+		ORDER BY COALESCE(rm.actualizado_en, rm.creado_en) ASC
+		LIMIT ?
+	`, limit).Scan(&candidatos).Error
+	if err != nil {
+		return nil, err
+	}
+	return candidatos, nil
+}
+
+// MarcarRecordatorioEnviado avanza atómicamente recordatorio_nivel (idempotente entre réplicas).
+func (r *postgresReporteMascotaRepository) MarcarRecordatorioEnviado(ctx context.Context, idReporte string, nuevoNivel int) (bool, error) {
+	res := r.db.WithContext(ctx).Exec(`
+		UPDATE reporte_mascotas
+		SET recordatorio_nivel = ?, ultimo_recordatorio_en = NOW()
+		WHERE id_reporte_mascota = ?
+		  AND COALESCE(recordatorio_nivel, 0) < ?
+	`, nuevoNivel, idReporte, nuevoNivel)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// MarcarReunido cierra un reporte activo marcándolo como estado=4 (reunido) junto a su historia y evidencia opcional.
+func (r *postgresReporteMascotaRepository) MarcarReunido(ctx context.Context, idReporte string, datos repository.ReencuentroDatos) error {
+	now := time.Now()
+	// Conserva el estado original (ej. Perdido=2 / Encontrado=1) y marca el reencuentro vía reunido_en
+	updates := map[string]interface{}{
+		"historia_reencuentro":  datos.HistoriaReencuentro,
+		"foto_reencuentro":      datos.FotoReencuentro,
+		"reunido_en":            now,
+		"reunido_con_ayuda_app": datos.ReunidoConAyudaApp,
+		"id_usuario_ayudante":   datos.IDUsuarioAyudante,
+		"id_avistamiento_clave": datos.IDAvistamientoClave,
+		"actualizado_en":        now,
+	}
+	return r.db.WithContext(ctx).
+		Model(&entity.ReporteMascota{}).
+		Where("id_reporte_mascota = ? AND eliminado = 0", idReporte).
+		Updates(updates).Error
 }
 
 func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *entity.ReporteMascota) error {

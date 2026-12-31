@@ -13,7 +13,16 @@ type FacebookLoginRequest struct {
 	AccessToken string `json:"access_token" binding:"required" example:"EAABsbCS1iHgBA..."`
 }
 
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token,omitempty"`
+}
+
 type LoginResponse struct {
-	Token   string            `json:"token"`
-	Usuario UsuarioPublicoDTO `json:"usuario"`
+	Token        string            `json:"token"`
+	RefreshToken string            `json:"refresh_token,omitempty"`
+	Usuario      UsuarioPublicoDTO `json:"usuario"`
 }

@@ -11,6 +11,7 @@ import (
 type EmailService interface {
 	SendRecoveryCode(to string, code string) error
 	SendRegistrationCode(to string, code string) error
+	SendReporteRecordatorio(to, nombreUsuario, nombreMascota string, estado, dias int, reporteURL string) error
 }
 
 type resendService struct {
@@ -110,5 +111,49 @@ func (s *resendService) SendRegistrationCode(to string, code string) error {
 		</div>
 	`, code)
 	textBody := fmt.Sprintf("Hola,\n\n¡Bienvenido a Huellitas! Para completar tu registro, ingresa el siguiente código en la aplicación: %s\n\nEste código expirará en 10 minutos.\n\nSi no solicitaste este código, por favor ignora este correo.", code)
+	return s.sendMail(to, subject, htmlBody, textBody)
+}
+
+func (s *resendService) SendReporteRecordatorio(to, nombreUsuario, nombreMascota string, estado, dias int, reporteURL string) error {
+	saludo := "Hola"
+	if nombreUsuario != "" {
+		saludo = fmt.Sprintf("Hola %s", nombreUsuario)
+	}
+	mascotaLabel := "tu mascota"
+	if nombreMascota != "" {
+		mascotaLabel = nombreMascota
+	}
+
+	pregunta := fmt.Sprintf("¿Ya encontraste a %s?", mascotaLabel)
+	detalle := fmt.Sprintf("Tu reporte de mascota perdida lleva <strong>%d días</strong> activo en el mapa.", dias)
+	if estado == 1 {
+		pregunta = fmt.Sprintf("¿Ya ubicaste a la familia de %s?", mascotaLabel)
+		detalle = fmt.Sprintf("Tu reporte de mascota encontrada lleva <strong>%d días</strong> activo en el mapa.", dias)
+	} else if estado == 3 {
+		pregunta = fmt.Sprintf("¿Hay novedades sobre %s?", mascotaLabel)
+		detalle = fmt.Sprintf("Tu reporte de avistamiento lleva <strong>%d días</strong> activo en el mapa.", dias)
+	}
+
+	subject := fmt.Sprintf("%s Actualiza tu reporte — Huellitas al Rescate", pregunta)
+	htmlBody := fmt.Sprintf(`
+		<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
+			<h2 style="color: #2f5d3a; text-align: center; margin-top: 0;">🐾 %s</h2>
+			<p style="color: #1e293b; font-size: 15px;">%s,</p>
+			<p style="color: #334155; font-size: 15px; line-height: 1.6;">%s</p>
+			<p style="color: #334155; font-size: 15px; line-height: 1.6;">
+				Si ya lograste reunirla o hay novedades, por favor actualiza el estado del reporte para mantener el mapa limpio y ayudar a priorizar los casos activos.
+			</p>
+			<div style="text-align: center; margin: 28px 0;">
+				<a href="%s" style="display: inline-block; background-color: #2f5d3a; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 26px; border-radius: 999px; font-size: 15px;">
+					Actualizar mi reporte
+				</a>
+			</div>
+			<p style="color: #64748b; font-size: 13px;">Si el caso sigue abierto, puedes ignorar este mensaje y tu reporte continuará visible.</p>
+			<hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 20px 0;">
+			<p style="font-size: 12px; color: #94a3b8; text-align: center;">&copy; 2026 Huellitas al Rescate</p>
+		</div>
+	`, pregunta, saludo, detalle, reporteURL)
+
+	textBody := fmt.Sprintf("%s,\n\n%s Han pasado %d días desde que abriste o actualizaste tu reporte en Huellitas al Rescate.\n\nActualiza su estado aquí: %s\n\nSi el caso sigue abierto, ignora este mensaje.", saludo, pregunta, dias, reporteURL)
 	return s.sendMail(to, subject, htmlBody, textBody)
 }
