@@ -78,7 +78,7 @@ flowchart TB
 |---|---|---|
 | **Gin (`gin-gonic/gin`)** | `v1.12.0` | Framework HTTP de altísimo rendimiento, middleware encadenable y binding/validación automática de JSON. |
 | **GORM + `pgx/v5`** | `v1.31.1` / `v1.6.0` | ORM para CRUDs simples combinado con SQL nativo y Stored Procedures (`Raw`) en consultas complejas o críticas de rendimiento. Configurado con `simple_protocol` para compatibilidad con Supabase Transaction Pooler. |
-| **JWT (`golang-jwt/jwt/v5`)** | `v5.3.1` | Autenticación stateless entre Web, Admin y Móvil. Combinado con verificación en vivo de baneo (`banCache` 15s) para revocar acceso sin sacrificar velocidad. |
+| **JWT + Refresh Token (`jwt/v5` + `refresh_tokens`)** | `v5.3.1` | Access Token JWT (24h) + **Refresh Token persistente (30 días, hash SHA-256 en BD con rotación de un solo uso)** vía `POST /api/v1/auth/refresh`. Combinado con verificación en vivo de baneo (`banCache` 15s) para revocar acceso inmediato sin sacrificar velocidad. |
 | **`bcrypt` (`x/crypto`)** | `v0.51.0` | Hashing adaptativo de contraseñas resistente a fuerza bruta. |
 | **Gorilla WebSocket** | `v1.5.3` | 2 hubs singleton en tiempo real: `NotificationHub` (alertas + presencia online/offline con ping/pong cada 30s) y `ChatHub` (mensajería 1-a-1 instantánea). |
 | **Swaggo (`gin-swagger`)** | `v1.16.6` | Documentación OpenAPI autogenerada en `/swagger/index.html` para sincronizar contratos con los 3 frontends. |
@@ -169,17 +169,27 @@ Permite compilar a código nativo ARM para **Android e iOS desde un solo código
 
 ---
 
-## 8. Seguridad y Optimizaciones Clave (Puntos Fuertes para el Jurado)
+## 8. Seguridad, Funcionalidades Avanzadas y Calidad de Ingeniería (Puntos Fuertes para el Jurado)
 
-1. **Control de acceso granular (RBAC + Restricciones temporales):** Roles con permisos por `vista:accion` + restricciones temporales independientes (`publicacion`, `comentario`, `chat`) + verificación en vivo de baneo en el middleware JWT (`banCache` 15s).
-2. **Prevención de IDOR y escalada de privilegios:** El backend siempre extrae el usuario desde el JWT (nunca confía en `id_usuario` enviado por el cliente para mutaciones), valida propiedad en reportes, comentarios y avistamientos, y bloquea la auto-asignación de roles o verificación de DNI.
+1. **Sesiones persistentes seguras (Refresh Tokens con rotación):**
+   - `POST /api/v1/auth/refresh` valida el hash SHA-256 en `refresh_tokens` (vigencia 30 días), invalida el token usado en cada renovación y revoca todas las sesiones si el usuario es baneado o cierra sesión.
+2. **Control de acceso granular (RBAC + Restricciones temporales + Anti-IDOR):**
+   - Roles con permisos por `vista:accion` + restricciones temporales independientes (`publicacion`, `comentario`, `chat`) + verificación en vivo de baneo en `JWTAuth` (`banCache` 15s).
+   - Bloqueo de escalada de privilegios en registro público (`POST /api/v1/usuarios`), bloqueo de auto-verificación de DNI (`PUT /api/v1/usuarios/:id`), protección de propiedad en reportes y cierre de IDOR en avistamientos (`PUT /:id/estado`, `DELETE /:id`).
 3. **Rate Limiting multicapa (`429 Too Many Requests`):**
-   - Protección anti fuerza bruta en `/auth/login`, OAuth y códigos OTP de 6 dígitos.
+   - Protección anti fuerza bruta en `/auth/login`, OAuth, `/auth/refresh`, registro y códigos OTP de 6 dígitos.
    - Anti-spam progresivo en 2 pasos (advertencia → bloqueo temporal de 10 min) para likes y mensajes.
-4. **Optimización de rendimiento:**
-   - **DTOs ligeros por contexto** (`?view=card`, `?view=feed`, `UsuarioResumenDTO`) para ahorrar datos móviles.
-   - **Eliminación de consultas N+1:** Fotos de notificaciones en 1 sola consulta batch SQL, likes de comentarios agregados en CTE dentro del SP, y `FindBasicByID` sin preloads pesados al comentar.
-   - **Procesamiento asíncrono:** Indexación de embeddings IA, publicación en Facebook, menciones y alertas cercanas corren en goroutines sin bloquear la respuesta HTTP.
+4. **Geolocalización automática por IP y filtrado inteligente por ciudad:**
+   - `GET /api/v1/location/ip` resuelve ciudad/departamento/coordenadas desde el backend (caché en memoria 30 min + fallback `ip-api.com` → `ipwho.is`), evitando bloqueos de CORS/adblockers en el navegador.
+   - En `HuellitasNuxt`, `topbar__location` (`useSelectedLocation`) detecta la ubicación en la primera visita, respeta cambios manuales en `localStorage` y filtra reactivamente los reportes usando `fn_obtener_feed_mascotas` (insensible a tildes y mayúsculas).
+5. **Comentarios recursivos y respuestas a respuestas optimizados:**
+   - Árbol recursivo `WITH RECURSIVE` con protección contra ciclos, likes agregados en CTE sin subconsultas N+1, contadores incrementales $O(1)$, borrado lógico en cascada del subárbol y soporte completo de respuestas a respuestas en Web (`HuellitasNuxt`) y Móvil (`HuellitasMobil`) con indicador `Autor ▶ Destinatario`.
+6. **Cierre de caso con historia de reencuentro y recordatorios automáticos:**
+   - `POST /api/v1/reportes/:id/reunir` registra historia, foto opcional del reencuentro, si ayudó la app y notifica agradecimiento al usuario ayudante.
+   - **Worker periódico (`ReporteRecordatorioWorker`):** corre cada 6 horas en Go, identifica reportes abiertos de 15 y 30 días con bloqueo optimista en BD (`recordatorio_nivel`) y envía notificación in-app/push (`RECORDATORIO_REPORTE`) + correo HTML vía Resend para evitar reportes "fantasma" en el mapa.
+7. **Observabilidad (`GET /health`) y Pruebas Automatizadas:**
+   - `GET /health` y `GET /api/v1/health` verifican PostgreSQL + `HuellitasIA` con latencia en ms (`200 ok/degraded`, `503 error`), listo para healthchecks de Dokploy/Docker.
+   - Suite de **13 pruebas unitarias automatizadas** (`go test ./...`) cubriendo autenticación/refresh tokens, comentarios, control de acceso en avistamientos, cierre de reencuentros, worker de recordatorios y healthcheck.
 
 ---
 

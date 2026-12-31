@@ -2,12 +2,21 @@
 -- MÓDULO DE REPORTES Y FEED
 -- ==========================================
 
--- FEED DE MASCOTAS: Con filtrado geoespacial, búsqueda y metadatos de interacción
--- FEED DE MASCOTAS: Con filtrado geoespacial, búsqueda, fechas y metadatos de interacción
-DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, int, int);
-DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, date, date, int, int);
-DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas(uuid, float, float, float, text, int, uuid, uuid, uuid, date, date, int, int, text);
-DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas;
+-- FEED DE MASCOTAS: Con filtrado geoespacial, búsqueda, fechas, ubicación y metadatos de interacción
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT oid::regprocedure AS sig
+        FROM pg_proc
+        WHERE proname = 'fn_obtener_feed_mascotas'
+          AND pronamespace = 'public'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig;
+    END LOOP;
+    DROP FUNCTION IF EXISTS fn_obtener_feed_mascotas_v2(uuid, double precision, double precision, double precision, text, int, uuid, uuid, uuid, date, date, int, int, text, text, text, text, text);
+END $$;
 CREATE OR REPLACE FUNCTION fn_obtener_feed_mascotas(
     p_id_usuario_actual UUID,
     p_lat FLOAT DEFAULT NULL,

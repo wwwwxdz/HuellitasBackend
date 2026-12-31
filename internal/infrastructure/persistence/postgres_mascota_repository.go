@@ -119,7 +119,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		).Scan(&spResultados).Error
 	} else {
 		err = r.db.WithContext(ctx).Raw(
-			"SELECT * FROM fn_obtener_feed_mascotas(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"SELECT * FROM fn_obtener_feed_mascotas(?::uuid, ?::double precision, ?::double precision, ?::double precision, ?::text, ?::int, ?::uuid, ?::uuid, ?::uuid, ?::date, ?::date, ?::int, ?::int, ?::text, ?::text, ?::text, ?::text, ?::text)",
 			nilIfEmpty(filtros.IDUsuarioActual),
 			nilIfZero(filtros.Latitud),
 			nilIfZero(filtros.Longitud),

@@ -119,21 +119,23 @@ Huellitas/
 
 ## 4. Autenticación, Sesión, Permisos y Tiempo Real
 
-### A. Login, Logout y Recuperación
-- **Registro con verificación por email:** `POST /api/v1/auth/request-register-code` → `POST /api/v1/auth/register-with-code` (y registro directo `POST /api/v1/usuarios`).
-- **Recuperación de contraseña:** `POST /api/v1/auth/request-code` → `POST /api/v1/auth/reset-password`.
-- **Login:** `POST /api/v1/auth/login` valida contraseña con `bcrypt`, genera JWT firmado con `JWT_SECRET`, actualiza `ultimo_login` y registra ping inicial (`UpdateUltimoPing`) marcando al usuario como **online**.
-  - *Nota:* Se permite login a usuarios baneados para que obtengan un JWT y puedan apelar en `/solicitudes-desbaneo`.
-- **Logout:** `POST /api/v1/auth/logout` ejecuta `ClearUltimoPing` (`ultimo_ping = NULL`), marcando al usuario como **offline**.
+### A. Login, Refresh Token, Logout y Recuperación
+- **Registro con verificación por email:** `POST /api/v1/auth/request-register-code` → `POST /api/v1/auth/register-with-code` (y registro directo `POST /api/v1/usuarios`, donde solo un admin autenticado puede asignar `id_role`; en registro público siempre se fuerza rol `user`).
+- **Recuperación de contraseña:** `POST /api/v1/auth/request-code` → `POST /api/v1/auth/reset-password` (mensaje unificado para evitar enumeración de cuentas).
+- **Login:** `POST /api/v1/auth/login` valida contraseña con `bcrypt`, genera JWT (24h) firmado con `JWT_SECRET` (obligatorio al arranque) + **Refresh Token persistente (30 días, hash SHA-256 en `refresh_tokens`)**, actualiza `ultimo_login` y marca al usuario como **online**.
+  - *Nota:* Se permite login a usuarios baneados para que obtengan un JWT y puedan apelar en `/solicitudes-desbaneo` (sin emitir `refresh_token`).
+- **Renovación silenciosa:** `POST /api/v1/auth/refresh` valida y **rota** el `refresh_token` (un solo uso), verifica que el usuario no esté baneado y emite un nuevo par `{ token, refresh_token, usuario }`.
+- **Logout:** `POST /api/v1/auth/logout` revoca el `refresh_token` (o todos los del usuario si no se envía), desconecta WebSockets y ejecuta `ClearUltimoPing` (`ultimo_ping = NULL`), marcando al usuario como **offline**.
 - **Perfil actual:** `GET /api/v1/auth/me`.
 
 ### B. Middlewares de Seguridad (`internal/infrastructure/http/middleware/`)
-- `JWTAuth`: Exige token válido (en header `Authorization: Bearer ...` o query param `?token=...` para WebSockets).
-- `JWTOptional`: Permite acceso público pero identifica al usuario si envía token (ej. feed, comentarios, likes, mapa).
+- `JWTAuth`: Exige token válido (header `Authorization: Bearer ...` o query `?token=...` para WebSockets) y verifica `esta_baneado` en tiempo real contra BD con caché ligero de **15s** (`InitBanChecker` / `InvalidateBanCache`).
+- `JWTOptional`: Permite acceso público pero identifica al usuario si envía token (ej. feed, comentarios, likes, mapa, registro desde Panel Admin).
 - `CheckRestricciones`: Bloquea acciones si el usuario tiene restricciones temporales activas (`publicacion`, `comentario`, `chat`).
 - `RequierePermiso` / `RequiereAlMenosUnPermiso`: Valida permisos granulares del rol o del usuario (`vista`, `accion`). Los roles `admin` tienen bypass.
+- `RateLimitAuth` / `RateLimitAuthCodes` (`rate_limit_middleware.go`): Protección anti fuerza bruta en `/auth/login`, OAuth, `/auth/refresh`, `/usuarios` y códigos OTP de 6 dígitos (`429 Too Many Requests` + `Retry-After`).
 - `AntiSpamRateLimit` (`rate_limit_middleware.go`): Protege `POST /reportes/:id/likes`, `POST /comentarios/:comentario_id/likes` y `POST /chats/:id/mensajes` contra spam en **2 pasos** respondiendo HTTP `429`:
-  1. **1ra infracción (`nivel: "advertencia"`):** devuelve `mostrar_modal: true`, `titulo`, `mensaje` y `retry_after: 0` sin banear (ventana de gracia de 2 minutos).
+  1. **1ra infracción (`nivel: "advertencia"`):** devuelve `mostrar_modal: true`, `titulo`, `mensaje` y `retry_after: 5` sin banear (ventana de gracia de 2 minutos).
   2. **2da infracción (`nivel: "bloqueo"`):** aplica bloqueo temporal de **10 minutos** (`bloqueado_hasta` en RFC3339 y `retry_after: 600`).
 
 ### C. Presencia Online / Offline y WebSockets
@@ -185,8 +187,8 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
 
 | Grupo | Prefijo | Operaciones Principales |
 |---|---|---|
-| **Auth** | `/auth` | `login`, `google`, `facebook`, `logout`, `me`, `heartbeat`, `request-code`, `reset-password`, `request-register-code`, `register-with-code` |
-| **Reportes** | `/reportes` | CRUD (`?view=card` para tarjeta ligera), `bulk` delete, `/mapa`, `/stats`, `/ranking`, `/:id/view`, `/:id/historial`, comentarios (`?page=&limit=`), likes (con anti-spam 429), compartir (repost), guardar/mover en colección (`POST/PUT/DELETE/GET /:id/guardar`), avistamientos (`UsuarioResumenDTO` sin N+1) |
+| **Auth** | `/auth` | `login`, `google`, `facebook`, `refresh` (rotación 30d), `logout`, `me`, `heartbeat`, `request-code`, `reset-password`, `request-register-code`, `register-with-code` |
+| **Reportes** | `/reportes` | CRUD (`?view=card`, filtros `?ubicacion=&departamento=&provincia=&distrito=` sin tildes), `POST /:id/reunir` (historia/foto de reencuentro + ayudante), `bulk` delete, `/mapa`, `/stats`, `/ranking`, `/:id/view`, `/:id/historial`, comentarios recursivos (`?page=&limit=`, borrado propio/staff), likes (anti-spam 429), compartir (repost), guardar/mover en colección, avistamientos (`UsuarioResumenDTO` sin N+1) |
 | **Colecciones y Guardados** | `/colecciones`, `/guardados` | CRUD de colecciones (`/colecciones`), guardados por colección (`/colecciones/:id/guardados` con `?view=card`), colecciones públicas de usuario (`/usuarios/:id/colecciones`), listado general (`/guardados` con `?view=card`) |
 | **Comentarios** | `/comentarios` | Likes de comentarios (`POST/GET /:comentario_id/likes`; `POST` toma usuario del JWT y aplica anti-spam 429) |
 | **Avistamientos** | `/avistamientos` | `PUT /:id/estado`, `DELETE /:id` |
@@ -199,8 +201,9 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
 | **Denuncias** | `/denuncias` | Crear, listar, ver, actualizar estado |
 | **Desbaneos** | `/solicitudes-desbaneo` | Crear apelación, ver mía, listar todas, resolver |
 | **Maestros** | `/especies` (con `icono_url`), `/razas`, `/colores` (con `hex`), `/tamanios`, `/pelajes` | CRUD completo de catálogos |
-| **Ubicación** | `/location` | `GET /reverse` (Nominatim) |
+| **Ubicación** | `/location` | `GET /reverse` (Nominatim), `GET /ip` (geolocalización por IP con caché 30 min + fallback `ip-api.com` → `ipwho.is`) |
 | **Inteligencia Artificial** | `/ia` | `POST /comparar` (JSON o multipart + Etapa 2 VLM opcional), `GET /cuota`, `GET /historial`, `POST /indexar-pendientes` (Admin) |
+| **Sistema / Salud** | `/health`, `/api/v1/health` | Healthcheck de PostgreSQL + `HuellitasIA` con latencia en ms (`200 ok/degraded`, `503 error`) |
 | **Admin** | `/admin` | `GET /stats` (dashboard consolidado) |
 | **Swagger** | `/swagger/*any` | Documentación interactiva (fuera de `/api/v1`) |
 
@@ -237,7 +240,9 @@ Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`, `MaxAge: 24
 
 Se compararon `docs/db_schema.md.md`, `docs/schema_completo.sql`, `cmd/api/main.go`, `internal/domain/entity/` y `SP/*.sql`:
 
-- **`docs/db_schema.md.md` y `docs/schema_completo.sql`:** Sincronizados con el código real (33 tablas documentadas, incluyendo `tamanios`, `pelajes`, `colecciones`, `guardado_reportes`, `reporte_vistas_diarias`, columnas de `reporte_mascotas`, `usuarios.fcm_token`, `usuarios.restricciones DEFAULT '{}'`, `registro_usos.metadata` y `amistads`).
+- **`docs/db_schema.md.md` y `docs/schema_completo.sql`:** Sincronizados con el código real (34 tablas documentadas, incluyendo `refresh_tokens`, `tamanios`, `pelajes`, `colecciones`, `guardado_reportes`, `reporte_vistas_diarias`, columnas de recordatorios y reencuentros en `reporte_mascotas`, `usuarios.fcm_token`, `usuarios.restricciones DEFAULT '{}'`, `registro_usos.metadata` y `amistads`).
+- **Workers en segundo plano (`internal/infrastructure/worker/`):** `ReporteRecordatorioWorker` se ejecuta cada 6 horas (`RECORDATORIO_INTERVAL_HOURS`), procesando lotes de hasta 50 reportes abiertos de 15 y 30 días con bloqueo optimista en BD (`recordatorio_nivel`) y enviando notificación (`RECORDATORIO_REPORTE`) + correo HTML vía Resend.
+- **Pruebas automatizadas (`go test ./...`):** 13 pruebas unitarias cubriendo `auth` (login + rotación de refresh tokens + baneo), `comentarios` (árbol y notificaciones), `avistamientos` (anti-IDOR), `reportes` (`MarcarReunido`), `worker` (recordatorios 15/30 días) y `health` (`200`/`503`).
 - **`cmd/api/main.go`:** Corregido `avistamientos.estado` a `INT DEFAULT 2` para coincidir con `entity.Avistamiento` y `schema_completo.sql`.
 - **`SP/*.sql`:** Contiene **30 funciones SQL** en total:
   - `sp_amistad.sql` (2): `fn_obtener_amigos_usuario`, `fn_buscar_usuarios_cercanos`
