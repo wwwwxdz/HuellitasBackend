@@ -187,8 +187,9 @@ Permite compilar a código nativo ARM para **Android e iOS desde un solo código
 6. **Cierre de caso con historia de reencuentro y recordatorios automáticos:**
    - `POST /api/v1/reportes/:id/reunir` registra historia, foto opcional del reencuentro, si ayudó la app y notifica agradecimiento al usuario ayudante.
    - **Worker periódico (`ReporteRecordatorioWorker`):** corre cada 6 horas en Go, identifica reportes abiertos de 15 y 30 días con bloqueo optimista en BD (`recordatorio_nivel`) y envía notificación in-app/push (`RECORDATORIO_REPORTE`) + correo HTML vía Resend para evitar reportes "fantasma" en el mapa.
-7. **Observabilidad (`GET /health`) y Pruebas Automatizadas:**
+7. **Observabilidad (`GET /health`), Payloads Ligeros y Pruebas Automatizadas:**
    - `GET /health` y `GET /api/v1/health` verifican PostgreSQL + `HuellitasIA` con latencia en ms (`200 ok/degraded`, `503 error`), listo para healthchecks de Dokploy/Docker.
+   - Proyecciones ligeras en `/perfil` (`?view=profile` para `UsuarioPerfilPublicoDTO` sin datos privados/moderación y `?view=feed` en publicaciones, likes y compartidos reduciendo ~65% el JSON).
    - Suite de **13 pruebas unitarias automatizadas** (`go test ./...`) cubriendo autenticación/refresh tokens, comentarios, control de acceso en avistamientos, cierre de reencuentros, worker de recordatorios y healthcheck.
 
 ---

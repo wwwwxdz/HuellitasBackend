@@ -16,15 +16,18 @@ func NewPostgresLikeRepository(db *gorm.DB) repository.LikeRepository {
 	return &postgresLikeRepository{db: db}
 }
 
-// Toggle da o quita el like de forma atómica. Devuelve si quedó con like y el total actual.
+// Toggle da o quita el like de forma atómica (separado por persona u organización activa en el contexto).
 func (r *postgresLikeRepository) Toggle(ctx context.Context, idUsuario, idReporte string) (bool, int64, error) {
 	var totalLikes int64
 	var likedPorUsuario bool
 
+	activeOrgID := entity.ActiveOrganizacionIDFromContext(ctx)
+
 	row := r.db.WithContext(ctx).Raw(
-		"SELECT nuevo_total, esta_likeado FROM public.fn_toggle_like_reporte(?, ?)",
+		"SELECT nuevo_total, esta_likeado FROM public.fn_toggle_like_reporte(?::uuid, ?::uuid, ?::uuid)",
 		idReporte,
 		idUsuario,
+		nilIfEmpty(activeOrgID),
 	).Row()
 
 	if err := row.Scan(&totalLikes, &likedPorUsuario); err != nil {
@@ -35,9 +38,10 @@ func (r *postgresLikeRepository) Toggle(ctx context.Context, idUsuario, idReport
 }
 
 // GetEstado obtiene en una sola consulta el total de likes (O(1) desde reporte_mascotas)
-// y si el usuario autenticado/consultado dio like.
+// y si la identidad activa (persona u organización) dio like.
 func (r *postgresLikeRepository) GetEstado(ctx context.Context, idReporte, idUsuario string) (int64, bool, error) {
-	if idUsuario == "" {
+	activeOrgID := entity.ActiveOrganizacionIDFromContext(ctx)
+	if idUsuario == "" && activeOrgID == "" {
 		total, err := r.Count(ctx, idReporte)
 		return total, false, err
 	}
@@ -47,11 +51,20 @@ func (r *postgresLikeRepository) GetEstado(ctx context.Context, idReporte, idUsu
 		Liked bool  `gorm:"column:liked"`
 	}
 
-	err := r.db.WithContext(ctx).Raw(`
-		SELECT
-			COALESCE((SELECT total_likes FROM reporte_mascotas WHERE id_reporte_mascota = ?), 0) AS total,
-			EXISTS(SELECT 1 FROM like_reportes WHERE id_reporte_mascota = ? AND id_usuario = ?) AS liked
-	`, idReporte, idReporte, idUsuario).Scan(&res).Error
+	var err error
+	if activeOrgID != "" {
+		err = r.db.WithContext(ctx).Raw(`
+			SELECT
+				COALESCE((SELECT total_likes FROM reporte_mascotas WHERE id_reporte_mascota = ?), 0) AS total,
+				EXISTS(SELECT 1 FROM like_reportes WHERE id_reporte_mascota = ? AND id_organizacion = ?) AS liked
+		`, idReporte, idReporte, activeOrgID).Scan(&res).Error
+	} else {
+		err = r.db.WithContext(ctx).Raw(`
+			SELECT
+				COALESCE((SELECT total_likes FROM reporte_mascotas WHERE id_reporte_mascota = ?), 0) AS total,
+				EXISTS(SELECT 1 FROM like_reportes WHERE id_reporte_mascota = ? AND id_usuario = ? AND id_organizacion IS NULL) AS liked
+		`, idReporte, idReporte, idUsuario).Scan(&res).Error
+	}
 
 	return res.Total, res.Liked, err
 }
@@ -81,7 +94,7 @@ func (r *postgresLikeRepository) LikesPorUsuario(ctx context.Context, idUsuario 
 	baseQuery := r.db.WithContext(ctx).
 		Model(&entity.LikeReporte{}).
 		Joins("JOIN reporte_mascotas rm ON rm.id_reporte_mascota = like_reportes.id_reporte_mascota").
-		Where("like_reportes.id_usuario = ? AND rm.eliminado = 0 AND rm.esta_archivado = false", idUsuario)
+		Where("like_reportes.id_usuario = ? AND like_reportes.id_organizacion IS NULL AND rm.eliminado = 0 AND rm.esta_archivado = false", idUsuario)
 
 	if err := baseQuery.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -93,7 +106,7 @@ func (r *postgresLikeRepository) LikesPorUsuario(ctx context.Context, idUsuario 
 	var likes []entity.LikeReporte
 	if err := r.db.WithContext(ctx).
 		Joins("JOIN reporte_mascotas rm ON rm.id_reporte_mascota = like_reportes.id_reporte_mascota").
-		Where("like_reportes.id_usuario = ? AND rm.eliminado = 0 AND rm.esta_archivado = false", idUsuario).
+		Where("like_reportes.id_usuario = ? AND like_reportes.id_organizacion IS NULL AND rm.eliminado = 0 AND rm.esta_archivado = false", idUsuario).
 		Preload("ReporteMascota").
 		Preload("ReporteMascota.Imagenes").
 		Preload("ReporteMascota.Especie").
@@ -106,35 +119,8 @@ func (r *postgresLikeRepository) LikesPorUsuario(ctx context.Context, idUsuario 
 		return nil, 0, err
 	}
 
-	if len(likes) == 0 {
-		return likes, total, nil
-	}
-
-	// Batch único para conteo de comentarios de los reportes de esta página (evita N+1)
-	reporteIDs := make([]string, len(likes))
+	// TotalLikes y TotalComentarios ya vienen en O(1) desde reporte_mascotas
 	for i := range likes {
-		reporteIDs[i] = likes[i].IDReporteMascota
-	}
-
-	type comentarioCount struct {
-		IDReporteMascota string `gorm:"column:id_reporte_mascota"`
-		Total            int    `gorm:"column:total"`
-	}
-	var counts []comentarioCount
-	_ = r.db.WithContext(ctx).Raw(`
-		SELECT id_reporte_mascota, COUNT(*)::INT AS total
-		FROM comentario_reportes
-		WHERE id_reporte_mascota IN ? AND esta_eliminado = false
-		GROUP BY id_reporte_mascota
-	`, reporteIDs).Scan(&counts).Error
-
-	comentariosPorReporte := make(map[string]int, len(counts))
-	for _, c := range counts {
-		comentariosPorReporte[c.IDReporteMascota] = c.Total
-	}
-
-	for i := range likes {
-		likes[i].ReporteMascota.TotalComentarios = comentariosPorReporte[likes[i].IDReporteMascota]
 		likes[i].ReporteMascota.LikedPorUsuario = true
 	}
 

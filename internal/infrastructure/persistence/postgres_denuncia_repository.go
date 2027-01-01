@@ -6,6 +6,7 @@ import (
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -98,4 +99,51 @@ func (r *postgresDenunciaRepository) UpdateEstado(ctx context.Context, id string
 	return r.db.WithContext(ctx).Model(&entity.Denuncia{}).
 		Where("id_denuncia = ?", id).
 		Update("estado", estado).Error
+}
+
+// EnriquecerBatch resuelve objetivo_nombre/imagen/usuario en 1 solo viaje usando fn_enriquecer_denuncias.
+func (r *postgresDenunciaRepository) EnriquecerBatch(ctx context.Context, denuncias []entity.Denuncia) error {
+	if len(denuncias) == 0 {
+		return nil
+	}
+
+	ids := make([]string, len(denuncias))
+	for i := range denuncias {
+		ids[i] = denuncias[i].IDDenuncia
+	}
+
+	type enrichedRow struct {
+		IDDenuncia            string  `gorm:"column:id_denuncia"`
+		ObjetivoNombre        string  `gorm:"column:objetivo_nombre"`
+		ObjetivoImagen        string  `gorm:"column:objetivo_imagen"`
+		ObjetivoUsuarioID     *string `gorm:"column:objetivo_usuario_id"`
+		ObjetivoUsuarioNombre string  `gorm:"column:objetivo_usuario_nombre"`
+	}
+
+	var rows []enrichedRow
+	if err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_enriquecer_denuncias(?)",
+		pq.Array(ids),
+	).Scan(&rows).Error; err != nil {
+		return err
+	}
+
+	byID := make(map[string]enrichedRow, len(rows))
+	for _, row := range rows {
+		byID[row.IDDenuncia] = row
+	}
+
+	for i := range denuncias {
+		row, ok := byID[denuncias[i].IDDenuncia]
+		if !ok {
+			continue
+		}
+		denuncias[i].ObjetivoNombre = row.ObjetivoNombre
+		denuncias[i].ObjetivoImagen = row.ObjetivoImagen
+		if row.ObjetivoUsuarioID != nil {
+			denuncias[i].ObjetivoUsuarioID = *row.ObjetivoUsuarioID
+		}
+		denuncias[i].ObjetivoUsuarioNombre = row.ObjetivoUsuarioNombre
+	}
+	return nil
 }

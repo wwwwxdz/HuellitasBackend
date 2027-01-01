@@ -110,6 +110,11 @@ func (h *UsuarioHandler) GetByID(c *gin.Context) {
 		return
 	}
 
+	if c.Query("view") == "profile" {
+		c.JSON(http.StatusOK, dto.ToUsuarioPerfilPublicoDTO(*usuario))
+		return
+	}
+
 	c.JSON(http.StatusOK, dto.ToUsuarioPublicoDTO(*usuario))
 }
 

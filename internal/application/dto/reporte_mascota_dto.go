@@ -27,9 +27,10 @@ type ReporteMascotaDTO struct {
 	Departamento              string             `json:"departamento"`
 	Provincia                 string             `json:"provincia"`
 	Distrito                  string             `json:"distrito"`
-	ImagenPrincipal           *ImagenMascotaDTO  `json:"imagen_principal,omitempty"`
-	Usuario                   UsuarioPublicoDTO  `json:"usuario"`
-	Chat                      *ChatDTO           `json:"chat,omitempty"`
+	ImagenPrincipal           *ImagenMascotaDTO       `json:"imagen_principal,omitempty"`
+	Usuario                   UsuarioPublicoDTO       `json:"usuario"`
+	Organizacion              *OrganizacionResumenDTO `json:"organizacion,omitempty"`
+	Chat                      *ChatDTO                `json:"chat,omitempty"`
 	Imagenes                  []ImagenMascotaDTO `json:"imagenes"`
 	TotalComentarios          int                `json:"total_comentarios"`
 	TotalLikes                int                `json:"total_likes"`
@@ -69,9 +70,10 @@ type ReporteMascotaSimplificadoDTO struct {
 	CreadoEn          time.Time         `json:"creado_en"`
 	Latitud           float64           `json:"latitud"`
 	Longitud          float64           `json:"longitud"`
-	ImagenPrincipal   *ImagenMascotaDTO `json:"imagen_principal,omitempty"`
-	Usuario           UsuarioResumenDTO `json:"usuario"`
-	Imagenes          []ImagenMascotaDTO `json:"imagenes"`
+	ImagenPrincipal   *ImagenMascotaDTO       `json:"imagen_principal,omitempty"`
+	Usuario           UsuarioResumenDTO       `json:"usuario"`
+	Organizacion      *OrganizacionResumenDTO `json:"organizacion,omitempty"`
+	Imagenes          []ImagenMascotaDTO      `json:"imagenes"`
 	TotalComentarios  int               `json:"total_comentarios"`
 	TotalLikes        int               `json:"total_likes"`
 	LikedPorUsuario   bool              `json:"liked_por_usuario"`
@@ -116,14 +118,17 @@ type ReporteMascotaCardDTO struct {
 	Departamento        string    `json:"departamento"`
 	Recompensa          *bool              `json:"recompensa"`
 	MontoRecompensa     float64            `json:"monto_recompensa"`
-	Imagenes            []string           `json:"imagenes"`
-	Usuario             *UsuarioResumenDTO `json:"usuario,omitempty"`
+	Imagenes            []string                `json:"imagenes"`
+	Usuario             *UsuarioResumenDTO      `json:"usuario,omitempty"`
+	Organizacion        *OrganizacionResumenDTO `json:"organizacion,omitempty"`
 }
 
-// ReporteMascotaFeedDTO contiene únicamente los datos necesarios para la tarjeta social del feed móvil.
+// ReporteMascotaFeedDTO contiene únicamente los datos necesarios para la tarjeta social del feed móvil y perfil web.
 type ReporteMascotaFeedDTO struct {
 	IDReporteMascota    string            `json:"id_reporte_mascota"`
 	Nombre              string            `json:"nombre"`
+	Tipo                string            `json:"tipo,omitempty"`
+	Raza                string            `json:"raza,omitempty"`
 	Estado              int               `json:"estado"`
 	Ubicacion           string            `json:"ubicacion,omitempty"`
 	Provincia           string            `json:"provincia,omitempty"`
@@ -131,8 +136,9 @@ type ReporteMascotaFeedDTO struct {
 	Descripcion         string            `json:"descripcion,omitempty"`
 	CreadoEn            time.Time         `json:"creado_en"`
 	ReunidoEn           *time.Time        `json:"reunido_en,omitempty"`
-	Usuario             UsuarioResumenDTO `json:"usuario"`
-	Imagenes            []string          `json:"imagenes"`
+	Usuario             UsuarioResumenDTO       `json:"usuario"`
+	Organizacion        *OrganizacionResumenDTO `json:"organizacion,omitempty"`
+	Imagenes            []string                `json:"imagenes"`
 	TotalLikes          int               `json:"total_likes"`
 	LikedPorUsuario     bool              `json:"liked_por_usuario"`
 	TotalComentarios    int               `json:"total_comentarios"`

@@ -31,7 +31,7 @@ func NewSolicitudDesbaneoUseCase(repo repository.SolicitudDesbaneoRepository, us
 
 func (uc *solicitudDesbaneoUseCase) Crear(ctx context.Context, idUsuario, mensaje string, imagenes []string) (*entity.SolicitudDesbaneo, error) {
 	// Verificar que el usuario existe y está baneado
-	usuario, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
+	usuario, err := uc.usuarioRepo.GetForAuth(ctx, idUsuario)
 	if err != nil {
 		return nil, errors.New("usuario no encontrado")
 	}

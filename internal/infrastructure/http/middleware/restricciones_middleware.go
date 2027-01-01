@@ -28,6 +28,8 @@ func CheckRestricciones(userRepo repository.UsuarioRepository) gin.HandlerFunc {
 				tipoRequerido = "comentario"
 			} else if strings.Contains(cleanPath, "/chats") {
 				tipoRequerido = "chat"
+			} else if strings.HasPrefix(cleanPath, "/api/v1/organizaciones") {
+				tipoRequerido = "publicacion"
 			} else if strings.HasPrefix(cleanPath, "/api/v1/reportes") && !strings.Contains(cleanPath, "/likes") {
 				// Es una creación de reporte (post)
 				if cleanPath == "/api/v1/reportes" {
@@ -45,8 +47,8 @@ func CheckRestricciones(userRepo repository.UsuarioRepository) gin.HandlerFunc {
 			return
 		}
 
-		// Consultar el usuario para ver sus restricciones actuales
-		usuario, err := userRepo.GetByID(c.Request.Context(), idUsuario.(string))
+		// Consultar el usuario ligero (sin conteos pesados) y memorizar en el request para RequierePermiso
+		usuario, err := getAuthUsuario(c, userRepo, idUsuario.(string))
 		if err != nil {
 			c.Next()
 			return

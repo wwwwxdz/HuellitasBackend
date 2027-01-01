@@ -69,6 +69,9 @@ func (r *postgresReporteMascotaRepository) Create(ctx context.Context, reporte *
 		if reporte.IDPelaje != nil && *reporte.IDPelaje != "" {
 			updates["id_pelaje"] = *reporte.IDPelaje
 		}
+		if reporte.IDOrganizacion != nil && *reporte.IDOrganizacion != "" {
+			updates["id_organizacion"] = *reporte.IDOrganizacion
+		}
 		if len(updates) > 0 {
 			_ = r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_reporte_mascota = ?", idReporte).Updates(updates).Error
 		}
@@ -90,6 +93,38 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		page = 1
 	}
 	offset := (page - 1) * limit
+
+	// Ruta dedicada cuando se filtran reportes publicados por una organización aliada
+	if filtros.IDOrganizacion != "" {
+		q := r.db.WithContext(ctx).
+			Model(&entity.ReporteMascota{}).
+			Where("id_organizacion = ? AND eliminado = 0 AND esta_archivado = false", filtros.IDOrganizacion)
+		if filtros.Estado > 0 {
+			q = q.Where("estado = ?", filtros.Estado)
+		}
+		if err := q.Count(&total).Error; err != nil {
+			return nil, 0, err
+		}
+		orderClause := "creado_en DESC"
+		if filtros.OrderBy == "asc" {
+			orderClause = "creado_en ASC"
+		}
+		if err := q.
+			Preload("Imagenes").
+			Preload("Usuario").
+			Preload("Organizacion").
+			Preload("Especie").
+			Preload("Raza").
+			Preload("Tamanio").
+			Preload("Pelaje").
+			Order(orderClause).
+			Limit(limit).
+			Offset(offset).
+			Find(&reportes).Error; err != nil {
+			return nil, 0, err
+		}
+		return reportes, total, nil
+	}
 
 	// 2. Ejecución del Stored Procedure
 	type SPResult struct {
@@ -166,6 +201,7 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 	if err := r.db.WithContext(ctx).
 		Preload("Imagenes").
 		Preload("Usuario").
+		Preload("Organizacion").
 		Preload("Especie").
 		Preload("Raza").
 		Preload("Tamanio").
@@ -192,16 +228,27 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 			Mine             bool   `gorm:"column:mine"`
 		}
 		var stats []CompartidoStats
-		mineQuery := "false"
 		if filtros.IDUsuarioActual != "" {
-			mineQuery = "COUNT(*) FILTER (WHERE id_usuario = '" + filtros.IDUsuarioActual + "') > 0"
+			r.db.WithContext(ctx).Raw(`
+				SELECT
+					id_reporte_mascota,
+					COUNT(*) AS total,
+					BOOL_OR(id_usuario = ?) AS mine
+				FROM compartido_reportes
+				WHERE id_reporte_mascota IN ?
+				GROUP BY id_reporte_mascota
+			`, filtros.IDUsuarioActual, ids).Scan(&stats)
+		} else {
+			r.db.WithContext(ctx).Raw(`
+				SELECT
+					id_reporte_mascota,
+					COUNT(*) AS total,
+					false AS mine
+				FROM compartido_reportes
+				WHERE id_reporte_mascota IN ?
+				GROUP BY id_reporte_mascota
+			`, ids).Scan(&stats)
 		}
-
-		r.db.WithContext(ctx).Table("compartido_reportes").
-			Select("id_reporte_mascota, COUNT(*) as total, " + mineQuery + " as mine").
-			Where("id_reporte_mascota IN ?", ids).
-			Group("id_reporte_mascota").
-			Scan(&stats)
 
 		for _, s := range stats {
 			totalesCompartidosMap[s.IDReporteMascota] = int(s.Total)
@@ -228,6 +275,28 @@ func (r *postgresReporteMascotaRepository) FindAll(ctx context.Context, filtros 
 		clon.TotalCompartidos = totalesCompartidosMap[res.IDReporteMascota]
 
 		reportes = append(reportes, clon)
+	}
+
+	// Si el usuario actúa como una organización aprobada, resolver LikedPorUsuario de esa organización en 1 batch O(1)
+	if activeOrgID := entity.ActiveOrganizacionIDFromContext(ctx); activeOrgID != "" && len(reportes) > 0 {
+		ids := make([]string, len(reportes))
+		for i := range reportes {
+			ids[i] = reportes[i].IDReporteMascota
+		}
+		var orgLikedIDs []string
+		if err := r.db.WithContext(ctx).Raw(
+			"SELECT id_reporte_mascota FROM like_reportes WHERE id_organizacion = ? AND id_reporte_mascota IN ?",
+			activeOrgID,
+			ids,
+		).Scan(&orgLikedIDs).Error; err == nil {
+			orgLikedSet := make(map[string]struct{}, len(orgLikedIDs))
+			for _, id := range orgLikedIDs {
+				orgLikedSet[id] = struct{}{}
+			}
+			for i := range reportes {
+				_, reportes[i].LikedPorUsuario = orgLikedSet[reportes[i].IDReporteMascota]
+			}
+		}
 	}
 
 	return reportes, total, nil
@@ -267,14 +336,11 @@ func (r *postgresReporteMascotaRepository) FindByID(ctx context.Context, id stri
 	if err := r.db.WithContext(ctx).
 		Preload("Imagenes").
 		Preload("Usuario").
+		Preload("Organizacion").
 		Preload("Especie").
 		Preload("Raza").
 		Preload("Tamanio").
 		Preload("Pelaje").
-		Preload("Chat").
-		Preload("Chat.UsuarioUno").
-		Preload("Chat.UsuarioDos").
-		Preload("Chat.Mensajes").
 		First(&reporte, "id_reporte_mascota = ?", id).Error; err != nil {
 		return nil, err
 	}
@@ -423,6 +489,9 @@ func (r *postgresReporteMascotaRepository) Update(ctx context.Context, reporte *
 		if reporte.IDPelaje != nil && *reporte.IDPelaje != "" {
 			updates["id_pelaje"] = *reporte.IDPelaje
 		}
+		if reporte.IDOrganizacion != nil && *reporte.IDOrganizacion != "" {
+			updates["id_organizacion"] = *reporte.IDOrganizacion
+		}
 		if len(updates) > 0 {
 			_ = r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_reporte_mascota = ?", reporte.IDReporteMascota).Updates(updates).Error
 		}
@@ -453,38 +522,22 @@ func (r *postgresReporteMascotaRepository) GetImageURLsByReportIDs(ctx context.C
 	}
 
 	var urls []string
-
-	var reportImgs []string
-	if err := r.db.WithContext(ctx).Model(&entity.ImagenMascota{}).
-		Where("id_reporte_mascota IN ?", ids).
-		Pluck("url", &reportImgs).Error; err == nil {
-		urls = append(urls, reportImgs...)
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT url FROM imagen_mascota WHERE id_reporte_mascota IN ? AND url <> ''
+		UNION ALL
+		SELECT ia.url
+		FROM imagen_avistamientos ia
+		JOIN avistamientos a ON a.id_avistamiento = ia.id_avistamiento
+		WHERE a.id_reporte_mascota IN ? AND ia.url <> ''
+		UNION ALL
+		SELECT ic.url
+		FROM imagen_comentarios ic
+		JOIN comentario_reportes c ON c.id_comentario = ic.id_comentario
+		WHERE c.id_reporte_mascota IN ? AND ic.url <> ''
+	`, ids, ids, ids).Scan(&urls).Error
+	if err != nil {
+		return nil, err
 	}
-
-	var avistamientoIDs []string
-	if err := r.db.WithContext(ctx).Model(&entity.Avistamiento{}).
-		Where("id_reporte_mascota IN ?", ids).
-		Pluck("id_avistamiento", &avistamientoIDs).Error; err == nil && len(avistamientoIDs) > 0 {
-		var avImgs []string
-		if err := r.db.WithContext(ctx).Model(&entity.ImagenAvistamiento{}).
-			Where("id_avistamiento IN ?", avistamientoIDs).
-			Pluck("url", &avImgs).Error; err == nil {
-			urls = append(urls, avImgs...)
-		}
-	}
-
-	var comentarioIDs []string
-	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
-		Where("id_reporte_mascota IN ?", ids).
-		Pluck("id_comentario", &comentarioIDs).Error; err == nil && len(comentarioIDs) > 0 {
-		var comImgs []string
-		if err := r.db.WithContext(ctx).Model(&entity.ImagenComentario{}).
-			Where("id_comentario IN ?", comentarioIDs).
-			Pluck("url", &comImgs).Error; err == nil {
-			urls = append(urls, comImgs...)
-		}
-	}
-
 	return urls, nil
 }
 
@@ -562,51 +615,31 @@ func (r *postgresReporteMascotaRepository) HardDeleteBulk(ctx context.Context, i
 }
 
 func (r *postgresReporteMascotaRepository) IncrementarComentarios(ctx context.Context, id string) error {
-	var actualTotal int64
-	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
-		Where("id_reporte_mascota = ? AND esta_eliminado = false", id).
-		Count(&actualTotal).Error; err != nil {
-		return err
-	}
-	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
-		Where("id_reporte_mascota = ?", id).
-		Update("total_comentarios", actualTotal).Error
+	return r.db.WithContext(ctx).Exec(`
+		UPDATE reporte_mascotas
+		SET total_comentarios = (
+			SELECT COUNT(*) FROM comentario_reportes WHERE id_reporte_mascota = ? AND esta_eliminado = false
+		)
+		WHERE id_reporte_mascota = ?
+	`, id, id).Error
 }
 
 func (r *postgresReporteMascotaRepository) DecrementarComentarios(ctx context.Context, id string) error {
-	var actualTotal int64
-	if err := r.db.WithContext(ctx).Model(&entity.ComentarioReporte{}).
-		Where("id_reporte_mascota = ? AND esta_eliminado = false", id).
-		Count(&actualTotal).Error; err != nil {
-		return err
-	}
-	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
-		Where("id_reporte_mascota = ?", id).
-		Update("total_comentarios", actualTotal).Error
+	return r.IncrementarComentarios(ctx, id)
 }
 
 func (r *postgresReporteMascotaRepository) IncrementarLikes(ctx context.Context, id string) error {
-	var actualTotal int64
-	if err := r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
-		Where("id_reporte_mascota = ?", id).
-		Count(&actualTotal).Error; err != nil {
-		return err
-	}
-	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
-		Where("id_reporte_mascota = ?", id).
-		Update("total_likes", actualTotal).Error
+	return r.db.WithContext(ctx).Exec(`
+		UPDATE reporte_mascotas
+		SET total_likes = (
+			SELECT COUNT(*) FROM like_reportes WHERE id_reporte_mascota = ?
+		)
+		WHERE id_reporte_mascota = ?
+	`, id, id).Error
 }
 
 func (r *postgresReporteMascotaRepository) DecrementarLikes(ctx context.Context, id string) error {
-	var actualTotal int64
-	if err := r.db.WithContext(ctx).Model(&entity.LikeReporte{}).
-		Where("id_reporte_mascota = ?", id).
-		Count(&actualTotal).Error; err != nil {
-		return err
-	}
-	return r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).
-		Where("id_reporte_mascota = ?", id).
-		Update("total_likes", actualTotal).Error
+	return r.IncrementarLikes(ctx, id)
 }
 
 func (r *postgresReporteMascotaRepository) GetMapPoints(ctx context.Context, filtros repository.ReporteFiltros) ([]entity.ReporteMascota, error) {

@@ -15,16 +15,20 @@ const (
 	NotifTipoReporteCercano      = "REPORTE_CERCANO"
 	NotifTipoModeracion          = "MODERACION"
 	NotifTipoMatchIA             = "MATCH_IA"
-	NotifTipoRecordatorioReporte = "RECORDATORIO_REPORTE"
+	NotifTipoRecordatorioReporte     = "RECORDATORIO_REPORTE"
+	NotifTipoOrganizacion            = "ORGANIZACION"
+	NotifTipoOrganizacionInvitacion  = "ORGANIZACION_INVITACION"
 )
 
 // Tipos estandarizados de entidad relacionada.
 const (
-	NotifEntidadReporte    = "REPORTE"
-	NotifEntidadComentario = "COMENTARIO"
-	NotifEntidadChat       = "CHAT"
-	NotifEntidadDenuncia   = "DENUNCIA"
-	NotifEntidadUsuario    = "USUARIO"
+	NotifEntidadReporte                 = "REPORTE"
+	NotifEntidadComentario              = "COMENTARIO"
+	NotifEntidadChat                    = "CHAT"
+	NotifEntidadDenuncia                = "DENUNCIA"
+	NotifEntidadUsuario                 = "USUARIO"
+	NotifEntidadOrganizacion            = "ORGANIZACION"
+	NotifEntidadOrganizacionInvitacion  = "ORGANIZACION_INVITACION"
 )
 
 // Prioridades de entrega push (FCM).
@@ -57,7 +61,8 @@ type Notificacion struct {
 func NotificacionPrioridad(tipo string) string {
 	switch tipo {
 	case NotifTipoReporteCercano, NotifTipoAvistamiento, NotifTipoAvistamientoCercano,
-		NotifTipoMensaje, NotifTipoModeracion, NotifTipoMatchIA:
+		NotifTipoMensaje, NotifTipoModeracion, NotifTipoMatchIA, NotifTipoOrganizacion,
+		NotifTipoOrganizacionInvitacion:
 		return NotifPrioridadAlta
 	default:
 		return NotifPrioridadNormal
@@ -91,6 +96,10 @@ func NotificacionTituloPush(tipo string) string {
 		return "✨ ¡Posible coincidencia IA!"
 	case NotifTipoRecordatorioReporte:
 		return "🐾 ¿Alguna novedad con tu reporte?"
+	case NotifTipoOrganizacion:
+		return "🏥 Actualización de tu organización"
+	case NotifTipoOrganizacionInvitacion:
+		return "🤝 Invitación a una organización"
 	default:
 		return "🐾 Huellitas al Rescate"
 	}

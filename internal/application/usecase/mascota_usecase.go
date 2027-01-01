@@ -162,7 +162,7 @@ func geocodificarUbicacion(lat, lon float64) GeocodingResult {
 
 func (uc *reporteMascotaUseCase) Create(ctx context.Context, reporte *entity.ReporteMascota) error {
 	// Verificar si el usuario está verificado (solo se restringe al rol de cliente 'user')
-	usuario, err := uc.usuarioRepo.GetByID(ctx, reporte.IDUsuario)
+	usuario, err := uc.usuarioRepo.GetForAuth(ctx, reporte.IDUsuario)
 	if err == nil && usuario != nil {
 		if usuario.Role != nil && usuario.Role.Slug == "user" && !usuario.IsVerificado {
 			return fmt.Errorf("debes verificar tu cuenta antes de poder crear un reporte")
@@ -373,7 +373,7 @@ func (uc *reporteMascotaUseCase) Update(ctx context.Context, reporte *entity.Rep
 	// 2. Verificar permisos: Dueño, Staff o permiso explícito "reportes:editar"
 	tienePermiso := rolActual == "admin" || rolActual == "moderator" || viejoReporte.IDUsuario == idUsuarioActual
 	if !tienePermiso && uc.usuarioRepo != nil {
-		if usuario, uErr := uc.usuarioRepo.GetByID(ctx, idUsuarioActual); uErr == nil && usuario != nil {
+		if usuario, uErr := uc.usuarioRepo.GetForAuth(ctx, idUsuarioActual); uErr == nil && usuario != nil {
 			tienePermiso = usuario.HasPermission("reportes", "editar")
 		}
 	}
@@ -524,7 +524,13 @@ func (uc *reporteMascotaUseCase) registrarCambios(ctx context.Context, viejo, nu
 }
 
 func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string, idUsuarioActual string, rolActual string, permanent bool) error {
-	reporte, err := uc.repo.FindByID(ctx, id)
+	var reporte *entity.ReporteMascota
+	var err error
+	if permanent {
+		reporte, err = uc.repo.FindByID(ctx, id)
+	} else {
+		reporte, err = uc.repo.FindBasicByID(ctx, id)
+	}
 	if err != nil {
 		return err
 	}
@@ -532,7 +538,7 @@ func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string, idUsuari
 	// Verificar permisos: Dueño, Staff o permiso explícito "reportes:eliminar"
 	tienePermiso := rolActual == "admin" || rolActual == "moderator" || reporte.IDUsuario == idUsuarioActual
 	if !tienePermiso && uc.usuarioRepo != nil {
-		if usuario, uErr := uc.usuarioRepo.GetByID(ctx, idUsuarioActual); uErr == nil && usuario != nil {
+		if usuario, uErr := uc.usuarioRepo.GetForAuth(ctx, idUsuarioActual); uErr == nil && usuario != nil {
 			tienePermiso = usuario.HasPermission("reportes", "eliminar")
 		}
 	}
@@ -568,15 +574,21 @@ func (uc *reporteMascotaUseCase) Delete(ctx context.Context, id string, idUsuari
 func (uc *reporteMascotaUseCase) DeleteBulk(ctx context.Context, ids []string, idUsuarioActual string, rolActual string, permanent bool) error {
 	hasGlobalDelete := rolActual == "admin" || rolActual == "moderator"
 	if !hasGlobalDelete && uc.usuarioRepo != nil {
-		if usuario, uErr := uc.usuarioRepo.GetByID(ctx, idUsuarioActual); uErr == nil && usuario != nil {
+		if usuario, uErr := uc.usuarioRepo.GetForAuth(ctx, idUsuarioActual); uErr == nil && usuario != nil {
 			hasGlobalDelete = usuario.HasPermission("reportes", "eliminar")
 		}
 	}
 
-	// Recopilar IDs ajenos para registrar en auditoría si los borra un moderador
+	// Recopilar IDs ajenos para registrar en auditoría si los borra un moderador (consulta mínima sin preloads)
 	var moderatedIDs []string
 	for _, id := range ids {
-		reporte, err := uc.repo.FindByID(ctx, id)
+		var reporte *entity.ReporteMascota
+		var err error
+		if permanent {
+			reporte, err = uc.repo.FindByID(ctx, id)
+		} else {
+			reporte, err = uc.repo.FindBasicByID(ctx, id)
+		}
 		if err != nil {
 			continue
 		}
@@ -643,7 +655,7 @@ func (uc *reporteMascotaUseCase) Compartir(ctx context.Context, idUsuario, idRep
 
 	// Notificar al dueño del reporte original si no es el mismo que comparte
 	if reporte.IDUsuario != idUsuario {
-		actor, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
+		actor, err := uc.usuarioRepo.GetBasicByID(ctx, idUsuario)
 		if err == nil && actor != nil {
 			nombreMascota := "su publicación"
 			if reporte.Nombre != "" {

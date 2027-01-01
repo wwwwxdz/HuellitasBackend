@@ -278,7 +278,8 @@ CREATE TABLE IF NOT EXISTS public.reporte_mascotas (
     reunido_en TIMESTAMP WITH TIME ZONE,
     reunido_con_ayuda_app BOOLEAN NOT NULL DEFAULT false,
     id_usuario_ayudante UUID REFERENCES public.usuarios(id_usuario) ON DELETE SET NULL,
-    id_avistamiento_clave UUID REFERENCES public.avistamientos(id_avistamiento) ON DELETE SET NULL
+    id_avistamiento_clave UUID REFERENCES public.avistamientos(id_avistamiento) ON DELETE SET NULL,
+    id_organizacion UUID REFERENCES public.organizaciones(id_organizacion) ON DELETE SET NULL
 );
 
 -- refresh_tokens (sesiones persistentes con rotación)
@@ -447,3 +448,123 @@ CREATE TABLE IF NOT EXISTS public.reporte_vistas_diarias (
 );
 
 CREATE INDEX IF NOT EXISTS idx_reporte_vistas_diarias_fecha ON public.reporte_vistas_diarias(fecha);
+
+-- ============================================================================
+-- MÓDULO DE ORGANIZACIONES ALIADAS (VETERINARIAS, ALBERGUES, COLECTIVOS) Y EVENTOS
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.organizaciones (
+  id_organizacion    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id_usuario_creador uuid NOT NULL REFERENCES public.usuarios(id_usuario),
+  tipo               varchar(20) NOT NULL, -- veterinaria | albergue | rescatista
+  nombre             varchar(150) NOT NULL,
+  slug               varchar(160) NOT NULL UNIQUE,
+  descripcion        text NOT NULL DEFAULT '',
+  logo_url           text NOT NULL DEFAULT '',
+  portada_url        text NOT NULL DEFAULT '',
+  ruc                varchar(20) NOT NULL DEFAULT '',
+  whatsapp           varchar(30) NOT NULL DEFAULT '',
+  email_contacto     varchar(150) NOT NULL DEFAULT '',
+  red_social_url     text NOT NULL DEFAULT '',
+  actividades        jsonb NOT NULL DEFAULT '[]'::jsonb,
+  horarios           jsonb NOT NULL DEFAULT '{}'::jsonb,
+  departamento       varchar(100) NOT NULL DEFAULT '',
+  provincia          varchar(100) NOT NULL DEFAULT '',
+  distrito           varchar(100) NOT NULL DEFAULT '',
+  ubicacion_texto    varchar(200) NOT NULL DEFAULT '',
+  direccion          varchar(250) NOT NULL DEFAULT '',
+  latitud            numeric,
+  longitud           numeric,
+  ubicacion          geography(Point, 4326),
+  estado             varchar(20) NOT NULL DEFAULT 'pendiente', -- pendiente | aprobado | rechazado | suspendido
+  verificada         boolean NOT NULL DEFAULT false,
+  motivo_rechazo     text NOT NULL DEFAULT '',
+  revisado_por       uuid REFERENCES public.usuarios(id_usuario) ON DELETE SET NULL,
+  revisado_en        timestamptz,
+  creado_en          timestamptz NOT NULL DEFAULT now(),
+  actualizado_en     timestamptz NOT NULL DEFAULT now(),
+  eliminado          integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_organizaciones_estado ON public.organizaciones(estado) WHERE eliminado = 0;
+CREATE INDEX IF NOT EXISTS idx_organizaciones_creador ON public.organizaciones(id_usuario_creador) WHERE eliminado = 0;
+CREATE INDEX IF NOT EXISTS idx_organizaciones_ubicacion ON public.organizaciones USING GIST (ubicacion);
+
+CREATE TABLE IF NOT EXISTS public.organizacion_miembros (
+  id_organizacion uuid NOT NULL REFERENCES public.organizaciones(id_organizacion) ON DELETE CASCADE,
+  id_usuario      uuid NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
+  rol             varchar(20) NOT NULL DEFAULT 'editor', -- owner | admin | editor
+  creado_en       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id_organizacion, id_usuario)
+);
+CREATE INDEX IF NOT EXISTS idx_org_miembros_usuario ON public.organizacion_miembros(id_usuario);
+
+CREATE TABLE IF NOT EXISTS public.organizacion_invitaciones (
+  id_invitacion   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id_organizacion uuid NOT NULL REFERENCES public.organizaciones(id_organizacion) ON DELETE CASCADE,
+  id_usuario      uuid NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
+  invitado_por    uuid NOT NULL REFERENCES public.usuarios(id_usuario) ON DELETE CASCADE,
+  rol             varchar(20) NOT NULL DEFAULT 'editor', -- admin | editor
+  estado          varchar(20) NOT NULL DEFAULT 'pendiente', -- pendiente | aceptada | rechazada | cancelada
+  creado_en       timestamptz NOT NULL DEFAULT now(),
+  respondido_en   timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_org_invitaciones_pendiente ON public.organizacion_invitaciones(id_organizacion, id_usuario) WHERE estado = 'pendiente';
+CREATE INDEX IF NOT EXISTS idx_org_invitaciones_usuario_pendiente ON public.organizacion_invitaciones(id_usuario, creado_en DESC) WHERE estado = 'pendiente';
+CREATE INDEX IF NOT EXISTS idx_org_invitaciones_org_pendiente ON public.organizacion_invitaciones(id_organizacion, creado_en DESC) WHERE estado = 'pendiente';
+
+CREATE TABLE IF NOT EXISTS public.eventos_organizacion (
+  id_evento          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id_organizacion    uuid NOT NULL REFERENCES public.organizaciones(id_organizacion) ON DELETE CASCADE,
+  id_usuario_autor   uuid NOT NULL REFERENCES public.usuarios(id_usuario),
+  tipo               varchar(30) NOT NULL, -- esterilizacion | vacunacion | caritativo | adopcion | otro
+  titulo             varchar(160) NOT NULL,
+  descripcion        text NOT NULL DEFAULT '',
+  imagen_url         text NOT NULL DEFAULT '',
+  fecha_inicio       timestamptz NOT NULL,
+  fecha_fin          timestamptz,
+  es_gratuito        boolean NOT NULL DEFAULT true,
+  costo_referencial  numeric NOT NULL DEFAULT 0,
+  cupos_totales      integer,
+  url_inscripcion    text NOT NULL DEFAULT '',
+  whatsapp_info      varchar(30) NOT NULL DEFAULT '',
+  direccion          varchar(250) NOT NULL DEFAULT '',
+  departamento       varchar(100) NOT NULL DEFAULT '',
+  distrito           varchar(100) NOT NULL DEFAULT '',
+  latitud            numeric,
+  longitud           numeric,
+  ubicacion          geography(Point, 4326),
+  estado             varchar(20) NOT NULL DEFAULT 'publicado', -- borrador | publicado | finalizado | cancelado
+  editado_en         timestamptz,
+  creado_en          timestamptz NOT NULL DEFAULT now(),
+  actualizado_en     timestamptz NOT NULL DEFAULT now(),
+  eliminado          integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_eventos_org_fecha ON public.eventos_organizacion(fecha_inicio) WHERE estado = 'publicado' AND eliminado = 0;
+CREATE INDEX IF NOT EXISTS idx_eventos_org_org_fecha ON public.eventos_organizacion(id_organizacion, fecha_inicio) WHERE eliminado = 0;
+CREATE INDEX IF NOT EXISTS idx_eventos_org_geo ON public.eventos_organizacion USING GIST (ubicacion);
+
+CREATE TABLE IF NOT EXISTS public.historial_eventos_organizacion (
+  id_historial_evento uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id_evento           uuid NOT NULL REFERENCES public.eventos_organizacion(id_evento) ON DELETE CASCADE,
+  id_usuario          uuid NOT NULL REFERENCES public.usuarios(id_usuario),
+  origen              varchar(20) NOT NULL DEFAULT 'organizacion', -- organizacion | moderacion
+  accion              varchar(20) NOT NULL, -- creado | editado | estado | eliminado
+  cambios             jsonb NOT NULL DEFAULT '{}'::jsonb,
+  creado_en           timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_historial_eventos_evento ON public.historial_eventos_organizacion(id_evento, creado_en DESC);
+
+-- Índices compuestos de rendimiento (sincronizados con cmd/api/main.go)
+CREATE INDEX IF NOT EXISTS idx_compartido_reportes_usuario_creado ON public.compartido_reportes(id_usuario, creado_en DESC);
+CREATE INDEX IF NOT EXISTS idx_compartido_reportes_reporte ON public.compartido_reportes(id_reporte_mascota);
+CREATE INDEX IF NOT EXISTS idx_guardado_reportes_coleccion_creado ON public.guardado_reportes(id_coleccion, creado_en DESC) WHERE id_coleccion IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_imagen_mascota_reporte_principal ON public.imagen_mascota(id_reporte_mascota, es_principal DESC, creado_en ASC);
+CREATE INDEX IF NOT EXISTS idx_avistamientos_reporte_creado ON public.avistamientos(id_reporte_mascota, creado_en DESC);
+CREATE INDEX IF NOT EXISTS idx_denuncia_estado_creado ON public.denuncia(estado, creado_en DESC);
+CREATE INDEX IF NOT EXISTS idx_denuncia_objetivo ON public.denuncia(tipo_objetivo, id_objetivo);
+CREATE INDEX IF NOT EXISTS idx_registro_moderacions_objetivo ON public.registro_moderacions(tipo_objetivo, id_objetivo, creado_en DESC);
+CREATE INDEX IF NOT EXISTS idx_registro_usos_usuario_creado ON public.registro_usos(id_usuario, creado_en DESC);
+CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_org ON public.reporte_mascotas(id_organizacion, creado_en DESC) WHERE id_organizacion IS NOT NULL AND eliminado = 0;
+CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_ubicacion_gist ON public.reporte_mascotas USING GIST (ubicacion) WHERE eliminado = 0 AND esta_archivado = false;
+CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_ubicacion_texto ON public.reporte_mascotas(departamento, provincia, distrito) WHERE eliminado = 0 AND esta_archivado = false;
+CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_recordatorio ON public.reporte_mascotas(estado, recordatorio_nivel, creado_en) WHERE eliminado = 0 AND esta_archivado = false AND estado IN (1, 2, 3);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_usuario ON public.refresh_tokens(id_usuario) WHERE revocado = false;

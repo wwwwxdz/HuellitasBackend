@@ -83,7 +83,10 @@ func (uc *moderacionUseCase) EjecutarAccion(ctx context.Context, idModerador str
 	if err != nil {
 		return nil, err
 	}
-	uc.resolverNombreObjetivo(ctx, reg)
+	slice := []entity.RegistroModeracion{*reg}
+	if errEnr := uc.repo.EnriquecerNombresBatch(ctx, slice); errEnr == nil {
+		*reg = slice[0]
+	}
 	return reg, nil
 }
 
@@ -109,9 +112,7 @@ func (uc *moderacionUseCase) GetAll(ctx context.Context, filtros repository.Mode
 	if err != nil {
 		return nil, 0, err
 	}
-	for i := range registros {
-		uc.resolverNombreObjetivo(ctx, &registros[i])
-	}
+	_ = uc.repo.EnriquecerNombresBatch(ctx, registros)
 	return registros, total, nil
 }
 
@@ -120,44 +121,15 @@ func (uc *moderacionUseCase) GetByID(ctx context.Context, id string) (*entity.Re
 	if err != nil {
 		return nil, err
 	}
-	uc.resolverNombreObjetivo(ctx, reg)
+	slice := []entity.RegistroModeracion{*reg}
+	if errEnr := uc.repo.EnriquecerNombresBatch(ctx, slice); errEnr == nil {
+		*reg = slice[0]
+	}
 	return reg, nil
 }
 
 func (uc *moderacionUseCase) EliminarAccion(ctx context.Context, id string) error {
 	return uc.repo.Delete(ctx, id)
-}
-
-func (uc *moderacionUseCase) resolverNombreObjetivo(ctx context.Context, r *entity.RegistroModeracion) {
-	if r == nil {
-		return
-	}
-	switch r.TipoObjetivo {
-	case entity.ObjetivoUsuario:
-		u, err := uc.usuarioRepo.GetByID(ctx, r.IDObjetivo)
-		if err == nil && u != nil {
-			r.NombreObjetivo = u.Nombre
-		}
-	case entity.ObjetivoReporte:
-		rep, err := uc.reporteRepo.FindByID(ctx, r.IDObjetivo)
-		if err == nil && rep != nil {
-			if rep.Nombre != "" {
-				r.NombreObjetivo = rep.Nombre
-			} else {
-				r.NombreObjetivo = "Mascota sin nombre"
-			}
-		}
-	case entity.ObjetivoComentario:
-		c, err := uc.comentarioRepo.FindByID(ctx, r.IDObjetivo)
-		if err == nil && c != nil {
-			runes := []rune(c.Contenido)
-			if len(runes) > 30 {
-				r.NombreObjetivo = string(runes[:30]) + "..."
-			} else {
-				r.NombreObjetivo = c.Contenido
-			}
-		}
-	}
 }
 
 // aplicarEfecto ejecuta el cambio real en la entidad objetivo.

@@ -281,6 +281,21 @@ func ToChatDTO(c *entity.Chat) *ChatDTO {
 	}
 }
 
+func ToOrganizacionResumenDTO(o *entity.Organizacion) *OrganizacionResumenDTO {
+	if o == nil || o.IDOrganizacion == "" {
+		return nil
+	}
+	return &OrganizacionResumenDTO{
+		IDOrganizacion: o.IDOrganizacion,
+		Nombre:         o.Nombre,
+		Slug:           o.Slug,
+		Tipo:           o.Tipo,
+		LogoURL:        o.LogoURL,
+		Verificada:     o.Verificada,
+		UbicacionTexto: o.UbicacionTexto,
+	}
+}
+
 func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
 	var principal *ImagenMascotaDTO
 	imagenesDTO := make([]ImagenMascotaDTO, len(r.Imagenes))
@@ -324,6 +339,7 @@ func ToReporteMascotaDTO(r entity.ReporteMascota) ReporteMascotaDTO {
 		Distrito:                  r.Distrito,
 		ImagenPrincipal:           principal,
 		Usuario:                   ToUsuarioPublicoDTO(r.Usuario),
+		Organizacion:              ToOrganizacionResumenDTO(r.Organizacion),
 		Chat:                      ToChatDTO(r.Chat),
 		Imagenes:                  imagenesDTO,
 		TotalComentarios:          r.TotalComentarios,
@@ -369,6 +385,7 @@ func ToReporteMascotaSimplificadoDTO(r entity.ReporteMascota) ReporteMascotaSimp
 		Longitud:         dto.Longitud,
 		ImagenPrincipal:  dto.ImagenPrincipal,
 		Usuario:          ToUsuarioResumenDTO(r.Usuario),
+		Organizacion:     dto.Organizacion,
 		Imagenes:         dto.Imagenes,
 		TotalComentarios: r.TotalComentarios,
 		TotalLikes:       r.TotalLikes,
@@ -566,6 +583,7 @@ func ToReporteMascotaCardDTO(r entity.ReporteMascota) ReporteMascotaCardDTO {
 		MontoRecompensa:     r.MontoRecompensa,
 		Imagenes:            imagenes,
 		Usuario:             usuarioCard,
+		Organizacion:        ToOrganizacionResumenDTO(r.Organizacion),
 	}
 }
 
@@ -609,6 +627,8 @@ func ToReporteMascotaFeedDTO(r entity.ReporteMascota) ReporteMascotaFeedDTO {
 	return ReporteMascotaFeedDTO{
 		IDReporteMascota:    r.IDReporteMascota,
 		Nombre:              r.Nombre,
+		Tipo:                r.Especie.Nombre,
+		Raza:                r.Raza.Nombre,
 		Estado:              r.Estado,
 		Ubicacion:           ubicacion,
 		Provincia:           r.Provincia,
@@ -617,6 +637,7 @@ func ToReporteMascotaFeedDTO(r entity.ReporteMascota) ReporteMascotaFeedDTO {
 		CreadoEn:            r.CreadoEn,
 		ReunidoEn:           r.ReunidoEn,
 		Usuario:             ToUsuarioResumenDTO(r.Usuario),
+		Organizacion:        ToOrganizacionResumenDTO(r.Organizacion),
 		Imagenes:            imagenes,
 		TotalLikes:          r.TotalLikes,
 		LikedPorUsuario:     r.LikedPorUsuario,

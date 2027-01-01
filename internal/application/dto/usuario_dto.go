@@ -213,6 +213,57 @@ func ToUsuarioMencionDTO(u entity.Usuario) UsuarioMencionDTO {
 	}
 }
 
+// RoleResumenDTO expone solo los datos visuales del rol (sin permisos internos).
+type RoleResumenDTO struct {
+	Nombre string `json:"nombre"`
+	Slug   string `json:"slug"`
+	Color  string `json:"color,omitempty"`
+}
+
+// UsuarioPerfilPublicoDTO expone únicamente los datos públicos necesarios en /perfil (?view=profile),
+// evitando filtrar email, teléfono, GPS, preferencias, permisos o conteos de denuncias.
+type UsuarioPerfilPublicoDTO struct {
+	IDUsuario    string          `json:"id_usuario"`
+	Nombre       string          `json:"nombre"`
+	FotoPerfil   string          `json:"foto_perfil,omitempty"`
+	FotoPortada  string          `json:"foto_portada,omitempty"`
+	Bio          string          `json:"bio,omitempty"`
+	Departamento string          `json:"departamento,omitempty"`
+	Provincia    string          `json:"provincia,omitempty"`
+	Distrito     string          `json:"distrito,omitempty"`
+	IsVerificado bool            `json:"is_verificado"`
+	CreadoEn     string          `json:"creado_en,omitempty"`
+	Role         *RoleResumenDTO `json:"role,omitempty"`
+}
+
+func ToUsuarioPerfilPublicoDTO(u entity.Usuario) UsuarioPerfilPublicoDTO {
+	var roleResumen *RoleResumenDTO
+	if u.Role != nil {
+		roleResumen = &RoleResumenDTO{
+			Nombre: u.Role.Nombre,
+			Slug:   u.Role.Slug,
+			Color:  u.Role.Color,
+		}
+	}
+	creadoEn := ""
+	if !u.CreadoEn.IsZero() {
+		creadoEn = u.CreadoEn.Format("2006-01-02T15:04:05Z07:00")
+	}
+	return UsuarioPerfilPublicoDTO{
+		IDUsuario:    u.IDUsuario,
+		Nombre:       u.Nombre,
+		FotoPerfil:   u.FotoPerfil,
+		FotoPortada:  u.FotoPortada,
+		Bio:          u.Bio,
+		Departamento: u.Departamento,
+		Provincia:    u.Provincia,
+		Distrito:     u.Distrito,
+		IsVerificado: u.DNIVerificado || u.IsVerificado,
+		CreadoEn:     creadoEn,
+		Role:         roleResumen,
+	}
+}
+
 // UsuarioActividadDTO representa un evento de auditoría en la línea de tiempo del usuario.
 type UsuarioActividadDTO struct {
 	ID          string         `json:"id"`

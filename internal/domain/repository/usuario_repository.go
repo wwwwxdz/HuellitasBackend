@@ -18,6 +18,7 @@ type UsuarioFilters struct {
 type UsuarioRepository interface {
 	Create(ctx context.Context, usuario *entity.Usuario) error
 	GetByID(ctx context.Context, id string) (*entity.Usuario, error)
+	GetForAuth(ctx context.Context, id string) (*entity.Usuario, error)
 	GetBasicByID(ctx context.Context, id string) (*entity.Usuario, error)
 	GetByEmail(ctx context.Context, email string) (*entity.Usuario, error)
 	GetByTelefono(ctx context.Context, telefono string) (*entity.Usuario, error)

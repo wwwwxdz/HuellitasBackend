@@ -81,19 +81,17 @@ RETURNS TABLE (
     leido BOOLEAN,
     creado_en TIMESTAMPTZ,
     actor_nombre TEXT,
-    actor_foto TEXT
+    actor_foto TEXT,
+    foto_mascota TEXT
 ) AS $$
 DECLARE
     v_total_unreads BIGINT;
     v_total_count BIGINT;
 BEGIN
-    SELECT COUNT(*) INTO v_total_unreads
-    FROM notificacions
-    WHERE notificacions.id_usuario = p_id_usuario
-      AND notificacions.leido = false
-      AND notificacions.esta_eliminado = false;
-
-    SELECT COUNT(*) INTO v_total_count
+    SELECT
+        COUNT(*),
+        COUNT(*) FILTER (WHERE notificacions.leido = false)
+    INTO v_total_count, v_total_unreads
     FROM notificacions
     WHERE notificacions.id_usuario = p_id_usuario
       AND notificacions.esta_eliminado = false;
@@ -111,9 +109,20 @@ BEGIN
         n.leido,
         n.creado_en,
         COALESCE(u.nombre, '')::TEXT,
-        COALESCE(u.foto_perfil, '')::TEXT
+        COALESCE(u.foto_perfil, '')::TEXT,
+        COALESCE(img.url, '')::TEXT AS foto_mascota
     FROM notificacions n
     LEFT JOIN usuarios u ON n.id_actor = u.id_usuario
+    LEFT JOIN LATERAL (
+        SELECT im.url
+        FROM imagen_mascota im
+        WHERE n.entidad_tipo = 'REPORTE'
+          AND n.id_entidad IS NOT NULL
+          AND im.id_reporte_mascota = n.id_entidad
+          AND im.url <> ''
+        ORDER BY im.es_principal DESC, im.creado_en ASC
+        LIMIT 1
+    ) img ON true
     WHERE n.id_usuario = p_id_usuario
       AND n.esta_eliminado = false
     ORDER BY n.creado_en DESC

@@ -18,6 +18,7 @@ const (
 type ReporteMascota struct {
 	IDReporteMascota  string          `gorm:"column:id_reporte_mascota;type:uuid;primaryKey;default:gen_random_uuid()" json:"id_reporte_mascota"`
 	IDUsuario         string          `gorm:"column:id_usuario;type:uuid;not null" json:"id_usuario"`
+	IDOrganizacion    *string         `gorm:"column:id_organizacion;type:uuid" json:"id_organizacion,omitempty"`
 	IDChat            *string         `gorm:"column:id_chat;type:uuid" json:"id_chat,omitempty"`
 	IDEspecie         string          `gorm:"column:id_especie;type:uuid;not null" json:"id_especie"`
 	IDRaza            string          `gorm:"column:id_raza;type:uuid;not null" json:"id_raza"`
@@ -58,6 +59,7 @@ type ReporteMascota struct {
 
 	// Relaciones
 	Usuario       Usuario         `gorm:"foreignKey:IDUsuario;references:IDUsuario" json:"usuario,omitempty"`
+	Organizacion  *Organizacion   `gorm:"foreignKey:IDOrganizacion;references:IDOrganizacion" json:"organizacion,omitempty"`
 	Chat          *Chat           `gorm:"foreignKey:IDChat;references:IDChat" json:"chat,omitempty"`
 	Imagenes      []ImagenMascota `gorm:"foreignKey:IDReporteMascota;references:IDReporteMascota" json:"imagenes,omitempty"`
 	Especie       Especie         `gorm:"foreignKey:IDEspecie;references:IDEspecie" json:"especie,omitempty"`

@@ -43,6 +43,16 @@ erDiagram
     USUARIOS ||--o{ DENUNCIA : "1 Usuario hace Muchas Denuncias"
     USUARIOS ||--o{ REGISTRO_MODERACIONS : "1 Moderador ejecuta Muchas Moderaciones"
     USUARIOS ||--o{ SOLICITUD_DESBANEOS : "1 Usuario envía Muchas Solicitudes de Desbaneo"
+
+    %% Organizaciones Aliadas y Eventos
+    USUARIOS ||--o{ ORGANIZACIONES : "1 Usuario solicita/crea Organizaciones"
+    ORGANIZACIONES ||--o{ ORGANIZACION_MIEMBROS : "1 Organización tiene Muchos Administradores"
+    USUARIOS ||--o{ ORGANIZACION_MIEMBROS : "1 Usuario administra Varias Organizaciones"
+    ORGANIZACIONES ||--o{ ORGANIZACION_INVITACIONES : "1 Organización envía Muchas Invitaciones"
+    USUARIOS ||--o{ ORGANIZACION_INVITACIONES : "1 Usuario recibe Invitaciones de Equipo"
+    ORGANIZACIONES ||--o{ EVENTOS_ORGANIZACION : "1 Organización publica Muchos Eventos"
+    ORGANIZACIONES ||--o{ REPORTE_MASCOTAS : "1 Organización publica Adopciones y Reportes"
+    EVENTOS_ORGANIZACION ||--o{ HISTORIAL_EVENTOS_ORGANIZACION : "1 Evento registra Mucho Historial"
 ```
 
 ---
@@ -255,6 +265,7 @@ Reportes de mascotas perdidas, encontradas o avistadas.
 | reunido_con_ayuda_app | boolean | NOT NULL, DEFAULT false | Indica si la app/comunidad ayudó en el reencuentro |
 | id_usuario_ayudante | uuid | FK → usuarios, NULL | Usuario de la comunidad que ayudó a encontrarla |
 | id_avistamiento_clave | uuid | FK → avistamientos, NULL | Avistamiento clave que llevó al reencuentro |
+| id_organizacion | uuid | FK → organizaciones (SET NULL), NULL | Organización aliada a cuyo nombre se publicó el reporte o adopción (`X-Organization-ID`) |
 
 ### `reporte_vistas_diarias`
 Agregación diaria de vistas por reporte para métricas sin sobrecarga.
@@ -534,9 +545,9 @@ Registro de notificaciones enviadas.
 | id_notificacion | uuid | PK | ID único generado (UUID v4) |
 | id_usuario | uuid | FK → usuarios, NOT NULL | Receptor |
 | id_actor | uuid | FK → usuarios, NULL | Emisor (opcional) |
-| tipo | text | NOT NULL | LIKE, COMENTARIO, MATCH_IA |
+| tipo | text | NOT NULL | LIKE, COMENTARIO, MATCH_IA, RECORDATORIO_REPORTE, ORGANIZACION, ORGANIZACION_INVITACION |
 | mensaje | text | NOT NULL | Texto de la alerta |
-| entidad_tipo | text | NULL | REPORTE, USUARIO, etc |
+| entidad_tipo | text | NULL | REPORTE, USUARIO, ORGANIZACION, ORGANIZACION_INVITACION, etc |
 | id_entidad | uuid | NULL | ID de entidad para enlace rápido |
 | leido | boolean | DEFAULT false | Estado de lectura |
 | leido_en | timestamp | NULL | Fecha de lectura |
@@ -556,3 +567,113 @@ Analíticas internas de sistema.
 | ip | varchar | | IP de origen |
 | metadata | jsonb | DEFAULT '{}' | Metadatos adicionales del evento |
 | creado_en | timestamp | AUTO | Fecha de la acción |
+
+---
+
+## 🏥 7. Módulo de Organizaciones Aliadas y Eventos
+
+Gestiona páginas institucionales separadas del perfil personal (veterinarias, albergues y colectivos rescatistas), su equipo de administradores y sus campañas/eventos solidarios.
+
+### `organizaciones`
+Entidad principal de aliados. Nace en estado `pendiente` desde `/aliados/unirse` y, tras la aprobación del staff, queda pública (`estado = 'aprobado'`, `verificada = true`) sin duplicar tablas.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_organizacion | uuid | PK, DEFAULT gen_random_uuid() | ID único de la organización |
+| id_usuario_creador | uuid | FK → usuarios, NOT NULL | Usuario que solicitó/creó la organización |
+| tipo | varchar(20) | NOT NULL | `veterinaria`, `albergue` o `rescatista` |
+| nombre | varchar(150) | NOT NULL | Nombre comercial o del albergue |
+| slug | varchar(160) | UNIQUE, NOT NULL | Identificador amigable para URL pública |
+| descripcion | text | NOT NULL, DEFAULT '' | Descripción de la labor de la organización |
+| logo_url | text | NOT NULL, DEFAULT '' | URL del logo en Cloudinary |
+| portada_url | text | NOT NULL, DEFAULT '' | URL de portada en Cloudinary |
+| ruc | varchar(20) | NOT NULL, DEFAULT '' | RUC o registro opcional para verificación |
+| whatsapp | varchar(30) | NOT NULL, DEFAULT '' | Teléfono o WhatsApp de contacto |
+| email_contacto | varchar(150) | NOT NULL, DEFAULT '' | Correo de contacto institucional |
+| red_social_url | text | NOT NULL, DEFAULT '' | Enlace a Facebook, Instagram o sitio web |
+| actividades | jsonb | NOT NULL, DEFAULT '[]' | Actividades declaradas (esterilización, eventos caritativos, adopciones, etc.) |
+| horarios | jsonb | NOT NULL, DEFAULT '{}' | Horarios de atención estructurados |
+| departamento | varchar(100) | NOT NULL, DEFAULT '' | Departamento |
+| provincia | varchar(100) | NOT NULL, DEFAULT '' | Provincia |
+| distrito | varchar(100) | NOT NULL, DEFAULT '' | Distrito |
+| ubicacion_texto | varchar(200) | NOT NULL, DEFAULT '' | Ciudad / distrito visible en tarjeta |
+| direccion | varchar(250) | NOT NULL, DEFAULT '' | Dirección física de atención |
+| latitud | numeric | NULL | Latitud decimal |
+| longitud | numeric | NULL | Longitud decimal |
+| ubicacion | geography(Point, 4326) | NULL | Punto PostGIS para búsquedas en mapa |
+| estado | varchar(20) | NOT NULL, DEFAULT 'pendiente' | `pendiente`, `aprobado`, `rechazado`, `suspendido` |
+| verificada | boolean | NOT NULL, DEFAULT false | Badge de organización verificada |
+| motivo_rechazo | text | NOT NULL, DEFAULT '' | Razón en caso de rechazo o suspensión |
+| revisado_por | uuid | FK → usuarios, NULL | Moderador/admin que revisó la solicitud |
+| revisado_en | timestamptz | NULL | Fecha de revisión |
+| creado_en | timestamptz | NOT NULL, DEFAULT now() | Fecha de creación |
+| actualizado_en | timestamptz | NOT NULL, DEFAULT now() | Fecha de última actualización |
+| eliminado | integer | NOT NULL, DEFAULT 0 | Soft delete (`0` activo, `1` eliminado) |
+
+### `organizacion_miembros`
+Relación N:M entre `organizaciones` y `usuarios` para administración estilo Páginas de Facebook (múltiples responsables por veterinaria o albergue).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_organizacion | uuid | PK, FK → organizaciones (CASCADE) | ID de la organización |
+| id_usuario | uuid | PK, FK → usuarios (CASCADE) | ID del usuario miembro |
+| rol | varchar(20) | NOT NULL, DEFAULT 'editor' | `owner`, `admin` o `editor` |
+| creado_en | timestamptz | NOT NULL, DEFAULT now() | Fecha de incorporación |
+
+### `organizacion_invitaciones`
+Invitaciones con flujo de aceptación explícita para incorporar `admin` o `editor` al equipo de una organización aprobada. Emite notificación `ORGANIZACION_INVITACION` en tiempo real al destinatario y garantiza como máximo 1 invitación `pendiente` simultánea por `(id_organizacion, id_usuario)` mediante el índice único parcial `ux_org_invitaciones_pendiente`.
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_invitacion | uuid | PK, DEFAULT gen_random_uuid() | ID único de la invitación |
+| id_organizacion | uuid | FK → organizaciones (CASCADE), NOT NULL | Organización que invita |
+| id_usuario | uuid | FK → usuarios (CASCADE), NOT NULL | Usuario invitado |
+| invitado_por | uuid | FK → usuarios (CASCADE), NOT NULL | Miembro (`owner`/`admin`) que envió la invitación |
+| rol | varchar(20) | NOT NULL, DEFAULT 'editor' | Rol propuesto: `admin` (solo `owner`) o `editor` |
+| estado | varchar(20) | NOT NULL, DEFAULT 'pendiente' | `pendiente`, `aceptada`, `rechazada` o `cancelada` |
+| creado_en | timestamptz | NOT NULL, DEFAULT now() | Fecha de envío |
+| respondido_en | timestamptz | NULL | Fecha de aceptación, rechazo o cancelación |
+
+### `eventos_organizacion`
+Campañas de esterilización, vacunación, eventos caritativos y jornadas de adopción publicadas por organizaciones aprobadas (Fase 2).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_evento | uuid | PK, DEFAULT gen_random_uuid() | ID único del evento |
+| id_organizacion | uuid | FK → organizaciones (CASCADE), NOT NULL | Organización organizadora |
+| id_usuario_autor | uuid | FK → usuarios, NOT NULL | Miembro que publicó el evento |
+| tipo | varchar(30) | NOT NULL | `esterilizacion`, `vacunacion`, `caritativo`, `adopcion`, `otro` |
+| titulo | varchar(160) | NOT NULL | Título del evento o campaña |
+| descripcion | text | NOT NULL, DEFAULT '' | Detalles del evento |
+| imagen_url | text | NOT NULL, DEFAULT '' | Afiche o foto principal |
+| fecha_inicio | timestamptz | NOT NULL | Fecha y hora de inicio |
+| fecha_fin | timestamptz | NULL | Fecha y hora de cierre |
+| es_gratuito | boolean | NOT NULL, DEFAULT true | Si la actividad es gratuita |
+| costo_referencial | numeric | NOT NULL, DEFAULT 0 | Costo solidario o referencial |
+| cupos_totales | integer | NULL | Límite de cupos si aplica |
+| url_inscripcion | text | NOT NULL, DEFAULT '' | Enlace externo de registro |
+| whatsapp_info | varchar(30) | NOT NULL, DEFAULT '' | WhatsApp de consultas |
+| direccion | varchar(250) | NOT NULL, DEFAULT '' | Dirección del evento |
+| departamento | varchar(100) | NOT NULL, DEFAULT '' | Departamento |
+| distrito | varchar(100) | NOT NULL, DEFAULT '' | Distrito |
+| latitud | numeric | NULL | Latitud |
+| longitud | numeric | NULL | Longitud |
+| ubicacion | geography(Point, 4326) | NULL | Coordenada PostGIS para el mapa |
+| estado | varchar(20) | NOT NULL, DEFAULT 'publicado' | `borrador`, `publicado`, `finalizado`, `cancelado` |
+| editado_en | timestamptz | NULL | Última fecha de edición de contenido (habilita el badge público *Editado*) |
+| creado_en | timestamptz | NOT NULL, DEFAULT now() | Fecha de creación |
+| actualizado_en | timestamptz | NOT NULL, DEFAULT now() | Última actualización |
+| eliminado | integer | NOT NULL, DEFAULT 0 | Soft delete (`0` activo, `1` eliminado) |
+
+### `historial_eventos_organizacion`
+Registro inmutable de auditoría campo por campo (`diff` `{ campo: { anterior, nuevo } }`) para transparencia pública y respaldo ante cambios de última hora (precio, fecha, ubicación o cancelación).
+
+| Campo | Tipo | Restricciones | Descripción |
+|---|---|---|---|
+| id_historial_evento | uuid | PK, DEFAULT gen_random_uuid() | ID único del registro de historial |
+| id_evento | uuid | FK → eventos_organizacion (CASCADE), NOT NULL | Evento auditado |
+| id_usuario | uuid | FK → usuarios, NOT NULL | Usuario responsable del cambio (solo visible a miembros y staff) |
+| origen | varchar(20) | NOT NULL, DEFAULT 'organizacion' | `organizacion` o `moderacion` |
+| accion | varchar(20) | NOT NULL | `creado`, `editado`, `estado` o `eliminado` |
+| cambios | jsonb | NOT NULL, DEFAULT '{}' | Mapa de cambios `{ campo: { anterior, nuevo } }` |
+| creado_en | timestamptz | NOT NULL, DEFAULT now() | Marca temporal exacta del cambio |

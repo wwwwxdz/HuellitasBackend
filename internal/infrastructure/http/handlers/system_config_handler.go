@@ -46,7 +46,7 @@ func (h *SystemConfigHandler) UpdateFacebookAutoPublish(c *gin.Context) {
 		return
 	}
 
-	usuario, err := h.userRepo.GetByID(c.Request.Context(), idUsuario.(string))
+	usuario, err := h.userRepo.GetForAuth(c.Request.Context(), idUsuario.(string))
 	if err != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": "usuario no encontrado"})
 		return

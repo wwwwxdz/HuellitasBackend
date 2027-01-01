@@ -42,13 +42,20 @@ func (uc *likeUseCase) Toggle(ctx context.Context, idUsuario, idReporte string) 
 
 	// Si el resultado es que se dio like, notificamos al autor evitando spam (deduplicado)
 	if liked {
+		activeOrg := entity.ActiveOrganizacionFromContext(ctx)
 		reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
 		if err == nil && reporte != nil && reporte.IDUsuario != idUsuario {
+			actorID := idUsuario
+			mensaje := fmt.Sprintf("le dio like a tu reporte de %s", reporte.Especie.Nombre)
+			if activeOrg != nil {
+				actorID = ""
+				mensaje = fmt.Sprintf("A %s le gustó tu reporte de %s", activeOrg.Nombre, reporte.Especie.Nombre)
+			}
 			_ = uc.notifUC.CrearNotificacionDeduplicada(ctx, CrearNotificacionInput{
 				IDUsuario:   reporte.IDUsuario,
-				IDActor:     idUsuario,
+				IDActor:     actorID,
 				Tipo:        entity.NotifTipoLike,
-				Mensaje:     fmt.Sprintf("le dio like a tu reporte de %s", reporte.Especie.Nombre),
+				Mensaje:     mensaje,
 				EntidadTipo: entity.NotifEntidadReporte,
 				IDEntidad:   idReporte,
 			}, likeNotificationCooldown)

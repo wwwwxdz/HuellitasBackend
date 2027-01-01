@@ -4,6 +4,7 @@ import (
 	"context"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -63,49 +64,33 @@ func (r *postgresUsuarioRepository) Create(ctx context.Context, usuario *entity.
 	return r.db.WithContext(ctx).Model(&entity.Usuario{}).Create(data).Error
 }
 
+// GetForAuth carga el usuario con su Rol y valida expiración de baneo sin ejecutar los conteos de perfil/denuncias.
+// Ideal para middlewares de permisos, restricciones y chequeos internos de staff.
+func (r *postgresUsuarioRepository) GetForAuth(ctx context.Context, id string) (*entity.Usuario, error) {
+	var usuario entity.Usuario
+	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "id_usuario = ?", id).Error; err != nil {
+		return nil, err
+	}
+	r.checkAndReleaseBan(ctx, &usuario)
+	return &usuario, nil
+}
+
 func (r *postgresUsuarioRepository) GetByID(ctx context.Context, id string) (*entity.Usuario, error) {
 	var usuario entity.Usuario
 	if err := r.db.WithContext(ctx).Preload("Role").First(&usuario, "id_usuario = ?", id).Error; err != nil {
 		return nil, err
 	}
 
-	var reportesCount, denunciasHechasCount, denunciasRecibidasCount int64
-	var wg sync.WaitGroup
-	wg.Add(3)
-
-	go func() {
-		defer wg.Done()
-		var c int64
-		if err := r.db.WithContext(ctx).Model(&entity.ReporteMascota{}).Where("id_usuario = ?", id).Count(&c).Error; err == nil {
-			reportesCount = c
-		}
-	}()
-
-	go func() {
-		defer wg.Done()
-		var c int64
-		if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where("id_denunciante = ?", id).Count(&c).Error; err == nil {
-			denunciasHechasCount = c
-		}
-	}()
-
-	go func() {
-		defer wg.Done()
-		var c int64
-		if err := r.db.WithContext(ctx).Model(&entity.Denuncia{}).Where(
-			"(tipo_objetivo = 'perfil' AND id_objetivo = ?) OR "+
-				"(tipo_objetivo = 'reporte' AND id_objetivo IN (SELECT id_reporte_mascota FROM reporte_mascotas WHERE id_usuario = ?)) OR "+
-				"(tipo_objetivo = 'comentario' AND id_objetivo IN (SELECT id_comentario FROM comentario_reportes WHERE id_usuario = ?))",
-			id, id, id,
-		).Count(&c).Error; err == nil {
-			denunciasRecibidasCount = c
-		}
-	}()
-
-	wg.Wait()
-	usuario.ReportesCreados = reportesCount
-	usuario.DenunciasHechas = denunciasHechasCount
-	usuario.DenunciasRecibidas = denunciasRecibidasCount
+	var stats struct {
+		ReportesCreados    int64 `gorm:"column:reportes_creados"`
+		DenunciasHechas    int64 `gorm:"column:denuncias_hechas"`
+		DenunciasRecibidas int64 `gorm:"column:denuncias_recibidas"`
+	}
+	if err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_stats_usuario(?)", id).Scan(&stats).Error; err == nil {
+		usuario.ReportesCreados = stats.ReportesCreados
+		usuario.DenunciasHechas = stats.DenunciasHechas
+		usuario.DenunciasRecibidas = stats.DenunciasRecibidas
+	}
 
 	r.checkAndReleaseBan(ctx, &usuario)
 	return &usuario, nil
@@ -150,8 +135,10 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 		EstaBaneado bool       `gorm:"column:esta_baneado"`
 		CreadoEn    time.Time  `gorm:"column:creado_en"`
 		UltimoPing  *time.Time `gorm:"column:ultimo_ping"`
-		RolNombre   string     `gorm:"column:rol_nombre"`
-		RolSlug     string     `gorm:"column:rol_slug"`
+		RolNombre     string     `gorm:"column:rol_nombre"`
+		RolSlug       string     `gorm:"column:rol_slug"`
+		DNIVerificado bool       `gorm:"column:dni_verificado"`
+		IsVerificado  bool       `gorm:"column:is_verificado"`
 	}
 
 	var startDate, endDate *time.Time
@@ -207,48 +194,27 @@ func (r *postgresUsuarioRepository) GetAll(ctx context.Context, limit, offset in
 		return []entity.Usuario{}, 0, nil
 	}
 
-	// 3. Mapear resultados
+	// 3. Mapear resultados (dni_verificado e is_verificado ya vienen en 1 solo viaje desde el SP)
 	usuarios := make([]entity.Usuario, len(results))
-	ids := make([]string, len(results))
 	total := results[0].TotalCount
 
 	for i, res := range results {
-		ids[i] = res.IDUsuario
+		verified := res.DNIVerificado || res.IsVerificado
 		usuarios[i] = entity.Usuario{
-			IDUsuario:   res.IDUsuario,
-			Nombre:      res.Nombre,
-			Email:       res.Email,
-			Telefono:    res.Telefono,
-			FotoPerfil:  res.FotoPerfil,
-			EstaBaneado: res.EstaBaneado,
-			CreadoEn:    res.CreadoEn,
-			UltimoPing:  res.UltimoPing,
+			IDUsuario:     res.IDUsuario,
+			Nombre:        res.Nombre,
+			Email:         res.Email,
+			Telefono:      res.Telefono,
+			FotoPerfil:    res.FotoPerfil,
+			EstaBaneado:   res.EstaBaneado,
+			DNIVerificado: verified,
+			IsVerificado:  verified,
+			CreadoEn:      res.CreadoEn,
+			UltimoPing:    res.UltimoPing,
 			Role: &entity.Role{
 				Nombre: res.RolNombre,
 				Slug:   res.RolSlug,
 			},
-		}
-	}
-
-	// 4. Completar estado de verificación DNI desde tabla usuarios (el SP no retorna estas columnas)
-	var verifRows []struct {
-		IDUsuario     string `gorm:"column:id_usuario"`
-		DNIVerificado bool   `gorm:"column:dni_verificado"`
-		IsVerificado  bool   `gorm:"column:is_verificado"`
-	}
-	if errVerif := r.db.WithContext(ctx).
-		Table("usuarios").
-		Select("id_usuario, dni_verificado, is_verificado").
-		Where("id_usuario IN ?", ids).
-		Scan(&verifRows).Error; errVerif == nil {
-		verifMap := make(map[string]bool, len(verifRows))
-		for _, v := range verifRows {
-			verifMap[v.IDUsuario] = v.DNIVerificado || v.IsVerificado
-		}
-		for i := range usuarios {
-			verified := verifMap[usuarios[i].IDUsuario]
-			usuarios[i].DNIVerificado = verified
-			usuarios[i].IsVerificado = verified
 		}
 	}
 
@@ -369,6 +335,15 @@ func (r *postgresUsuarioRepository) UpdateUltimoPing(ctx context.Context, id str
 	if last, ok := r.lastPingAt[id]; ok && now.Sub(last) < ultimoPingThrottle {
 		r.pingMu.Unlock()
 		return nil
+	}
+	// Evitar crecimiento indefinido del mapa cuando hay miles de sesiones sin logout explícito
+	if len(r.lastPingAt) > 2000 {
+		cutoff := now.Add(-10 * time.Minute)
+		for k, ts := range r.lastPingAt {
+			if ts.Before(cutoff) {
+				delete(r.lastPingAt, k)
+			}
+		}
 	}
 	r.lastPingAt[id] = now
 	r.pingMu.Unlock()
@@ -701,14 +676,10 @@ func (r *postgresUsuarioRepository) GetActividad(ctx context.Context, idUsuario 
 		}
 	}
 
-	// 6. Ordenar por Fecha descendente (burbuja/sort simple)
-	for i := 0; i < len(filtered); i++ {
-		for j := i + 1; j < len(filtered); j++ {
-			if filtered[i].Fecha.Before(filtered[j].Fecha) {
-				filtered[i], filtered[j] = filtered[j], filtered[i]
-			}
-		}
-	}
+	// 6. Ordenar por Fecha descendente O(N log N)
+	sort.Slice(filtered, func(i, j int) bool {
+		return filtered[i].Fecha.After(filtered[j].Fecha)
+	})
 
 	total := int64(len(filtered))
 

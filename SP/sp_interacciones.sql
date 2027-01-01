@@ -1,12 +1,25 @@
 -- ==========================================
--- 6. MÓDULO DE INTERACCIONES (LIKES Y REACCIONES)
+-- 6. MÓDULO DE INTERACCIONES (LIKES CON IDENTIDAD SEPARADA PERSONA / ORGANIZACIÓN)
 -- ==========================================
 
--- TOGGLE LIKE REPORTE: Operación atómica sin race conditions y actualización incremental O(1)
-DROP FUNCTION IF EXISTS fn_toggle_like_reporte(uuid, uuid);
+DO $$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN
+        SELECT oid::regprocedure::text AS sig
+        FROM pg_proc
+        WHERE proname IN ('fn_toggle_like_reporte', 'fn_toggle_like_comentario')
+          AND pronamespace = 'public'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig;
+    END LOOP;
+END $$;
+
+-- TOGGLE LIKE REPORTE: Atómico, separado por identidad (persona: id_organizacion IS NULL, organización: id_organizacion = p_id_organizacion)
 CREATE OR REPLACE FUNCTION fn_toggle_like_reporte(
     p_id_reporte UUID,
-    p_id_usuario UUID
+    p_id_usuario UUID,
+    p_id_organizacion UUID DEFAULT NULL
 )
 RETURNS TABLE (
     nuevo_total INT,
@@ -17,10 +30,16 @@ DECLARE
     v_inserted INT;
     v_total INT;
 BEGIN
-    -- 1. Intentar eliminar el like si ya existe (atómico)
-    DELETE FROM like_reportes
-    WHERE id_reporte_mascota = p_id_reporte
-      AND id_usuario = p_id_usuario;
+    IF p_id_organizacion IS NULL THEN
+        DELETE FROM like_reportes
+        WHERE id_reporte_mascota = p_id_reporte
+          AND id_usuario = p_id_usuario
+          AND id_organizacion IS NULL;
+    ELSE
+        DELETE FROM like_reportes
+        WHERE id_reporte_mascota = p_id_reporte
+          AND id_organizacion = p_id_organizacion;
+    END IF;
     GET DIAGNOSTICS v_deleted = ROW_COUNT;
 
     IF v_deleted > 0 THEN
@@ -33,10 +52,15 @@ BEGIN
         RETURN;
     END IF;
 
-    -- 2. Si no existía, insertar de forma idempotente ante doble clic concurrente
-    INSERT INTO like_reportes (id_reporte_mascota, id_usuario, creado_en)
-    VALUES (p_id_reporte, p_id_usuario, NOW())
-    ON CONFLICT (id_usuario, id_reporte_mascota) DO NOTHING;
+    IF p_id_organizacion IS NULL THEN
+        INSERT INTO like_reportes (id_like, id_reporte_mascota, id_usuario, id_organizacion, creado_en)
+        VALUES (gen_random_uuid(), p_id_reporte, p_id_usuario, NULL, NOW())
+        ON CONFLICT (id_usuario, id_reporte_mascota) WHERE id_organizacion IS NULL DO NOTHING;
+    ELSE
+        INSERT INTO like_reportes (id_like, id_reporte_mascota, id_usuario, id_organizacion, creado_en)
+        VALUES (gen_random_uuid(), p_id_reporte, p_id_usuario, p_id_organizacion, NOW())
+        ON CONFLICT (id_organizacion, id_reporte_mascota) WHERE id_organizacion IS NOT NULL DO NOTHING;
+    END IF;
     GET DIAGNOSTICS v_inserted = ROW_COUNT;
 
     IF v_inserted > 0 THEN
@@ -54,11 +78,11 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- TOGGLE LIKE COMENTARIO: Operación atómica sin race conditions (valida que el comentario esté activo)
-DROP FUNCTION IF EXISTS fn_toggle_like_comentario(uuid, uuid);
+-- TOGGLE LIKE COMENTARIO: Atómico, separado por identidad (persona / organización)
 CREATE OR REPLACE FUNCTION fn_toggle_like_comentario(
     p_id_comentario UUID,
-    p_id_usuario UUID
+    p_id_usuario UUID,
+    p_id_organizacion UUID DEFAULT NULL
 )
 RETURNS TABLE (
     nuevo_total INT,
@@ -76,10 +100,16 @@ BEGIN
         RAISE EXCEPTION 'COMENTARIO_NO_ENCONTRADO' USING ERRCODE = 'P0002';
     END IF;
 
-    -- 1. Intentar eliminar el like si ya existe (atómico)
-    DELETE FROM like_comentarios
-    WHERE id_comentario = p_id_comentario
-      AND id_usuario = p_id_usuario;
+    IF p_id_organizacion IS NULL THEN
+        DELETE FROM like_comentarios
+        WHERE id_comentario = p_id_comentario
+          AND id_usuario = p_id_usuario
+          AND id_organizacion IS NULL;
+    ELSE
+        DELETE FROM like_comentarios
+        WHERE id_comentario = p_id_comentario
+          AND id_organizacion = p_id_organizacion;
+    END IF;
     GET DIAGNOSTICS v_deleted = ROW_COUNT;
 
     IF v_deleted > 0 THEN
@@ -91,10 +121,15 @@ BEGIN
         RETURN;
     END IF;
 
-    -- 2. Si no existía, insertar de forma idempotente ante doble clic concurrente
-    INSERT INTO like_comentarios (id_comentario, id_usuario, creado_en)
-    VALUES (p_id_comentario, p_id_usuario, NOW())
-    ON CONFLICT (id_usuario, id_comentario) DO NOTHING;
+    IF p_id_organizacion IS NULL THEN
+        INSERT INTO like_comentarios (id_like, id_comentario, id_usuario, id_organizacion, creado_en)
+        VALUES (gen_random_uuid(), p_id_comentario, p_id_usuario, NULL, NOW())
+        ON CONFLICT (id_usuario, id_comentario) WHERE id_organizacion IS NULL DO NOTHING;
+    ELSE
+        INSERT INTO like_comentarios (id_like, id_comentario, id_usuario, id_organizacion, creado_en)
+        VALUES (gen_random_uuid(), p_id_comentario, p_id_usuario, p_id_organizacion, NOW())
+        ON CONFLICT (id_organizacion, id_comentario) WHERE id_organizacion IS NOT NULL DO NOTHING;
+    END IF;
 
     SELECT COUNT(*)::INT INTO v_total
     FROM like_comentarios

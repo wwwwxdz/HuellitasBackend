@@ -33,6 +33,10 @@ func (m *mockAuthUserRepo) GetByID(_ context.Context, id string) (*entity.Usuari
 	return nil, errors.New("not found")
 }
 
+func (m *mockAuthUserRepo) GetForAuth(ctx context.Context, id string) (*entity.Usuario, error) {
+	return m.GetByID(ctx, id)
+}
+
 func (m *mockAuthUserRepo) UpdateUltimoPing(_ context.Context, _ string) error { return nil }
 func (m *mockAuthUserRepo) ClearUltimoPing(_ context.Context, _ string) error  { return nil }
 

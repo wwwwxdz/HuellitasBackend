@@ -32,12 +32,13 @@ func (r *postgresComentarioRepository) Create(ctx context.Context, comentario *e
 	}
 
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT * FROM fn_crear_comentario(?, ?, ?, ?, ?)",
+		"SELECT * FROM fn_crear_comentario(?::uuid, ?::uuid, ?::uuid, ?::text, ?::text[], ?::uuid)",
 		comentario.IDReporteMascota,
 		comentario.IDUsuario,
 		comentario.IDComentarioPadre,
 		comentario.Contenido,
 		"{"+strings.Join(imgs, ",")+"}",
+		comentario.IDOrganizacion,
 	).Scan(&result).Error
 	if err != nil {
 		return err
@@ -73,19 +74,28 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 		IDComentarioPadre *string   `gorm:"column:id_comentario_padre"`
 		UsuarioNombre     string    `gorm:"column:usuario_nombre"`
 		UsuarioFoto       string    `gorm:"column:usuario_foto"`
+		IDOrganizacion    *string   `gorm:"column:id_organizacion"`
+		OrgNombre         string    `gorm:"column:org_nombre"`
+		OrgSlug           string    `gorm:"column:org_slug"`
+		OrgTipo           string    `gorm:"column:org_tipo"`
+		OrgLogo           string    `gorm:"column:org_logo"`
+		OrgVerificada     bool      `gorm:"column:org_verificada"`
 		Contenido         string    `gorm:"column:contenido"`
 		CreadoEn          time.Time `gorm:"column:creado_en"`
 		CalcLikes         int       `gorm:"column:calc_likes"`
 		LikedPorUsuario   bool      `gorm:"column:liked_por_usuario"`
 	}
 
+	activeOrgID := entity.ActiveOrganizacionIDFromContext(ctx)
+
 	var results []comentarioSPResult
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT * FROM fn_obtener_comentarios_reporte(?, ?, ?, ?)",
+		"SELECT * FROM fn_obtener_comentarios_reporte(?::uuid, ?::uuid, ?::int, ?::int, ?::uuid)",
 		idReporte,
 		nilIfEmpty(idUsuario),
 		limit,
 		offset,
+		nilIfEmpty(activeOrgID),
 	).Scan(&results).Error
 	if err != nil {
 		return nil, 0, err
@@ -101,10 +111,23 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 	var rootIDs []string
 
 	for _, res := range results {
+		var orgEntity *entity.Organizacion
+		if res.IDOrganizacion != nil && *res.IDOrganizacion != "" {
+			orgEntity = &entity.Organizacion{
+				IDOrganizacion: *res.IDOrganizacion,
+				Nombre:         res.OrgNombre,
+				Slug:           res.OrgSlug,
+				Tipo:           res.OrgTipo,
+				LogoURL:        res.OrgLogo,
+				Verificada:     res.OrgVerificada,
+			}
+		}
+
 		byID[res.IDComentario] = &entity.ComentarioReporte{
 			IDComentario:      res.IDComentario,
 			IDReporteMascota:  idReporte,
 			IDUsuario:         res.IDUsuario,
+			IDOrganizacion:    res.IDOrganizacion,
 			IDComentarioPadre: res.IDComentarioPadre,
 			Contenido:         res.Contenido,
 			CreadoEn:          res.CreadoEn,
@@ -115,7 +138,8 @@ func (r *postgresComentarioRepository) FindByReporte(ctx context.Context, idRepo
 				Nombre:     res.UsuarioNombre,
 				FotoPerfil: res.UsuarioFoto,
 			},
-			Respuestas: []entity.ComentarioReporte{},
+			Organizacion: orgEntity,
+			Respuestas:   []entity.ComentarioReporte{},
 		}
 
 		if res.IDComentarioPadre == nil {

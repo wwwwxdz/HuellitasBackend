@@ -14,7 +14,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, iah *handlers.IAHandler, sch *handlers.SystemConfigHandler, uph *handlers.UploadHandler, hh *handlers.HealthHandler, userRepo repository.UsuarioRepository) *gin.Engine {
+func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, ah *handlers.AuthHandler, ch *handlers.ComentarioHandler, lh *handlers.LikeHandler, lch *handlers.LikeComentarioHandler, sdh *handlers.SolicitudDesbaneoHandler, amh *handlers.AmistadHandler, chh *handlers.ChatHandler, mh *handlers.ModeracionHandler, dh *handlers.DenunciaHandler, nh *handlers.NotificacionHandler, rh *handlers.RoleHandler, eh *handlers.EspecieHandler, rzh *handlers.RazaHandler, colh *handlers.ColorHandler, tamh *handlers.TamanioHandler, pelh *handlers.PelajeHandler, loch *handlers.LocationHandler, avh *handlers.AvistamientoHandler, coleh *handlers.ColeccionHandler, orgh *handlers.OrganizacionHandler, evh *handlers.EventoHandler, iah *handlers.IAHandler, sch *handlers.SystemConfigHandler, uph *handlers.UploadHandler, hh *handlers.HealthHandler, userRepo repository.UsuarioRepository, orgRepo repository.OrganizacionRepository) *gin.Engine {
 	r := gin.Default()
 	r.RedirectTrailingSlash = false
 
@@ -56,7 +56,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			return false
 		},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With", "Access-Control-Allow-Origin", "X-Organization-ID"},
 		ExposeHeaders:    []string{"Content-Length", "X-Total-Count", "X-Page", "X-Limit", "Retry-After"},
 		AllowCredentials: true,
 		MaxAge:           12 * 3600,
@@ -78,6 +78,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 	mensajeRateLimit := middleware.RateLimitMensajes()
 	authRateLimit := middleware.RateLimitAuth()
 	authCodesRateLimit := middleware.RateLimitAuthCodes()
+	orgStrict := middleware.ResolveActiveOrganizacion(orgRepo, true)
+	orgOptional := middleware.ResolveActiveOrganizacion(orgRepo, false)
 	{
 		// Auth
 		auth := api.Group("/auth")
@@ -105,8 +107,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 
 		reportes := api.Group("/reportes")
 		{
-			reportes.POST("", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "reportes", "crear"), h.Create)
-			reportes.GET("", middleware.JWTOptional(), h.GetAll)
+			reportes.POST("", middleware.JWTAuth(), orgStrict, middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "reportes", "crear"), h.Create)
+			reportes.GET("", middleware.JWTOptional(), orgOptional, h.GetAll)
 			reportes.GET("/mapa", middleware.JWTOptional(), h.GetMapPoints)
 			reportes.GET("/stats", h.GetStats)
 			reportes.GET("/ranking", h.GetRanking)
@@ -118,13 +120,13 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			reportes.DELETE("/:id", middleware.JWTAuth(), h.Delete)
 			reportes.DELETE("/bulk", middleware.JWTAuth(), h.DeleteBulk)
 			// Comentarios
-			reportes.POST("/:id/comentarios", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Comentar)
-			reportes.GET("/:id/comentarios", middleware.JWTOptional(), ch.Listar)
-			reportes.POST("/:id/comentarios/:comentario_id/responder", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Responder)
+			reportes.POST("/:id/comentarios", middleware.JWTAuth(), orgStrict, middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Comentar)
+			reportes.GET("/:id/comentarios", middleware.JWTOptional(), orgOptional, ch.Listar)
+			reportes.POST("/:id/comentarios/:comentario_id/responder", middleware.JWTAuth(), orgStrict, middleware.CheckRestricciones(userRepo), middleware.RequierePermiso(userRepo, "comentarios", "crear"), ch.Responder)
 			reportes.DELETE("/:id/comentarios/:comentario_id", middleware.JWTAuth(), ch.Eliminar)
 			// Likes
-			reportes.POST("/:id/likes", middleware.JWTAuth(), likeRateLimit, lh.Toggle)
-			reportes.GET("/:id/likes", middleware.JWTOptional(), lh.GetLikes)
+			reportes.POST("/:id/likes", middleware.JWTAuth(), orgStrict, likeRateLimit, lh.Toggle)
+			reportes.GET("/:id/likes", middleware.JWTOptional(), orgOptional, lh.GetLikes)
 			// Compartir (reposts)
 			reportes.POST("/:id/compartir", middleware.JWTAuth(), h.Compartir)
 			reportes.DELETE("/:id/compartir", middleware.JWTAuth(), h.Descompartir)
@@ -141,8 +143,8 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		// Likes de comentarios
 		comentarios := api.Group("/comentarios")
 		{
-			comentarios.POST("/:comentario_id/likes", middleware.JWTAuth(), likeRateLimit, lch.Toggle)
-			comentarios.GET("/:comentario_id/likes", middleware.JWTOptional(), lch.GetLikes)
+			comentarios.POST("/:comentario_id/likes", middleware.JWTAuth(), orgStrict, likeRateLimit, lch.Toggle)
+			comentarios.GET("/:comentario_id/likes", middleware.JWTOptional(), orgOptional, lch.GetLikes)
 		}
 
 		usuarios := api.Group("/usuarios")
@@ -328,6 +330,39 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 			guardados.GET("", coleh.ListarGuardados)
 		}
 
+		// Organizaciones Aliadas (Veterinarias, Albergues, Colectivos)
+		organizaciones := api.Group("/organizaciones")
+		{
+			organizaciones.GET("", orgh.ListarPublicas)
+			organizaciones.POST("/solicitud", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), orgh.CrearSolicitud)
+			organizaciones.GET("/mis-organizaciones", middleware.JWTAuth(), orgh.ListarMisOrganizaciones)
+			organizaciones.GET("/invitaciones", middleware.JWTAuth(), orgh.ListarMisInvitaciones)
+			organizaciones.GET("/invitaciones/:inv_id", middleware.JWTAuth(), orgh.ObtenerInvitacion)
+			organizaciones.POST("/invitaciones/:inv_id/responder", middleware.JWTAuth(), orgh.ResponderInvitacion)
+			organizaciones.PATCH("/:id", middleware.JWTAuth(), orgh.Actualizar)
+			organizaciones.GET("/:id/miembros", middleware.JWTAuth(), orgh.ListarMiembros)
+			organizaciones.POST("/:id/miembros", middleware.JWTAuth(), orgh.AgregarMiembro)
+			organizaciones.POST("/:id/miembros/invitar", middleware.JWTAuth(), orgh.InvitarMiembro)
+			organizaciones.PATCH("/:id/miembros/:user_id", middleware.JWTAuth(), orgh.ActualizarRolMiembro)
+			organizaciones.DELETE("/:id/miembros/:user_id", middleware.JWTAuth(), orgh.EliminarMiembro)
+			organizaciones.GET("/:id/invitaciones", middleware.JWTAuth(), orgh.ListarInvitacionesOrganizacion)
+			organizaciones.DELETE("/:id/invitaciones/:inv_id", middleware.JWTAuth(), orgh.CancelarInvitacion)
+			organizaciones.POST("/:id/transferir-propiedad", middleware.JWTAuth(), orgh.TransferirPropiedad)
+			organizaciones.GET("/:id/reportes", middleware.JWTOptional(), orgOptional, h.GetByOrganizacion)
+			organizaciones.POST("/:id/eventos", middleware.JWTAuth(), middleware.CheckRestricciones(userRepo), evh.CrearEvento)
+			organizaciones.GET("/:id", middleware.JWTOptional(), orgh.ObtenerPorSlug)
+		}
+
+		// Eventos y Campañas Solidarias (Esterilización, Vacunación, Caritativos, Adopciones)
+		eventos := api.Group("/eventos")
+		{
+			eventos.GET("", middleware.JWTOptional(), evh.ListarEventos)
+			eventos.GET("/:id", middleware.JWTOptional(), evh.ObtenerPorID)
+			eventos.GET("/:id/historial", middleware.JWTOptional(), evh.ObtenerHistorial)
+			eventos.PATCH("/:id", middleware.JWTAuth(), evh.ActualizarEvento)
+			eventos.DELETE("/:id", middleware.JWTAuth(), evh.EliminarEvento)
+		}
+
 		// Inteligencia Artificial (búsqueda visual pgvector + VLM)
 		ia := api.Group("/ia")
 		ia.Use(middleware.JWTAuth())
@@ -351,6 +386,11 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		admin.Use(middleware.JWTAuth())
 		{
 			admin.GET("/stats", middleware.RequierePermiso(userRepo, "dashboard", "leer"), h.GetAdminStats)
+			admin.GET("/organizaciones", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), orgh.ListarAdmin)
+			admin.PATCH("/organizaciones/:id/revisar", middleware.RequierePermiso(userRepo, "mod_contenido", "ejecutar"), orgh.RevisarSolicitud)
+			admin.GET("/eventos", middleware.RequierePermiso(userRepo, "mod_contenido", "leer"), evh.ListarAdmin)
+			admin.PATCH("/eventos/:id/estado", middleware.RequierePermiso(userRepo, "mod_contenido", "ejecutar"), evh.AdminActualizarEstado)
+			admin.DELETE("/eventos/:id", middleware.RequierePermiso(userRepo, "mod_contenido", "ejecutar"), evh.AdminEliminar)
 		}
 	}
 

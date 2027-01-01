@@ -66,7 +66,9 @@ RETURNS TABLE (
     creado_en TIMESTAMPTZ,
     ultimo_ping TIMESTAMPTZ,
     rol_nombre TEXT,
-    rol_slug TEXT
+    rol_slug TEXT,
+    dni_verificado BOOLEAN,
+    is_verificado BOOLEAN
 ) AS $$
 DECLARE
     v_total BIGINT;
@@ -101,7 +103,9 @@ BEGIN
         u.creado_en,
         u.ultimo_ping,
         r.nombre,
-        r.slug
+        r.slug,
+        COALESCE(u.dni_verificado, false),
+        COALESCE(u.is_verificado, false)
     FROM usuarios u
     LEFT JOIN roles r ON u.id_role = r.id_role
     WHERE 
@@ -152,14 +156,40 @@ DECLARE
     v_mttr_trend numeric := 0;
     v_impacto_rescate jsonb;
 BEGIN
-    -- 1. Métricas básicas de usuarios
-    SELECT COUNT(*) INTO v_total_usuarios FROM usuarios;
-    SELECT COUNT(*) INTO v_usuarios_activos_24h FROM usuarios WHERE ultimo_ping >= (NOW() - INTERVAL '24 hours');
+    -- 1. Métricas de usuarios en 1 solo scan
+    SELECT
+        COUNT(*),
+        COUNT(*) FILTER (WHERE ultimo_ping >= (NOW() - INTERVAL '24 hours'))
+    INTO v_total_usuarios, v_usuarios_activos_24h
+    FROM usuarios;
 
-    -- 2. Métricas básicas de reportes (excluyendo eliminados)
-    SELECT COUNT(*) INTO v_total_reportes FROM reporte_mascotas WHERE eliminado = 0;
-    SELECT COUNT(*) INTO v_reportes_hoy FROM reporte_mascotas WHERE creado_en >= NOW()::date AND eliminado = 0;
-    SELECT COUNT(*) INTO v_mascotas_reunidas FROM reporte_mascotas WHERE estado = 4 AND eliminado = 0; -- 4 = reunido
+    -- 2. Métricas de reportes, estados y periodos 30d/60d en 1 solo scan sobre reporte_mascotas
+    SELECT
+        COUNT(*),
+        COUNT(*) FILTER (WHERE creado_en >= NOW()::date),
+        COUNT(*) FILTER (WHERE estado = 4),
+        jsonb_build_object(
+            'encontrados', COUNT(*) FILTER (WHERE estado = 1),
+            'perdidos',    COUNT(*) FILTER (WHERE estado = 2),
+            'avistados',   COUNT(*) FILTER (WHERE estado = 3),
+            'reunidos',    COUNT(*) FILTER (WHERE estado = 4),
+            'adopciones',  COUNT(*) FILTER (WHERE estado = 5)
+        ),
+        COUNT(*) FILTER (WHERE creado_en >= (NOW() - INTERVAL '30 days')),
+        COUNT(*) FILTER (WHERE creado_en >= (NOW() - INTERVAL '60 days') AND creado_en < (NOW() - INTERVAL '30 days')),
+        COUNT(*) FILTER (WHERE estado = 4 AND actualizado_en >= (NOW() - INTERVAL '30 days')),
+        COUNT(*) FILTER (WHERE estado = 4 AND actualizado_en >= (NOW() - INTERVAL '60 days') AND actualizado_en < (NOW() - INTERVAL '30 days'))
+    INTO
+        v_total_reportes,
+        v_reportes_hoy,
+        v_mascotas_reunidas,
+        v_reportes_por_estado,
+        v_rep_30d,
+        v_rep_prev30d,
+        v_reu_30d,
+        v_reu_prev30d
+    FROM reporte_mascotas
+    WHERE eliminado = 0;
 
     -- 3. Especies más reportadas (agrupamiento dinámico)
     SELECT jsonb_object_agg(e.nombre, t.total) INTO v_especies_populares
@@ -171,40 +201,12 @@ BEGIN
     ) t
     JOIN especies e ON e.id_especie = t.id_especie;
 
-    -- 4. Reportes agrupados por estado
-    -- 1=encontrado, 2=perdido, 3=avistado, 4=reunido, 5=adopcion
-    SELECT jsonb_build_object(
-        'encontrados', COALESCE(SUM(CASE WHEN estado = 1 THEN 1 ELSE 0 END), 0),
-        'perdidos', COALESCE(SUM(CASE WHEN estado = 2 THEN 1 ELSE 0 END), 0),
-        'avistados', COALESCE(SUM(CASE WHEN estado = 3 THEN 1 ELSE 0 END), 0),
-        'reunidos', COALESCE(SUM(CASE WHEN estado = 4 THEN 1 ELSE 0 END), 0),
-        'adopciones', COALESCE(SUM(CASE WHEN estado = 5 THEN 1 ELSE 0 END), 0)
-    ) INTO v_reportes_por_estado
-    FROM reporte_mascotas
-    WHERE eliminado = 0;
-
-    -- 5. Impacto y Rescate (Últimos 30 días vs 30 días previos)
-    SELECT COUNT(*) INTO v_rep_30d 
-    FROM reporte_mascotas 
-    WHERE eliminado = 0 AND creado_en >= (NOW() - INTERVAL '30 days');
-
-    SELECT COUNT(*) INTO v_rep_prev30d 
-    FROM reporte_mascotas 
-    WHERE eliminado = 0 AND creado_en >= (NOW() - INTERVAL '60 days') AND creado_en < (NOW() - INTERVAL '30 days');
-
+    -- 4. Tendencias 30d vs 30d previos
     IF v_rep_prev30d > 0 THEN
         v_rep_trend := ROUND(((v_rep_30d - v_rep_prev30d)::numeric / v_rep_prev30d) * 100.0, 1);
     ELSE
         v_rep_trend := 0;
     END IF;
-
-    SELECT COUNT(*) INTO v_reu_30d 
-    FROM reporte_mascotas 
-    WHERE estado = 4 AND eliminado = 0 AND actualizado_en >= (NOW() - INTERVAL '30 days');
-
-    SELECT COUNT(*) INTO v_reu_prev30d 
-    FROM reporte_mascotas 
-    WHERE estado = 4 AND eliminado = 0 AND actualizado_en >= (NOW() - INTERVAL '60 days') AND actualizado_en < (NOW() - INTERVAL '30 days');
 
     IF v_reu_prev30d > 0 THEN
         v_reu_trend := ROUND(((v_reu_30d - v_reu_prev30d)::numeric / v_reu_prev30d) * 100.0, 1);
@@ -272,6 +274,34 @@ BEGIN
     );
 
     RETURN v_resultado;
+END;
+$$ LANGUAGE plpgsql;
+
+-- STATS DE USUARIO: Consolida los 3 conteos de perfil/admin en 1 solo viaje (antes eran 3 goroutines por cada GetByID)
+DROP FUNCTION IF EXISTS fn_obtener_stats_usuario(uuid);
+CREATE OR REPLACE FUNCTION fn_obtener_stats_usuario(p_id_usuario UUID)
+RETURNS TABLE (
+    reportes_creados BIGINT,
+    denuncias_hechas BIGINT,
+    denuncias_recibidas BIGINT
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT
+        (SELECT COUNT(*) FROM reporte_mascotas WHERE id_usuario = p_id_usuario) AS reportes_creados,
+        (SELECT COUNT(*) FROM denuncia WHERE id_denunciante = p_id_usuario) AS denuncias_hechas,
+        (
+            SELECT COUNT(*) FROM denuncia d
+            WHERE (d.tipo_objetivo = 'perfil' AND d.id_objetivo = p_id_usuario)
+               OR (d.tipo_objetivo = 'reporte' AND EXISTS (
+                    SELECT 1 FROM reporte_mascotas rm
+                    WHERE rm.id_reporte_mascota = d.id_objetivo AND rm.id_usuario = p_id_usuario
+               ))
+               OR (d.tipo_objetivo = 'comentario' AND EXISTS (
+                    SELECT 1 FROM comentario_reportes cr
+                    WHERE cr.id_comentario = d.id_objetivo AND cr.id_usuario = p_id_usuario
+               ))
+        ) AS denuncias_recibidas;
 END;
 $$ LANGUAGE plpgsql;
 

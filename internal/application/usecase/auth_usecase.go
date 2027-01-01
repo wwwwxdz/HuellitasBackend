@@ -378,7 +378,7 @@ func (uc *authUseCase) RefreshSession(ctx context.Context, rawRefreshToken strin
 	// Rotación: invalidar el refresh token usado (un solo uso)
 	_ = uc.refreshRepo.RevokeByHash(ctx, hash)
 
-	usuario, err := uc.repo.GetByID(ctx, stored.IDUsuario)
+	usuario, err := uc.repo.GetForAuth(ctx, stored.IDUsuario)
 	if err != nil || usuario == nil {
 		return nil, ErrRefreshTokenInvalido
 	}

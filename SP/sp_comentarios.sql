@@ -1,17 +1,29 @@
 -- ==========================================
--- 5. MÓDULO DE COMENTARIOS
+-- 5. MÓDULO DE COMENTARIOS (CON SOPORTE DE ACTOR ORGANIZACIÓN)
 -- ==========================================
 
 -- OBTENER COMENTARIOS: Pagina comentarios raíz (DESC) e incluye todo su árbol de respuestas (ASC)
--- Optimizado con CTE agregada de likes (evita subconsultas correlacionadas por fila) y protección contra ciclos.
-DROP FUNCTION IF EXISTS fn_obtener_comentarios_reporte(uuid, uuid, integer, integer);
-DROP FUNCTION IF EXISTS fn_obtener_comentarios_reporte(uuid, uuid);
+-- Incluye datos opcionales de organización (cuando se comentó en nombre de una página aliada)
+-- y evalúa liked_por_usuario según la identidad activa (persona u organización).
+DO $$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN
+        SELECT oid::regprocedure::text AS sig
+        FROM pg_proc
+        WHERE proname = 'fn_obtener_comentarios_reporte'
+          AND pronamespace = 'public'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig;
+    END LOOP;
+END $$;
 
 CREATE OR REPLACE FUNCTION fn_obtener_comentarios_reporte(
     p_id_reporte UUID,
     p_id_usuario_actual UUID,
     p_limit INT DEFAULT 20,
-    p_offset INT DEFAULT 0
+    p_offset INT DEFAULT 0,
+    p_id_org_actual UUID DEFAULT NULL
 )
 RETURNS TABLE (
     total_count BIGINT,
@@ -20,6 +32,12 @@ RETURNS TABLE (
     id_comentario_padre UUID,
     usuario_nombre TEXT,
     usuario_foto TEXT,
+    id_organizacion UUID,
+    org_nombre TEXT,
+    org_slug TEXT,
+    org_tipo TEXT,
+    org_logo TEXT,
+    org_verificada BOOLEAN,
     contenido TEXT,
     creado_en TIMESTAMPTZ,
     calc_likes INT,
@@ -29,7 +47,6 @@ RETURNS TABLE (
 DECLARE
     v_total BIGINT;
 BEGIN
-    -- Total de comentarios raíz activos (para paginación real del hilo)
     SELECT COUNT(*) INTO v_total
     FROM comentario_reportes cr
     WHERE cr.id_reporte_mascota = p_id_reporte
@@ -50,6 +67,7 @@ BEGIN
         SELECT
             cr.id_comentario,
             cr.id_usuario,
+            cr.id_organizacion,
             cr.id_comentario_padre,
             cr.contenido,
             cr.creado_en,
@@ -63,6 +81,7 @@ BEGIN
         SELECT
             hijo.id_comentario,
             hijo.id_usuario,
+            hijo.id_organizacion,
             hijo.id_comentario_padre,
             hijo.contenido,
             hijo.creado_en,
@@ -78,7 +97,13 @@ BEGIN
         SELECT
             lc.id_comentario,
             COUNT(*)::INT AS total_likes,
-            COALESCE(BOOL_OR(p_id_usuario_actual IS NOT NULL AND lc.id_usuario = p_id_usuario_actual), false) AS liked
+            COALESCE(BOOL_OR(
+                CASE
+                    WHEN p_id_org_actual IS NOT NULL THEN lc.id_organizacion = p_id_org_actual
+                    WHEN p_id_usuario_actual IS NOT NULL THEN lc.id_usuario = p_id_usuario_actual AND lc.id_organizacion IS NULL
+                    ELSE false
+                END
+            ), false) AS liked
         FROM like_comentarios lc
         WHERE lc.id_comentario IN (SELECT h2.id_comentario FROM hilo h2)
         GROUP BY lc.id_comentario
@@ -90,12 +115,19 @@ BEGIN
         h.id_comentario_padre,
         COALESCE(u.nombre, '')::TEXT,
         COALESCE(u.foto_perfil, '')::TEXT,
+        h.id_organizacion,
+        COALESCE(o.nombre, '')::TEXT,
+        COALESCE(o.slug, '')::TEXT,
+        COALESCE(o.tipo, '')::TEXT,
+        COALESCE(o.logo_url, '')::TEXT,
+        COALESCE(o.verificada, false),
         h.contenido,
         h.creado_en,
         COALESCE(la.total_likes, 0),
         COALESCE(la.liked, false)
     FROM hilo h
     JOIN usuarios u ON h.id_usuario = u.id_usuario
+    LEFT JOIN organizaciones o ON h.id_organizacion = o.id_organizacion
     LEFT JOIN likes_agg la ON la.id_comentario = h.id_comentario
     ORDER BY
         (h.id_comentario_padre IS NOT NULL) ASC,
@@ -104,14 +136,27 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- CREAR COMENTARIO: Inserta, actualiza contador incremental O(1) y retorna data completa
-DROP FUNCTION IF EXISTS fn_crear_comentario(uuid, uuid, uuid, text, text[]);
+-- CREAR COMENTARIO: Inserta (opcionalmente en nombre de una organización), actualiza contador O(1) y retorna data completa
+DO $$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN
+        SELECT oid::regprocedure::text AS sig
+        FROM pg_proc
+        WHERE proname = 'fn_crear_comentario'
+          AND pronamespace = 'public'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig;
+    END LOOP;
+END $$;
+
 CREATE OR REPLACE FUNCTION fn_crear_comentario(
     p_id_reporte UUID,
     p_id_usuario UUID,
     p_id_padre UUID,
     p_contenido TEXT,
-    p_imagenes TEXT[] DEFAULT ARRAY[]::TEXT[]
+    p_imagenes TEXT[] DEFAULT ARRAY[]::TEXT[],
+    p_id_organizacion UUID DEFAULT NULL
 )
 RETURNS TABLE (
     id_comentario UUID,
@@ -128,8 +173,8 @@ DECLARE
 BEGIN
     SELECT nombre, foto_perfil INTO v_nombre, v_foto FROM usuarios WHERE id_usuario = p_id_usuario;
 
-    INSERT INTO comentario_reportes (id_comentario, id_reporte_mascota, id_usuario, id_comentario_padre, contenido, creado_en, actualizado_en, esta_eliminado)
-    VALUES (v_id_comentario, p_id_reporte, p_id_usuario, p_id_padre, p_contenido, v_creado_en, v_creado_en, false);
+    INSERT INTO comentario_reportes (id_comentario, id_reporte_mascota, id_usuario, id_organizacion, id_comentario_padre, contenido, creado_en, actualizado_en, esta_eliminado)
+    VALUES (v_id_comentario, p_id_reporte, p_id_usuario, p_id_organizacion, p_id_padre, p_contenido, v_creado_en, v_creado_en, false);
 
     IF p_imagenes IS NOT NULL AND array_length(p_imagenes, 1) > 0 THEN
         FOREACH v_img IN ARRAY p_imagenes LOOP

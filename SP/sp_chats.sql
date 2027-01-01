@@ -42,8 +42,10 @@ RETURNS TABLE (
     creado_en TIMESTAMPTZ,
     u1_nombre TEXT,
     u1_foto TEXT,
+    u1_ultimo_ping TIMESTAMPTZ,
     u2_nombre TEXT,
-    u2_foto TEXT
+    u2_foto TEXT,
+    u2_ultimo_ping TIMESTAMPTZ
 ) AS $$
 DECLARE
     v_id_chat UUID;
@@ -70,8 +72,8 @@ BEGIN
     RETURN QUERY
     SELECT
         c.id_chat, c.id_usuario_uno, c.id_usuario_dos, c.creado_en,
-        u1.nombre::TEXT AS u1_nombre, u1.foto_perfil::TEXT AS u1_foto,
-        u2.nombre::TEXT AS u2_nombre, u2.foto_perfil::TEXT AS u2_foto
+        u1.nombre::TEXT AS u1_nombre, u1.foto_perfil::TEXT AS u1_foto, u1.ultimo_ping AS u1_ultimo_ping,
+        u2.nombre::TEXT AS u2_nombre, u2.foto_perfil::TEXT AS u2_foto, u2.ultimo_ping AS u2_ultimo_ping
     FROM chats c
     JOIN usuarios u1 ON c.id_usuario_uno = u1.id_usuario
     JOIN usuarios u2 ON c.id_usuario_dos = u2.id_usuario

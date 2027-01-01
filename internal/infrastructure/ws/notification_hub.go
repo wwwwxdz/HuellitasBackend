@@ -101,7 +101,12 @@ func (h *NotificationHub) Register(c *NotifClient) {
 	h.mu.Unlock()
 
 	if repo != nil {
-		_ = repo.UpdateUltimoPing(context.Background(), c.IDUsuario)
+		uid := c.IDUsuario
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = repo.UpdateUltimoPing(ctx, uid)
+		}()
 	}
 }
 
@@ -125,7 +130,12 @@ func (h *NotificationHub) Unregister(c *NotifClient) {
 
 	// Solo marcar offline si tampoco tiene sesiones activas en ChatHub
 	if isLast && repo != nil && !GetChatHub().IsUserConnected(c.IDUsuario) {
-		_ = repo.ClearUltimoPing(context.Background(), c.IDUsuario)
+		uid := c.IDUsuario
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = repo.ClearUltimoPing(ctx, uid)
+		}()
 	}
 }
 

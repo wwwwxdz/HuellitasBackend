@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"strings"
 
@@ -22,10 +23,13 @@ func (r *postgresLikeComentarioRepository) Toggle(ctx context.Context, idUsuario
 		EstaLikeado bool  `gorm:"column:esta_likeado"`
 	}
 
+	activeOrgID := entity.ActiveOrganizacionIDFromContext(ctx)
+
 	err := r.db.WithContext(ctx).Raw(
-		"SELECT nuevo_total, esta_likeado FROM public.fn_toggle_like_comentario(?, ?)",
+		"SELECT nuevo_total, esta_likeado FROM public.fn_toggle_like_comentario(?::uuid, ?::uuid, ?::uuid)",
 		idComentario,
 		idUsuario,
+		nilIfEmpty(activeOrgID),
 	).Scan(&result).Error
 	if err != nil {
 		if strings.Contains(err.Error(), "COMENTARIO_NO_ENCONTRADO") {
@@ -37,9 +41,10 @@ func (r *postgresLikeComentarioRepository) Toggle(ctx context.Context, idUsuario
 	return result.EstaLikeado, result.NuevoTotal, nil
 }
 
-// GetEstado obtiene el total de likes del comentario y si el usuario dio like en una sola consulta.
+// GetEstado obtiene el total de likes del comentario y si la identidad activa dio like en una sola consulta.
 func (r *postgresLikeComentarioRepository) GetEstado(ctx context.Context, idComentario, idUsuario string) (int64, bool, error) {
-	if idUsuario == "" {
+	activeOrgID := entity.ActiveOrganizacionIDFromContext(ctx)
+	if idUsuario == "" && activeOrgID == "" {
 		total, err := r.Count(ctx, idComentario)
 		return total, false, err
 	}
@@ -49,11 +54,20 @@ func (r *postgresLikeComentarioRepository) GetEstado(ctx context.Context, idCome
 		Liked bool  `gorm:"column:liked"`
 	}
 
-	err := r.db.WithContext(ctx).Raw(`
-		SELECT
-			(SELECT COUNT(*) FROM like_comentarios WHERE id_comentario = ?) AS total,
-			EXISTS(SELECT 1 FROM like_comentarios WHERE id_comentario = ? AND id_usuario = ?) AS liked
-	`, idComentario, idComentario, idUsuario).Scan(&res).Error
+	var err error
+	if activeOrgID != "" {
+		err = r.db.WithContext(ctx).Raw(`
+			SELECT
+				(SELECT COUNT(*) FROM like_comentarios WHERE id_comentario = ?) AS total,
+				EXISTS(SELECT 1 FROM like_comentarios WHERE id_comentario = ? AND id_organizacion = ?) AS liked
+		`, idComentario, idComentario, activeOrgID).Scan(&res).Error
+	} else {
+		err = r.db.WithContext(ctx).Raw(`
+			SELECT
+				(SELECT COUNT(*) FROM like_comentarios WHERE id_comentario = ?) AS total,
+				EXISTS(SELECT 1 FROM like_comentarios WHERE id_comentario = ? AND id_usuario = ? AND id_organizacion IS NULL) AS liked
+		`, idComentario, idComentario, idUsuario).Scan(&res).Error
+	}
 
 	return res.Total, res.Liked, err
 }

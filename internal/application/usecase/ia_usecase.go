@@ -188,7 +188,7 @@ func (uc *iaUseCase) CompararMascota(ctx context.Context, input CompararMascotaI
 
 	// 1. Verificar cuota (admin y moderador tienen bypass de límite)
 	esStaff := false
-	if u, err := uc.usuarioRepo.GetByID(ctx, input.IDUsuario); err == nil && u != nil && u.Role != nil {
+	if u, err := uc.usuarioRepo.GetForAuth(ctx, input.IDUsuario); err == nil && u != nil && u.Role != nil {
 		slug := strings.ToLower(u.Role.Slug)
 		esStaff = slug == "admin" || slug == "moderator"
 	}

@@ -21,14 +21,16 @@ func NewPostgresChatRepository(db *gorm.DB) repository.ChatRepository {
 // Normaliza el orden de los IDs para evitar duplicados (A-B == B-A).
 func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos string) (*entity.Chat, error) {
 	var result struct {
-		IDChat       string    `gorm:"column:id_chat"`
-		IDUsuarioUno string    `gorm:"column:id_usuario_uno"`
-		IDUsuarioDos string    `gorm:"column:id_usuario_dos"`
-		CreadoEn     time.Time `gorm:"column:creado_en"`
-		U1Nombre     string    `gorm:"column:u1_nombre"`
-		U1Foto       *string   `gorm:"column:u1_foto"`
-		U2Nombre     string    `gorm:"column:u2_nombre"`
-		U2Foto       *string   `gorm:"column:u2_foto"`
+		IDChat       string     `gorm:"column:id_chat"`
+		IDUsuarioUno string     `gorm:"column:id_usuario_uno"`
+		IDUsuarioDos string     `gorm:"column:id_usuario_dos"`
+		CreadoEn     time.Time  `gorm:"column:creado_en"`
+		U1Nombre     string     `gorm:"column:u1_nombre"`
+		U1Foto       *string    `gorm:"column:u1_foto"`
+		U1UltimoPing *time.Time `gorm:"column:u1_ultimo_ping"`
+		U2Nombre     string     `gorm:"column:u2_nombre"`
+		U2Foto       *string    `gorm:"column:u2_foto"`
+		U2UltimoPing *time.Time `gorm:"column:u2_ultimo_ping"`
 	}
 
 	err := r.db.WithContext(ctx).Raw("SELECT * FROM fn_obtener_o_crear_chat(?, ?)", idUno, idDos).Scan(&result).Error
@@ -45,6 +47,7 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 		u2Foto = *result.U2Foto
 	}
 
+	threshold := time.Now().Add(-90 * time.Second)
 	chat := &entity.Chat{
 		IDChat:       result.IDChat,
 		IDUsuarioUno: result.IDUsuarioUno,
@@ -54,31 +57,16 @@ func (r *postgresChatRepository) CrearOObtener(ctx context.Context, idUno, idDos
 			IDUsuario:  result.IDUsuarioUno,
 			Nombre:     result.U1Nombre,
 			FotoPerfil: u1Foto,
+			UltimoPing: result.U1UltimoPing,
+			Activo:     result.U1UltimoPing != nil && result.U1UltimoPing.After(threshold),
 		},
 		UsuarioDos: entity.Usuario{
 			IDUsuario:  result.IDUsuarioDos,
 			Nombre:     result.U2Nombre,
 			FotoPerfil: u2Foto,
+			UltimoPing: result.U2UltimoPing,
+			Activo:     result.U2UltimoPing != nil && result.U2UltimoPing.After(threshold),
 		},
-	}
-
-	// Completar estado online (ultimo_ping) de ambos participantes
-	var pings []struct {
-		IDUsuario  string     `gorm:"column:id_usuario"`
-		UltimoPing *time.Time `gorm:"column:ultimo_ping"`
-	}
-	if errPing := r.db.WithContext(ctx).
-		Table("usuarios").
-		Select("id_usuario, ultimo_ping").
-		Where("id_usuario IN ?", []string{result.IDUsuarioUno, result.IDUsuarioDos}).
-		Scan(&pings).Error; errPing == nil {
-		for _, p := range pings {
-			if p.IDUsuario == chat.UsuarioUno.IDUsuario {
-				chat.UsuarioUno.UltimoPing = p.UltimoPing
-			} else if p.IDUsuario == chat.UsuarioDos.IDUsuario {
-				chat.UsuarioDos.UltimoPing = p.UltimoPing
-			}
-		}
 	}
 
 	return chat, nil

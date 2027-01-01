@@ -105,6 +105,11 @@ func (h *ReporteMascotaHandler) Create(c *gin.Context) {
 		MontoRecompensa:           req.MontoRecompensa,
 	}
 
+	if activeOrg := entity.ActiveOrganizacionFromContext(c.Request.Context()); activeOrg != nil {
+		orgID := activeOrg.IDOrganizacion
+		reporte.IDOrganizacion = &orgID
+	}
+
 	if req.Latitud != 0 && req.Longitud != 0 {
 		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
 	}
@@ -183,6 +188,7 @@ func (h *ReporteMascotaHandler) GetAll(c *gin.Context) {
 		IDEspecie:       c.Query("id_especie"),
 		IDRaza:          c.Query("id_raza"),
 		IDUsuario:       c.Query("id_usuario"),
+		IDOrganizacion:  c.Query("id_organizacion"),
 		IDUsuarioActual: idUsuarioActual,
 		StartDate:       c.Query("start_date"),
 		EndDate:         c.Query("end_date"),
@@ -288,6 +294,11 @@ func (h *ReporteMascotaHandler) Update(c *gin.Context) {
 		MontoRecompensa:           req.MontoRecompensa,
 	}
 
+	if activeOrg := entity.ActiveOrganizacionFromContext(c.Request.Context()); activeOrg != nil {
+		orgID := activeOrg.IDOrganizacion
+		reporte.IDOrganizacion = &orgID
+	}
+
 	if req.Latitud != 0 && req.Longitud != 0 {
 		reporte.Ubicacion = &entity.Point{Lat: req.Latitud, Lng: req.Longitud}
 	}
@@ -353,6 +364,68 @@ func (h *ReporteMascotaHandler) GetByUsuario(c *gin.Context) {
 
 	filtros := repository.ReporteFiltros{
 		IDUsuario:       idUsuario,
+		IDUsuarioActual: idUsuarioActual,
+		Page:            page,
+		Limit:           limit,
+	}
+
+	reportes, total, err := h.useCase.GetAll(c.Request.Context(), filtros)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	var data interface{}
+	switch c.Query("view") {
+	case "card":
+		data = dto.ToReporteMascotaCardDTOList(reportes)
+	case "feed":
+		data = dto.ToReporteMascotaFeedDTOList(reportes)
+	default:
+		data = dto.ToReporteMascotaSimplificadoDTOList(reportes)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data":     data,
+		"total":    total,
+		"page":     page,
+		"limit":    limit,
+		"has_more": int64(page*limit) < total,
+	})
+}
+
+// GetByOrganizacion godoc
+// @Summary      Reportes y adopciones publicados por una organización aliada
+// @Description  Lista los reportes/adopciones publicados actuando como una organización específica (?estado=5&view=card|feed)
+// @Tags         organizaciones
+// @Produce      json
+// @Param        id      path      string  true   "ID de la organización"
+// @Param        estado  query     int     false  "Estado del reporte (ej. 5 para adopciones)"
+// @Param        page    query     int     false  "Número de página"
+// @Param        limit   query     int     false  "Límite por página"
+// @Param        view    query     string  false  "Formato de respuesta: card | feed"
+// @Success      200     {object}  map[string]interface{}
+// @Router       /api/v1/organizaciones/{id}/reportes [get]
+func (h *ReporteMascotaHandler) GetByOrganizacion(c *gin.Context) {
+	idOrg := c.Param("id")
+	if _, err := uuid.Parse(idOrg); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de organización inválido"})
+		return
+	}
+	estado, _ := strconv.Atoi(c.Query("estado"))
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "12"))
+
+	idUsuarioActual := c.Query("id_usuario_actual")
+	if idUsuarioActual == "" {
+		if val, exists := c.Get("id_usuario"); exists {
+			idUsuarioActual, _ = val.(string)
+		}
+	}
+
+	filtros := repository.ReporteFiltros{
+		IDOrganizacion:  idOrg,
+		Estado:          estado,
 		IDUsuarioActual: idUsuarioActual,
 		Page:            page,
 		Limit:           limit,

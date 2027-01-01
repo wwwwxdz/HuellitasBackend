@@ -75,7 +75,8 @@ BEGIN
             rm.provincia,
             rm.distrito,
             rm.direccion,
-            COALESCE(rm.total_likes, 0)::INT as total_likes
+            COALESCE(rm.total_likes, 0)::INT as total_likes,
+            COALESCE(rm.total_comentarios, 0)::INT as total_comentarios
         FROM reporte_mascotas rm
         WHERE rm.eliminado = 0
         
@@ -100,79 +101,93 @@ BEGIN
             rm.provincia,
             rm.distrito,
             rm.direccion,
-            COALESCE(rm.total_likes, 0)::INT as total_likes
+            COALESCE(rm.total_likes, 0)::INT as total_likes,
+            COALESCE(rm.total_comentarios, 0)::INT as total_comentarios
         FROM compartido_reportes c
         JOIN reporte_mascotas rm ON rm.id_reporte_mascota = c.id_reporte_mascota
         JOIN usuarios u ON u.id_usuario = c.id_usuario
         WHERE rm.eliminado = 0
+    ),
+    -- Paginamos ANTES de evaluar EXISTS(like_reportes) para no correr subqueries sobre miles de filas descartadas
+    pagina AS (
+        SELECT
+            f.id_reporte_mascota,
+            CASE 
+                WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL THEN 
+                    ST_Distance(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography)
+                ELSE 0.0
+            END as distancia_metros,
+            f.total_likes as calc_likes,
+            f.total_comentarios as calc_comentarios,
+            f.compartido_por_id,
+            f.compartido_por_nombre,
+            f.creado_en_feed,
+            COUNT(*) OVER() as total_count
+        FROM items_feed f
+        WHERE f.esta_archivado = false
+        -- Si es perfil de usuario (p_id_autor), se muestran sus posts creados y los que compartió
+        AND (p_id_autor IS NULL OR f.id_autor_original = p_id_autor OR f.compartido_por_id = p_id_autor)
+        -- Excluir compartidos del usuario actual si estamos viendo el feed general (p_id_autor IS NULL)
+        AND (
+            p_id_autor IS NOT NULL
+            OR p_id_usuario_actual IS NULL
+            OR f.compartido_por_id IS NULL
+            OR (
+                f.compartido_por_id <> p_id_usuario_actual
+                AND f.id_autor_original <> p_id_usuario_actual
+            )
+        )
+        AND (p_search IS NULL OR f.nombre ILIKE '%' || p_search || '%' OR f.descripcion ILIKE '%' || p_search || '%')
+        AND (
+            p_estado IS NULL 
+            OR p_estado = 0 
+            OR f.estado = p_estado 
+            OR (p_estado = 4 AND f.reunido_en IS NOT NULL)
+            OR (p_estado = 2 AND f.estado = 3) 
+            OR (p_estado = 3 AND f.estado = 2)
+        )
+        AND (p_id_especie IS NULL OR f.id_especie = p_id_especie)
+        AND (p_id_raza IS NULL OR f.id_raza = p_id_raza)
+        AND (p_start_date IS NULL OR f.creado_en_feed::DATE >= p_start_date)
+        AND (p_end_date IS NULL OR f.creado_en_feed::DATE <= p_end_date)
+        AND (v_depto IS NULL OR translate(lower(COALESCE(f.departamento, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_depto || '%')
+        AND (v_prov IS NULL OR translate(lower(COALESCE(f.provincia, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_prov || '%')
+        AND (v_dist IS NULL OR translate(lower(COALESCE(f.distrito, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_dist || '%')
+        AND (
+            v_ubicacion IS NULL
+            OR translate(lower(COALESCE(f.departamento, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+            OR translate(lower(COALESCE(f.provincia, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+            OR translate(lower(COALESCE(f.distrito, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+            OR translate(lower(COALESCE(f.direccion, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
+        )
+        AND (
+            (p_lat IS NULL OR p_lng IS NULL OR p_radio_metros IS NULL) 
+            OR 
+            ST_DWithin(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_radio_metros)
+        )
+        ORDER BY 
+            -- Prioridad 1: si hay geo-filtro activo, ordenar por distancia primero
+            CASE WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND p_radio_metros IS NOT NULL THEN distancia_metros ELSE NULL END ASC NULLS LAST,
+            -- Prioridad 2: orden por fecha según el parámetro del usuario
+            CASE WHEN p_order_by = 'asc'  THEN f.creado_en_feed END ASC,
+            CASE WHEN p_order_by = 'desc' THEN f.creado_en_feed END DESC
+        LIMIT p_limit OFFSET p_offset
     )
     SELECT 
-        f.id_reporte_mascota,
-        CASE 
-            WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL THEN 
-                ST_Distance(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography)
-            ELSE 0.0
-        END as distancia_metros,
-        f.total_likes as calc_likes,
-        (SELECT COUNT(*)::INT FROM comentario_reportes cr WHERE cr.id_reporte_mascota = f.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios,
+        p.id_reporte_mascota,
+        p.distancia_metros,
+        p.calc_likes,
+        p.calc_comentarios,
         CASE 
             WHEN p_id_usuario_actual IS NOT NULL THEN 
-                EXISTS(SELECT 1 FROM like_reportes lr WHERE lr.id_reporte_mascota = f.id_reporte_mascota AND lr.id_usuario = p_id_usuario_actual)
+                EXISTS(SELECT 1 FROM like_reportes lr WHERE lr.id_reporte_mascota = p.id_reporte_mascota AND lr.id_usuario = p_id_usuario_actual AND lr.id_organizacion IS NULL)
             ELSE false
         END as liked_por_usuario,
-        f.compartido_por_id,
-        f.compartido_por_nombre,
-        f.creado_en_feed,
-        COUNT(*) OVER() as total_count
-    FROM items_feed f
-    WHERE f.esta_archivado = false
-    -- Si es perfil de usuario (p_id_autor), se muestran sus posts creados y los que compartió
-    AND (p_id_autor IS NULL OR f.id_autor_original = p_id_autor OR f.compartido_por_id = p_id_autor)
-    -- Excluir compartidos del usuario actual si estamos viendo el feed general (p_id_autor IS NULL)
-    AND (
-        p_id_autor IS NOT NULL
-        OR p_id_usuario_actual IS NULL
-        OR f.compartido_por_id IS NULL
-        OR (
-            f.compartido_por_id <> p_id_usuario_actual
-            AND f.id_autor_original <> p_id_usuario_actual
-        )
-    )
-    AND (p_search IS NULL OR f.nombre ILIKE '%' || p_search || '%' OR f.descripcion ILIKE '%' || p_search || '%')
-    AND (
-        p_estado IS NULL 
-        OR p_estado = 0 
-        OR f.estado = p_estado 
-        OR (p_estado = 4 AND f.reunido_en IS NOT NULL)
-        OR (p_estado = 2 AND f.estado = 3) 
-        OR (p_estado = 3 AND f.estado = 2)
-    )
-    AND (p_id_especie IS NULL OR f.id_especie = p_id_especie)
-    AND (p_id_raza IS NULL OR f.id_raza = p_id_raza)
-    AND (p_start_date IS NULL OR f.creado_en_feed::DATE >= p_start_date)
-    AND (p_end_date IS NULL OR f.creado_en_feed::DATE <= p_end_date)
-    AND (v_depto IS NULL OR translate(lower(COALESCE(f.departamento, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_depto || '%')
-    AND (v_prov IS NULL OR translate(lower(COALESCE(f.provincia, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_prov || '%')
-    AND (v_dist IS NULL OR translate(lower(COALESCE(f.distrito, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_dist || '%')
-    AND (
-        v_ubicacion IS NULL
-        OR translate(lower(COALESCE(f.departamento, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
-        OR translate(lower(COALESCE(f.provincia, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
-        OR translate(lower(COALESCE(f.distrito, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
-        OR translate(lower(COALESCE(f.direccion, '')), 'áéíóúüñ', 'aeiouun') LIKE '%' || v_ubicacion || '%'
-    )
-    AND (
-        (p_lat IS NULL OR p_lng IS NULL OR p_radio_metros IS NULL) 
-        OR 
-        ST_DWithin(f.ubicacion, ST_SetSRID(ST_Point(p_lng, p_lat), 4326)::geography, p_radio_metros)
-    )
-    ORDER BY 
-        -- Prioridad 1: si hay geo-filtro activo, ordenar por distancia primero
-        CASE WHEN p_lat IS NOT NULL AND p_lng IS NOT NULL AND p_radio_metros IS NOT NULL THEN distancia_metros ELSE NULL END ASC NULLS LAST,
-        -- Prioridad 2: orden por fecha según el parámetro del usuario
-        CASE WHEN p_order_by = 'asc'  THEN f.creado_en_feed END ASC,
-        CASE WHEN p_order_by = 'desc' THEN f.creado_en_feed END DESC
-    LIMIT p_limit OFFSET p_offset;
+        p.compartido_por_id,
+        p.compartido_por_nombre,
+        p.creado_en_feed,
+        p.total_count
+    FROM pagina p;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -300,38 +315,49 @@ CREATE OR REPLACE FUNCTION fn_obtener_puntos_mapa(
 RETURNS TABLE (
     id_reporte_mascota UUID, nombre TEXT, estado INT, latitud FLOAT, longitud FLOAT, id_especie UUID, foto_principal TEXT
 ) AS $$
+DECLARE
+    v_centro GEOGRAPHY := ST_SetSRID(ST_Point((p_min_lng + p_max_lng) / 2.0, (p_min_lat + p_max_lat) / 2.0), 4326)::geography;
+    v_radio_m FLOAT := GREATEST(((p_max_lat - p_min_lat) / 2.0) * 111000.0, 100.0);
 BEGIN
     RETURN QUERY
     SELECT 
-        rm.id_reporte_mascota, rm.nombre, rm.estado::INT, ST_Y(rm.ubicacion::geometry), ST_X(rm.ubicacion::geometry), rm.id_especie,
-        (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = rm.id_reporte_mascota LIMIT 1)
+        rm.id_reporte_mascota,
+        rm.nombre,
+        rm.estado::INT,
+        ST_Y(rm.ubicacion::geometry),
+        ST_X(rm.ubicacion::geometry),
+        rm.id_especie,
+        COALESCE(img.url, '')::TEXT
     FROM reporte_mascotas rm
+    LEFT JOIN LATERAL (
+        SELECT im.url
+        FROM imagen_mascota im
+        WHERE im.id_reporte_mascota = rm.id_reporte_mascota
+          AND im.url <> ''
+        ORDER BY im.es_principal DESC, im.creado_en ASC
+        LIMIT 1
+    ) img ON true
     WHERE rm.esta_archivado = false
-    AND rm.eliminado = 0
-    AND rm.reunido_en IS NULL
-    AND rm.estado <> 4
-    AND ST_Y(rm.ubicacion::geometry) BETWEEN p_min_lat AND p_max_lat
-    AND ST_X(rm.ubicacion::geometry) BETWEEN p_min_lng AND p_max_lng
-    -- Filtrado radial exacto para evitar mostrar puntos en las esquinas fuera del círculo visible
-    AND ST_DWithin(
-        rm.ubicacion, 
-        ST_SetSRID(ST_Point((p_min_lng + p_max_lng) / 2.0, (p_min_lat + p_max_lat) / 2.0), 4326)::geography, 
-        ((p_max_lat - p_min_lat) / 2.0) * 111000.0
-    )
-    AND (
-        p_estado IS NULL 
-        OR p_estado = 0 
-        OR rm.estado = p_estado 
-        OR (p_estado = 2 AND rm.estado = 3) 
-        OR (p_estado = 3 AND rm.estado = 2)
-    )
-    AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie)
-    AND (p_start_date IS NULL OR rm.creado_en::DATE >= p_start_date)
-    AND (p_end_date IS NULL OR rm.creado_en::DATE <= p_end_date);
+      AND rm.eliminado = 0
+      AND rm.reunido_en IS NULL
+      AND rm.estado <> 4
+      AND rm.ubicacion IS NOT NULL
+      -- Usa índice GIST directamente con filtrado radial exacto
+      AND ST_DWithin(rm.ubicacion, v_centro, v_radio_m)
+      AND (
+          p_estado IS NULL 
+          OR p_estado = 0 
+          OR rm.estado = p_estado 
+          OR (p_estado = 2 AND rm.estado = 3) 
+          OR (p_estado = 3 AND rm.estado = 2)
+      )
+      AND (p_id_especie IS NULL OR rm.id_especie = p_id_especie)
+      AND (p_start_date IS NULL OR rm.creado_en::DATE >= p_start_date)
+      AND (p_end_date IS NULL OR rm.creado_en::DATE <= p_end_date);
 END;
 $$ LANGUAGE plpgsql;
 
--- OBTENER REPORTES GUSTADOS: Filtrado por los likes dados por un usuario específico
+-- OBTENER REPORTES GUSTADOS: Filtrado por los likes dados por un usuario específico (paginado antes de evaluar EXISTS)
 DROP FUNCTION IF EXISTS fn_obtener_reportes_gustados(uuid, uuid, int, int);
 DROP FUNCTION IF EXISTS fn_obtener_reportes_gustados(uuid, uuid, date, date, int, int);
 DROP FUNCTION IF EXISTS fn_obtener_reportes_gustados;
@@ -356,29 +382,44 @@ RETURNS TABLE (
 ) AS $$
 BEGIN
     RETURN QUERY
+    WITH pagina AS (
+        SELECT
+            rm.id_reporte_mascota,
+            COALESCE(rm.total_likes, 0)::INT AS calc_likes,
+            COALESCE(rm.total_comentarios, 0)::INT AS calc_comentarios,
+            lr.creado_en AS creado_en_feed,
+            COUNT(*) OVER() AS total_count
+        FROM like_reportes lr
+        JOIN reporte_mascotas rm ON rm.id_reporte_mascota = lr.id_reporte_mascota
+        WHERE lr.id_usuario = p_id_usuario_like
+          AND lr.id_organizacion IS NULL
+          AND rm.esta_archivado = false
+          AND rm.eliminado = 0
+          AND (p_start_date IS NULL OR lr.creado_en::DATE >= p_start_date)
+          AND (p_end_date IS NULL OR lr.creado_en::DATE <= p_end_date)
+        ORDER BY lr.creado_en DESC
+        LIMIT p_limit OFFSET p_offset
+    )
     SELECT 
-        rm.id_reporte_mascota,
-        0.0::FLOAT as distancia_metros,
-        COALESCE(rm.total_likes, 0)::INT as calc_likes,
-        (SELECT COUNT(*)::INT FROM comentario_reportes cr WHERE cr.id_reporte_mascota = rm.id_reporte_mascota AND cr.esta_eliminado = false) as calc_comentarios,
+        p.id_reporte_mascota,
+        0.0::FLOAT AS distancia_metros,
+        p.calc_likes,
+        p.calc_comentarios,
         CASE 
-            WHEN p_id_usuario_actual IS NOT NULL THEN 
-                EXISTS(SELECT 1 FROM like_reportes lr2 WHERE lr2.id_reporte_mascota = rm.id_reporte_mascota AND lr2.id_usuario = p_id_usuario_actual)
-            ELSE true
-        END as liked_por_usuario,
-        NULL::UUID as compartido_por_id,
-        NULL::TEXT as compartido_por_nombre,
-        lr.creado_en as creado_en_feed,
-        COUNT(*) OVER() as total_count
-    FROM like_reportes lr
-    JOIN reporte_mascotas rm ON rm.id_reporte_mascota = lr.id_reporte_mascota
-    WHERE lr.id_usuario = p_id_usuario_like 
-    AND rm.esta_archivado = false
-    AND rm.eliminado = 0
-    AND (p_start_date IS NULL OR lr.creado_en::DATE >= p_start_date)
-    AND (p_end_date IS NULL OR lr.creado_en::DATE <= p_end_date)
-    ORDER BY lr.creado_en DESC
-    LIMIT p_limit OFFSET p_offset;
+            WHEN p_id_usuario_actual IS NULL OR p_id_usuario_actual = p_id_usuario_like THEN true
+            ELSE EXISTS(
+                SELECT 1
+                FROM like_reportes lr2
+                WHERE lr2.id_reporte_mascota = p.id_reporte_mascota
+                  AND lr2.id_usuario = p_id_usuario_actual
+                  AND lr2.id_organizacion IS NULL
+            )
+        END AS liked_por_usuario,
+        NULL::UUID AS compartido_por_id,
+        NULL::TEXT AS compartido_por_nombre,
+        p.creado_en_feed,
+        p.total_count
+    FROM pagina p;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -512,25 +553,12 @@ BEGIN
     END IF;
 
     RETURN QUERY
-    WITH metrics_calc AS (
-        SELECT 
+    -- Primero calcula solo el score y recorta al Top N (p_limit) ANTES de hacer JOINs de especie, raza, foto y compartidos
+    WITH top_reportes AS (
+        SELECT
             r.id_reporte_mascota,
-            COALESCE(r.nombre, 'Sin nombre')::TEXT AS nombre,
-            r.estado::INT AS estado,
-            COALESCE(e.nombre, 'Mascota')::TEXT AS tipo,
-            COALESCE(rz.nombre, 'Mestizo')::TEXT AS raza,
-            COALESCE(r.direccion, '')::TEXT AS direccion,
-            COALESCE(r.distrito, '')::TEXT AS distrito,
-            COALESCE(r.departamento, '')::TEXT AS departamento,
-            COALESCE(
-                (SELECT im.url FROM imagen_mascota im WHERE im.id_reporte_mascota = r.id_reporte_mascota ORDER BY im.es_principal DESC, im.creado_en ASC LIMIT 1),
-                ''
-            )::TEXT AS imagen_url,
-            r.creado_en::TIMESTAMP WITHOUT TIME ZONE AS creado_en,
             COALESCE(r.total_vistas, 0)::BIGINT AS g_total_vistas,
-            COALESCE(r.total_comentarios, 0)::BIGINT AS g_total_comentarios,
-            COALESCE(r.total_likes, 0)::BIGINT AS g_total_likes,
-            COALESCE((SELECT COUNT(*) FROM compartido_reportes cr WHERE cr.id_reporte_mascota = r.id_reporte_mascota), 0)::BIGINT AS g_total_compartidos,
+            r.creado_en,
             (
                 CASE 
                     WHEN p_metrica = 'vistas' THEN
@@ -550,6 +578,7 @@ BEGIN
                                 SELECT COUNT(*) 
                                 FROM comentario_reportes c 
                                 WHERE c.id_reporte_mascota = r.id_reporte_mascota 
+                                  AND c.esta_eliminado = false
                                   AND c.creado_en >= v_fecha_inicio AND c.creado_en <= v_fecha_fin
                             ), 0)
                         END
@@ -578,29 +607,39 @@ BEGIN
                 END
             )::BIGINT AS calc_valor_periodo
         FROM reporte_mascotas r
-        LEFT JOIN especies e ON e.id_especie = r.id_especie
-        LEFT JOIN razas rz ON rz.id_raza = r.id_raza
         WHERE r.eliminado = 0
+        ORDER BY calc_valor_periodo DESC, g_total_vistas DESC, r.creado_en DESC
+        LIMIT p_limit
     )
     SELECT 
-        m.id_reporte_mascota,
-        m.nombre,
-        m.estado,
-        m.tipo,
-        m.raza,
-        m.direccion,
-        m.distrito,
-        m.departamento,
-        m.imagen_url,
-        m.creado_en,
-        m.calc_valor_periodo,
-        m.g_total_vistas,
-        m.g_total_comentarios,
-        m.g_total_likes,
-        m.g_total_compartidos
-    FROM metrics_calc m
-    ORDER BY m.calc_valor_periodo DESC, m.g_total_vistas DESC, m.creado_en DESC
-    LIMIT p_limit;
+        r.id_reporte_mascota,
+        COALESCE(r.nombre, 'Sin nombre')::TEXT AS nombre,
+        r.estado::INT AS estado,
+        COALESCE(e.nombre, 'Mascota')::TEXT AS tipo,
+        COALESCE(rz.nombre, 'Mestizo')::TEXT AS raza,
+        COALESCE(r.direccion, '')::TEXT AS direccion,
+        COALESCE(r.distrito, '')::TEXT AS distrito,
+        COALESCE(r.departamento, '')::TEXT AS departamento,
+        COALESCE(img.url, '')::TEXT AS imagen_url,
+        r.creado_en::TIMESTAMP WITHOUT TIME ZONE AS creado_en,
+        t.calc_valor_periodo,
+        t.g_total_vistas,
+        COALESCE(r.total_comentarios, 0)::BIGINT,
+        COALESCE(r.total_likes, 0)::BIGINT,
+        COALESCE((SELECT COUNT(*) FROM compartido_reportes cr WHERE cr.id_reporte_mascota = r.id_reporte_mascota), 0)::BIGINT
+    FROM top_reportes t
+    JOIN reporte_mascotas r ON r.id_reporte_mascota = t.id_reporte_mascota
+    LEFT JOIN especies e ON e.id_especie = r.id_especie
+    LEFT JOIN razas rz ON rz.id_raza = r.id_raza
+    LEFT JOIN LATERAL (
+        SELECT im.url
+        FROM imagen_mascota im
+        WHERE im.id_reporte_mascota = r.id_reporte_mascota
+          AND im.url <> ''
+        ORDER BY im.es_principal DESC, im.creado_en ASC
+        LIMIT 1
+    ) img ON true
+    ORDER BY t.calc_valor_periodo DESC, t.g_total_vistas DESC, r.creado_en DESC;
 END;
 $$ LANGUAGE plpgsql;
 

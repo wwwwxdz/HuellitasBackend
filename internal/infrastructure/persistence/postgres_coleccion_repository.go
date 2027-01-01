@@ -4,10 +4,42 @@ import (
 	"context"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+type coleccionSPRow struct {
+	IDColeccion   string    `gorm:"column:id_coleccion"`
+	IDUsuario     string    `gorm:"column:id_usuario"`
+	Nombre        string    `gorm:"column:nombre"`
+	Descripcion   string    `gorm:"column:descripcion"`
+	EsPrivada     bool      `gorm:"column:es_privada"`
+	CreadoEn      time.Time `gorm:"column:creado_en"`
+	ActualizadoEn time.Time `gorm:"column:actualizado_en"`
+	TotalReportes int64     `gorm:"column:total_reportes"`
+	PortadaURL    string    `gorm:"column:portada_url"`
+}
+
+func (row coleccionSPRow) toEntity() entity.Coleccion {
+	var desc *string
+	if row.Descripcion != "" {
+		d := row.Descripcion
+		desc = &d
+	}
+	return entity.Coleccion{
+		IDColeccion:   row.IDColeccion,
+		IDUsuario:     row.IDUsuario,
+		Nombre:        row.Nombre,
+		Descripcion:   desc,
+		EsPrivada:     row.EsPrivada,
+		CreadoEn:      row.CreadoEn,
+		ActualizadoEn: row.ActualizadoEn,
+		TotalReportes: row.TotalReportes,
+		PortadaURL:    row.PortadaURL,
+	}
+}
 
 type postgresColeccionRepository struct {
 	db *gorm.DB
@@ -22,81 +54,35 @@ func (r *postgresColeccionRepository) Create(ctx context.Context, coleccion *ent
 }
 
 func (r *postgresColeccionRepository) GetByID(ctx context.Context, idColeccion string) (*entity.Coleccion, error) {
-	var c entity.Coleccion
-	if err := r.db.WithContext(ctx).Where("id_coleccion = ?", idColeccion).First(&c).Error; err != nil {
+	var rows []coleccionSPRow
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_colecciones_usuario(NULL, true, ?)",
+		idColeccion,
+	).Scan(&rows).Error
+	if err != nil {
 		return nil, err
 	}
-	r.cargarMetadata(ctx, &c)
-	return &c, nil
+	if len(rows) == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+	col := rows[0].toEntity()
+	return &col, nil
 }
 
 func (r *postgresColeccionRepository) ListByUsuario(ctx context.Context, idUsuario string, incluirPrivadas bool) ([]entity.Coleccion, error) {
-	var colecciones []entity.Coleccion
-	q := r.db.WithContext(ctx).Where("id_usuario = ?", idUsuario)
-	if !incluirPrivadas {
-		q = q.Where("es_privada = false")
-	}
-	if err := q.Order("actualizado_en DESC").Find(&colecciones).Error; err != nil {
+	var rows []coleccionSPRow
+	err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_obtener_colecciones_usuario(?, ?, NULL)",
+		idUsuario,
+		incluirPrivadas,
+	).Scan(&rows).Error
+	if err != nil {
 		return nil, err
 	}
-
-	if len(colecciones) == 0 {
-		return colecciones, nil
+	colecciones := make([]entity.Coleccion, len(rows))
+	for i := range rows {
+		colecciones[i] = rows[i].toEntity()
 	}
-
-	ids := make([]string, len(colecciones))
-	for i := range colecciones {
-		ids[i] = colecciones[i].IDColeccion
-	}
-
-	// 1. Contar reportes activos por colección en una sola consulta agregada
-	type conteoRow struct {
-		IDColeccion string `gorm:"column:id_coleccion"`
-		Total       int64  `gorm:"column:total"`
-	}
-	var conteos []conteoRow
-	r.db.WithContext(ctx).Raw(`
-		SELECT gr.id_coleccion, COUNT(*) AS total
-		FROM guardado_reportes gr
-		JOIN reporte_mascotas rm ON rm.id_reporte_mascota = gr.id_reporte_mascota
-		WHERE gr.id_coleccion IN ?
-		  AND rm.eliminado = 0
-		  AND rm.esta_archivado = false
-		GROUP BY gr.id_coleccion
-	`, ids).Scan(&conteos)
-
-	conteoMap := make(map[string]int64, len(conteos))
-	for _, row := range conteos {
-		conteoMap[row.IDColeccion] = row.Total
-	}
-
-	// 2. Obtener la portada (imagen principal del último reporte activo guardado) en una sola query (sin N+1)
-	type portadaRow struct {
-		IDColeccion string `gorm:"column:id_coleccion"`
-		URL         string `gorm:"column:url"`
-	}
-	var portadas []portadaRow
-	r.db.WithContext(ctx).Raw(`
-		SELECT DISTINCT ON (gr.id_coleccion) gr.id_coleccion, im.url
-		FROM guardado_reportes gr
-		JOIN reporte_mascotas rm ON rm.id_reporte_mascota = gr.id_reporte_mascota
-		JOIN imagen_mascota im ON im.id_reporte_mascota = gr.id_reporte_mascota
-		WHERE gr.id_coleccion IN ?
-		  AND rm.eliminado = 0
-		  AND rm.esta_archivado = false
-		ORDER BY gr.id_coleccion, gr.creado_en DESC, im.es_principal DESC, im.creado_en ASC
-	`, ids).Scan(&portadas)
-
-	portadaMap := make(map[string]string, len(portadas))
-	for _, row := range portadas {
-		portadaMap[row.IDColeccion] = row.URL
-	}
-
-	for i := range colecciones {
-		colecciones[i].TotalReportes = conteoMap[colecciones[i].IDColeccion]
-		colecciones[i].PortadaURL = portadaMap[colecciones[i].IDColeccion]
-	}
-
 	return colecciones, nil
 }
 
@@ -129,33 +115,6 @@ func (r *postgresColeccionRepository) ExistsByUsuarioAndNombre(ctx context.Conte
 		return false, err
 	}
 	return count > 0, nil
-}
-
-func (r *postgresColeccionRepository) cargarMetadata(ctx context.Context, c *entity.Coleccion) {
-	var total int64
-	r.db.WithContext(ctx).Raw(`
-		SELECT COUNT(*)
-		FROM guardado_reportes gr
-		JOIN reporte_mascotas rm ON rm.id_reporte_mascota = gr.id_reporte_mascota
-		WHERE gr.id_coleccion = ?
-		  AND rm.eliminado = 0
-		  AND rm.esta_archivado = false
-	`, c.IDColeccion).Scan(&total)
-	c.TotalReportes = total
-
-	var portada string
-	r.db.WithContext(ctx).Raw(`
-		SELECT im.url
-		FROM guardado_reportes gr
-		JOIN reporte_mascotas rm ON rm.id_reporte_mascota = gr.id_reporte_mascota
-		JOIN imagen_mascota im ON im.id_reporte_mascota = gr.id_reporte_mascota
-		WHERE gr.id_coleccion = ?
-		  AND rm.eliminado = 0
-		  AND rm.esta_archivado = false
-		ORDER BY gr.creado_en DESC, im.es_principal DESC, im.creado_en ASC
-		LIMIT 1
-	`, c.IDColeccion).Scan(&portada)
-	c.PortadaURL = portada
 }
 
 type postgresGuardadoReporteRepository struct {
@@ -263,48 +222,26 @@ func (r *postgresGuardadoReporteRepository) ListByUsuario(
 		return guardados, total, nil
 	}
 
-	reporteIDs := make([]string, len(guardados))
-	for i := range guardados {
-		reporteIDs[i] = guardados[i].IDReporteMascota
-	}
-
-	// 1. Batch de conteo de comentarios (1 sola query para toda la página)
-	type comentarioCount struct {
-		IDReporteMascota string `gorm:"column:id_reporte_mascota"`
-		Total            int    `gorm:"column:total"`
-	}
-	var comCounts []comentarioCount
-	r.db.WithContext(ctx).Raw(`
-		SELECT id_reporte_mascota, COUNT(*)::INT AS total
-		FROM comentario_reportes
-		WHERE id_reporte_mascota IN ? AND esta_eliminado = false
-		GROUP BY id_reporte_mascota
-	`, reporteIDs).Scan(&comCounts)
-
-	comMap := make(map[string]int, len(comCounts))
-	for _, c := range comCounts {
-		comMap[c.IDReporteMascota] = c.Total
-	}
-
-	// 2. Batch de likes del usuario solicitante (1 sola query si está autenticado)
-	likedMap := make(map[string]bool)
+	// Batch único de likes del usuario solicitante (TotalLikes y TotalComentarios ya vienen O(1) desde reporte_mascotas)
 	if idSolicitante != "" {
+		reporteIDs := make([]string, len(guardados))
+		for i := range guardados {
+			reporteIDs[i] = guardados[i].IDReporteMascota
+		}
 		var likedIDs []string
 		r.db.WithContext(ctx).Raw(`
 			SELECT id_reporte_mascota
 			FROM like_reportes
-			WHERE id_usuario = ? AND id_reporte_mascota IN ?
+			WHERE id_usuario = ? AND id_organizacion IS NULL AND id_reporte_mascota IN ?
 		`, idSolicitante, reporteIDs).Scan(&likedIDs)
+
+		likedMap := make(map[string]bool, len(likedIDs))
 		for _, id := range likedIDs {
 			likedMap[id] = true
 		}
-	}
-
-	// ReporteMascota.TotalLikes ya viene cargado desde reporte_mascotas (O(1))
-	for i := range guardados {
-		idRep := guardados[i].IDReporteMascota
-		guardados[i].ReporteMascota.TotalComentarios = comMap[idRep]
-		guardados[i].ReporteMascota.LikedPorUsuario = likedMap[idRep]
+		for i := range guardados {
+			guardados[i].ReporteMascota.LikedPorUsuario = likedMap[guardados[i].IDReporteMascota]
+		}
 	}
 
 	return guardados, total, nil

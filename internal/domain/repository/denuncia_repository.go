@@ -25,4 +25,5 @@ type DenunciaRepository interface {
 	// Verifica si el usuario ya denunció ese objetivo (evita duplicados)
 	ExisteDenuncia(ctx context.Context, idDenunciante, tipoObjetivo, idObjetivo string) (bool, error)
 	UpdateEstado(ctx context.Context, id string, estado string) error
+	EnriquecerBatch(ctx context.Context, denuncias []entity.Denuncia) error
 }

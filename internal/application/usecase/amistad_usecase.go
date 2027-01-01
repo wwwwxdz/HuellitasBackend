@@ -31,7 +31,7 @@ func (uc *amistadUseCase) EnviarSolicitud(ctx context.Context, idSolicitante, id
 	if idSolicitante == idReceptor {
 		return nil, errors.New("no puedes enviarte una solicitud a ti mismo")
 	}
-	if _, err := uc.usuarioRepo.GetByID(ctx, idReceptor); err != nil {
+	if _, err := uc.usuarioRepo.GetBasicByID(ctx, idReceptor); err != nil {
 		return nil, errors.New("el usuario receptor no existe")
 	}
 	existente, _ := uc.repo.GetEntreDosUsuarios(ctx, idSolicitante, idReceptor)

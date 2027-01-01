@@ -6,6 +6,7 @@ import (
 	"mascotas/internal/domain/repository"
 	"time"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -97,5 +98,40 @@ func (r *postgresModeracionRepository) Revertir(ctx context.Context, id string, 
 
 func (r *postgresModeracionRepository) Delete(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Delete(&entity.RegistroModeracion{}, "id_moderacion = ?", id).Error
+}
+
+// EnriquecerNombresBatch resuelve nombre_objetivo en 1 solo viaje usando fn_enriquecer_moderaciones.
+func (r *postgresModeracionRepository) EnriquecerNombresBatch(ctx context.Context, registros []entity.RegistroModeracion) error {
+	if len(registros) == 0 {
+		return nil
+	}
+
+	ids := make([]string, len(registros))
+	for i := range registros {
+		ids[i] = registros[i].IDModeracion
+	}
+
+	type nombreRow struct {
+		IDModeracion   string `gorm:"column:id_moderacion"`
+		NombreObjetivo string `gorm:"column:nombre_objetivo"`
+	}
+	var rows []nombreRow
+	if err := r.db.WithContext(ctx).Raw(
+		"SELECT * FROM fn_enriquecer_moderaciones(?)",
+		pq.Array(ids),
+	).Scan(&rows).Error; err != nil {
+		return err
+	}
+
+	byID := make(map[string]string, len(rows))
+	for _, row := range rows {
+		byID[row.IDModeracion] = row.NombreObjetivo
+	}
+	for i := range registros {
+		if nombre, ok := byID[registros[i].IDModeracion]; ok {
+			registros[i].NombreObjetivo = nombre
+		}
+	}
+	return nil
 }
 

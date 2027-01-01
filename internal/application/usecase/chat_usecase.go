@@ -48,7 +48,7 @@ func (uc *chatUseCase) ObtenerOCrearChat(ctx context.Context, idUsuarioUno, idUs
 		return nil, ErrChatMismoUsuario
 	}
 
-	if _, err := uc.usuarioRepo.GetByID(ctx, idUsuarioDos); err != nil {
+	if _, err := uc.usuarioRepo.GetBasicByID(ctx, idUsuarioDos); err != nil {
 		return nil, errors.New("el usuario no existe")
 	}
 
@@ -66,7 +66,7 @@ func (uc *chatUseCase) GetByID(ctx context.Context, idChat, idUsuario string) (*
 	}
 
 	if chat.IDUsuarioUno != idUsuario && chat.IDUsuarioDos != idUsuario {
-		user, errU := uc.usuarioRepo.GetByID(ctx, idUsuario)
+		user, errU := uc.usuarioRepo.GetForAuth(ctx, idUsuario)
 		if errU == nil && user != nil && user.HasPermission("mod_contenido", "leer") {
 			return chat, nil
 		}
@@ -141,7 +141,7 @@ func (uc *chatUseCase) EnviarMensaje(ctx context.Context, idChat, idRemitente, c
 				bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 
-				remitente, errUser := uc.usuarioRepo.GetByID(bgCtx, idRemitente)
+				remitente, errUser := uc.usuarioRepo.GetBasicByID(bgCtx, idRemitente)
 				nombreRemitente := "Un usuario"
 				if errUser == nil && remitente != nil {
 					nombreRemitente = remitente.Nombre

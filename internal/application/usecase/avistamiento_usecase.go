@@ -116,7 +116,7 @@ func (uc *avistamientoUseCase) Create(ctx context.Context, idReporte string, idU
 		}
 
 		// Enviar notificación al dueño del reporte
-		informante, errUser := uc.usuarioRepo.GetByID(ctx, idUsuarioInformante)
+		informante, errUser := uc.usuarioRepo.GetBasicByID(ctx, idUsuarioInformante)
 		nombreInformante := "Un usuario"
 		if errUser == nil && informante != nil {
 			nombreInformante = informante.Nombre
@@ -272,7 +272,7 @@ func (uc *avistamientoUseCase) toUsuarioResumenDTO(ctx context.Context, idUsuari
 		res := dto.ToUsuarioResumenDTO(preloaded)
 		return &res
 	}
-	u, err := uc.usuarioRepo.GetByID(ctx, idUsuario)
+	u, err := uc.usuarioRepo.GetBasicByID(ctx, idUsuario)
 	if err != nil || u == nil {
 		return nil
 	}

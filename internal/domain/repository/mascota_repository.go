@@ -17,6 +17,7 @@ type ReporteFiltros struct {
 	IDEspecie       string  // id de la especie
 	IDRaza          string  // id de la raza
 	IDUsuario       string  // filtrar por usuario creador
+	IDOrganizacion  string  // filtrar por organización aliada creadora
 	IDUsuarioActual string  // para saber si el usuario actual dio like
 	IDUsuarioLike   string  // filtrar por usuario que dio like
 	StartDate       string  // YYYY-MM-DD

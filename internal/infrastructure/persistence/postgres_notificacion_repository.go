@@ -60,6 +60,7 @@ func (r *postgresNotificacionRepository) FindAllByUser(ctx context.Context, idUs
 		CreadoEn       time.Time `gorm:"column:creado_en"`
 		ActorNombre    string    `gorm:"column:actor_nombre"`
 		ActorFoto      string    `gorm:"column:actor_foto"`
+		FotoMascota    string    `gorm:"column:foto_mascota"`
 	}
 
 	var results []notifSPResult
@@ -75,14 +76,10 @@ func (r *postgresNotificacionRepository) FindAllByUser(ctx context.Context, idUs
 	notificaciones := make([]entity.Notificacion, len(results))
 	totalCount := results[0].TotalCount
 
-	reporteIDSet := make(map[string]struct{})
 	for i, res := range results {
 		var actorID string
 		if res.IDActor != nil {
 			actorID = *res.IDActor
-		}
-		if res.EntidadTipo == entity.NotifEntidadReporte && res.IDEntidad != nil && *res.IDEntidad != "" {
-			reporteIDSet[*res.IDEntidad] = struct{}{}
 		}
 		notificaciones[i] = entity.Notificacion{
 			IDNotificacion: res.IDNotificacion,
@@ -94,44 +91,12 @@ func (r *postgresNotificacionRepository) FindAllByUser(ctx context.Context, idUs
 			IDEntidad:      res.IDEntidad,
 			Leido:          res.Leido,
 			CreadoEn:       res.CreadoEn,
+			FotoMascota:    res.FotoMascota,
 			Actor: entity.Usuario{
 				IDUsuario:  actorID,
 				Nombre:     res.ActorNombre,
 				FotoPerfil: res.ActorFoto,
 			},
-		}
-	}
-
-	// Batch único para adjuntar la foto principal de cada reporte (elimina N+1 HTTP en móvil)
-	if len(reporteIDSet) > 0 {
-		reporteIDs := make([]string, 0, len(reporteIDSet))
-		for id := range reporteIDSet {
-			reporteIDs = append(reporteIDs, id)
-		}
-		type fotoRow struct {
-			IDReporteMascota string `gorm:"column:id_reporte_mascota"`
-			URL              string `gorm:"column:url"`
-		}
-		var rows []fotoRow
-		_ = r.db.WithContext(ctx).Raw(`
-			SELECT DISTINCT ON (id_reporte_mascota) id_reporte_mascota, url
-			FROM imagen_mascota
-			WHERE id_reporte_mascota IN ? AND url <> ''
-			ORDER BY id_reporte_mascota, es_principal DESC, creado_en ASC
-		`, reporteIDs).Scan(&rows).Error
-
-		if len(rows) > 0 {
-			fotoByReporte := make(map[string]string, len(rows))
-			for _, row := range rows {
-				fotoByReporte[row.IDReporteMascota] = row.URL
-			}
-			for i := range notificaciones {
-				if notificaciones[i].IDEntidad != nil {
-					if url, ok := fotoByReporte[*notificaciones[i].IDEntidad]; ok {
-						notificaciones[i].FotoMascota = url
-					}
-				}
-			}
 		}
 	}
 

@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"fmt"
 	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 )
@@ -33,13 +34,20 @@ func (uc *likeComentarioUseCase) Toggle(ctx context.Context, idUsuario, idComent
 
 	// Si el resultado es que se dio like, notificamos al autor evitando spam (deduplicado)
 	if liked {
+		activeOrg := entity.ActiveOrganizacionFromContext(ctx)
 		comentario, err := uc.comentarioRepo.FindByID(ctx, idComentario)
 		if err == nil && comentario != nil && comentario.IDUsuario != idUsuario {
+			actorID := idUsuario
+			mensaje := "le dio like a tu comentario"
+			if activeOrg != nil {
+				actorID = ""
+				mensaje = fmt.Sprintf("A %s le gustó tu comentario", activeOrg.Nombre)
+			}
 			_ = uc.notifUC.CrearNotificacionDeduplicada(ctx, CrearNotificacionInput{
 				IDUsuario:   comentario.IDUsuario,
-				IDActor:     idUsuario,
+				IDActor:     actorID,
 				Tipo:        entity.NotifTipoLike,
-				Mensaje:     "le dio like a tu comentario",
+				Mensaje:     mensaje,
 				EntidadTipo: entity.NotifEntidadReporte,
 				IDEntidad:   comentario.IDReporteMascota,
 			}, likeNotificationCooldown)

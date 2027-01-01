@@ -14,6 +14,7 @@ import (
 	"mascotas/internal/infrastructure/ws"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
@@ -77,6 +78,14 @@ func main() {
 		}
 	}
 
+	// Configurar pool de conexiones (clave para Supabase Transaction Pooler y evitar fugas/too many clients)
+	if sqlDB, sqlErr := db.DB(); sqlErr == nil {
+		sqlDB.SetMaxOpenConns(20)
+		sqlDB.SetMaxIdleConns(10)
+		sqlDB.SetConnMaxLifetime(30 * time.Minute)
+		sqlDB.SetConnMaxIdleTime(5 * time.Minute)
+	}
+
 	// Habilitar extensiones espaciales y vectoriales
 	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS postgis").Error; err != nil {
 		log.Printf("Warning: no se pudo habilitar la extensión postgis: %v", err)
@@ -132,6 +141,180 @@ func main() {
 		);
 		CREATE INDEX IF NOT EXISTS idx_reporte_vistas_diarias_fecha ON reporte_vistas_diarias(fecha);
 	`).Error
+
+	// Asegurar tablas de Organizaciones Aliadas (veterinarias, albergues, colectivos) y Eventos
+	if err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS organizaciones (
+			id_organizacion UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_usuario_creador UUID NOT NULL REFERENCES usuarios(id_usuario),
+			tipo VARCHAR(20) NOT NULL,
+			nombre VARCHAR(150) NOT NULL,
+			slug VARCHAR(160) NOT NULL UNIQUE,
+			descripcion TEXT NOT NULL DEFAULT '',
+			logo_url TEXT NOT NULL DEFAULT '',
+			portada_url TEXT NOT NULL DEFAULT '',
+			ruc VARCHAR(20) NOT NULL DEFAULT '',
+			whatsapp VARCHAR(30) NOT NULL DEFAULT '',
+			email_contacto VARCHAR(150) NOT NULL DEFAULT '',
+			red_social_url TEXT NOT NULL DEFAULT '',
+			actividades JSONB NOT NULL DEFAULT '[]'::jsonb,
+			horarios JSONB NOT NULL DEFAULT '{}'::jsonb,
+			departamento VARCHAR(100) NOT NULL DEFAULT '',
+			provincia VARCHAR(100) NOT NULL DEFAULT '',
+			distrito VARCHAR(100) NOT NULL DEFAULT '',
+			ubicacion_texto VARCHAR(200) NOT NULL DEFAULT '',
+			direccion VARCHAR(250) NOT NULL DEFAULT '',
+			latitud NUMERIC,
+			longitud NUMERIC,
+			ubicacion GEOGRAPHY(Point, 4326),
+			estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
+			verificada BOOLEAN NOT NULL DEFAULT FALSE,
+			motivo_rechazo TEXT NOT NULL DEFAULT '',
+			revisado_por UUID REFERENCES usuarios(id_usuario) ON DELETE SET NULL,
+			revisado_en TIMESTAMPTZ,
+			creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			eliminado INT NOT NULL DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS idx_organizaciones_estado ON organizaciones(estado) WHERE eliminado = 0;
+		CREATE INDEX IF NOT EXISTS idx_organizaciones_creador ON organizaciones(id_usuario_creador) WHERE eliminado = 0;
+		CREATE INDEX IF NOT EXISTS idx_organizaciones_ubicacion ON organizaciones USING GIST (ubicacion);
+
+		CREATE TABLE IF NOT EXISTS organizacion_miembros (
+			id_organizacion UUID NOT NULL REFERENCES organizaciones(id_organizacion) ON DELETE CASCADE,
+			id_usuario UUID NOT NULL REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+			rol VARCHAR(20) NOT NULL DEFAULT 'editor',
+			creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (id_organizacion, id_usuario)
+		);
+		CREATE INDEX IF NOT EXISTS idx_org_miembros_usuario ON organizacion_miembros(id_usuario);
+
+		CREATE TABLE IF NOT EXISTS organizacion_invitaciones (
+			id_invitacion UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_organizacion UUID NOT NULL REFERENCES organizaciones(id_organizacion) ON DELETE CASCADE,
+			id_usuario UUID NOT NULL REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+			invitado_por UUID NOT NULL REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+			rol VARCHAR(20) NOT NULL DEFAULT 'editor',
+			estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
+			creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			respondido_en TIMESTAMPTZ
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS ux_org_invitaciones_pendiente ON organizacion_invitaciones(id_organizacion, id_usuario) WHERE estado = 'pendiente';
+		CREATE INDEX IF NOT EXISTS idx_org_invitaciones_usuario_pendiente ON organizacion_invitaciones(id_usuario, creado_en DESC) WHERE estado = 'pendiente';
+		CREATE INDEX IF NOT EXISTS idx_org_invitaciones_org_pendiente ON organizacion_invitaciones(id_organizacion, creado_en DESC) WHERE estado = 'pendiente';
+
+		CREATE TABLE IF NOT EXISTS eventos_organizacion (
+			id_evento UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_organizacion UUID NOT NULL REFERENCES organizaciones(id_organizacion) ON DELETE CASCADE,
+			id_usuario_autor UUID NOT NULL REFERENCES usuarios(id_usuario),
+			tipo VARCHAR(30) NOT NULL,
+			titulo VARCHAR(160) NOT NULL,
+			descripcion TEXT NOT NULL DEFAULT '',
+			imagen_url TEXT NOT NULL DEFAULT '',
+			fecha_inicio TIMESTAMPTZ NOT NULL,
+			fecha_fin TIMESTAMPTZ,
+			es_gratuito BOOLEAN NOT NULL DEFAULT TRUE,
+			costo_referencial NUMERIC NOT NULL DEFAULT 0,
+			cupos_totales INT,
+			url_inscripcion TEXT NOT NULL DEFAULT '',
+			whatsapp_info VARCHAR(30) NOT NULL DEFAULT '',
+			direccion VARCHAR(250) NOT NULL DEFAULT '',
+			departamento VARCHAR(100) NOT NULL DEFAULT '',
+			distrito VARCHAR(100) NOT NULL DEFAULT '',
+			latitud NUMERIC,
+			longitud NUMERIC,
+			ubicacion GEOGRAPHY(Point, 4326),
+			estado VARCHAR(20) NOT NULL DEFAULT 'publicado',
+			creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			eliminado INT NOT NULL DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS idx_eventos_org_fecha ON eventos_organizacion(fecha_inicio) WHERE estado = 'publicado' AND eliminado = 0;
+		CREATE INDEX IF NOT EXISTS idx_eventos_org_org_fecha ON eventos_organizacion(id_organizacion, fecha_inicio) WHERE eliminado = 0;
+		CREATE INDEX IF NOT EXISTS idx_eventos_org_geo ON eventos_organizacion USING GIST (ubicacion);
+		ALTER TABLE eventos_organizacion ADD COLUMN IF NOT EXISTS editado_en TIMESTAMPTZ;
+
+		CREATE TABLE IF NOT EXISTS historial_eventos_organizacion (
+			id_historial_evento UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			id_evento UUID NOT NULL REFERENCES eventos_organizacion(id_evento) ON DELETE CASCADE,
+			id_usuario UUID NOT NULL REFERENCES usuarios(id_usuario),
+			origen VARCHAR(20) NOT NULL DEFAULT 'organizacion',
+			accion VARCHAR(20) NOT NULL,
+			cambios JSONB NOT NULL DEFAULT '{}'::jsonb,
+			creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+		CREATE INDEX IF NOT EXISTS idx_historial_eventos_evento ON historial_eventos_organizacion(id_evento, creado_en DESC);
+
+		-- Soporte de actor organización (estilo Páginas) en comentarios y likes independientes
+		ALTER TABLE comentario_reportes
+			ADD COLUMN IF NOT EXISTS id_organizacion UUID REFERENCES organizaciones(id_organizacion) ON DELETE SET NULL;
+		CREATE INDEX IF NOT EXISTS idx_comentario_reportes_org
+			ON comentario_reportes(id_organizacion) WHERE id_organizacion IS NOT NULL AND esta_eliminado = false;
+
+		ALTER TABLE like_reportes
+			ADD COLUMN IF NOT EXISTS id_like UUID DEFAULT gen_random_uuid(),
+			ADD COLUMN IF NOT EXISTS id_organizacion UUID REFERENCES organizaciones(id_organizacion) ON DELETE CASCADE;
+		UPDATE like_reportes SET id_like = gen_random_uuid() WHERE id_like IS NULL;
+		ALTER TABLE like_reportes ALTER COLUMN id_like SET NOT NULL;
+		DO $$
+		DECLARE pk_name TEXT; pk_cols TEXT;
+		BEGIN
+			SELECT c.conname, string_agg(a.attname, ',' ORDER BY k.ord)
+			INTO pk_name, pk_cols
+			FROM pg_constraint c
+			JOIN pg_class t ON t.oid = c.conrelid
+			JOIN unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord) ON true
+			JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+			WHERE t.relname = 'like_reportes' AND c.contype = 'p'
+			GROUP BY c.conname;
+			IF pk_name IS NOT NULL AND pk_cols <> 'id_like' THEN
+				EXECUTE format('ALTER TABLE like_reportes DROP CONSTRAINT %I', pk_name);
+				ALTER TABLE like_reportes ADD PRIMARY KEY (id_like);
+			ELSIF pk_name IS NULL THEN
+				ALTER TABLE like_reportes ADD PRIMARY KEY (id_like);
+			END IF;
+		END $$;
+		CREATE UNIQUE INDEX IF NOT EXISTS uq_like_reportes_personal
+			ON like_reportes(id_usuario, id_reporte_mascota) WHERE id_organizacion IS NULL;
+		CREATE UNIQUE INDEX IF NOT EXISTS uq_like_reportes_org
+			ON like_reportes(id_organizacion, id_reporte_mascota) WHERE id_organizacion IS NOT NULL;
+
+		ALTER TABLE like_comentarios
+			ADD COLUMN IF NOT EXISTS id_like UUID DEFAULT gen_random_uuid(),
+			ADD COLUMN IF NOT EXISTS id_organizacion UUID REFERENCES organizaciones(id_organizacion) ON DELETE CASCADE;
+		UPDATE like_comentarios SET id_like = gen_random_uuid() WHERE id_like IS NULL;
+		ALTER TABLE like_comentarios ALTER COLUMN id_like SET NOT NULL;
+		DO $$
+		DECLARE pk_name TEXT; pk_cols TEXT;
+		BEGIN
+			SELECT c.conname, string_agg(a.attname, ',' ORDER BY k.ord)
+			INTO pk_name, pk_cols
+			FROM pg_constraint c
+			JOIN pg_class t ON t.oid = c.conrelid
+			JOIN unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord) ON true
+			JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+			WHERE t.relname = 'like_comentarios' AND c.contype = 'p'
+			GROUP BY c.conname;
+			IF pk_name IS NOT NULL AND pk_cols <> 'id_like' THEN
+				EXECUTE format('ALTER TABLE like_comentarios DROP CONSTRAINT %I', pk_name);
+				ALTER TABLE like_comentarios ADD PRIMARY KEY (id_like);
+			ELSIF pk_name IS NULL THEN
+				ALTER TABLE like_comentarios ADD PRIMARY KEY (id_like);
+			END IF;
+		END $$;
+		CREATE UNIQUE INDEX IF NOT EXISTS uq_like_comentarios_personal
+			ON like_comentarios(id_usuario, id_comentario) WHERE id_organizacion IS NULL;
+		CREATE UNIQUE INDEX IF NOT EXISTS uq_like_comentarios_org
+			ON like_comentarios(id_organizacion, id_comentario) WHERE id_organizacion IS NOT NULL;
+
+		ALTER TABLE reporte_mascotas
+			ADD COLUMN IF NOT EXISTS id_organizacion UUID REFERENCES organizaciones(id_organizacion) ON DELETE SET NULL;
+		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_org
+			ON reporte_mascotas(id_organizacion, creado_en DESC)
+			WHERE id_organizacion IS NOT NULL AND eliminado = 0;
+	`).Error; err != nil {
+		log.Printf("Warning: no se pudieron asegurar las tablas de organizaciones: %v", err)
+	}
 
 	// Asegurar columna is_verificado en la tabla usuarios
 	if err := db.Exec("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS is_verificado boolean DEFAULT false").Error; err != nil {
@@ -190,6 +373,17 @@ func main() {
 		UPDATE roles
 		SET permisos = '` + defaultUserPerms + `'::jsonb
 		WHERE slug = 'user' AND (permisos IS NULL OR permisos = '[]'::jsonb)
+	`).Error
+
+	// Asegurar que el rol 'user' siempre incluya el permiso base de comentarios (leer/crear) sin pisar otros permisos
+	_ = db.Exec(`
+		UPDATE roles
+		SET permisos = COALESCE(permisos, '[]'::jsonb) || '[{"vista":"comentarios","acciones":["leer","crear"]}]'::jsonb
+		WHERE slug = 'user'
+		  AND NOT EXISTS (
+		    SELECT 1 FROM jsonb_array_elements(COALESCE(permisos, '[]'::jsonb)) elem
+		    WHERE elem->>'vista' = 'comentarios'
+		  )
 	`).Error
 
 	// Asegurar tabla de configuración del sistema (flags globales como autopublicación en Facebook)
@@ -380,9 +574,36 @@ func main() {
 		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_recordatorio ON reporte_mascotas(estado, recordatorio_nivel, creado_en) WHERE eliminado = 0 AND esta_archivado = false AND estado IN (1, 2, 3);
 		CREATE INDEX IF NOT EXISTS idx_chats_usuario_dos ON chats(id_usuario_dos);
 		CREATE INDEX IF NOT EXISTS idx_usuario_bloqueados_par ON usuario_bloqueados(id_usuario_que_bloquea, id_usuario_que_es_bloqueado);
+		CREATE INDEX IF NOT EXISTS idx_compartido_reportes_usuario_creado ON compartido_reportes(id_usuario, creado_en DESC);
+		CREATE INDEX IF NOT EXISTS idx_compartido_reportes_reporte ON compartido_reportes(id_reporte_mascota);
+		CREATE INDEX IF NOT EXISTS idx_guardado_reportes_coleccion_creado ON guardado_reportes(id_coleccion, creado_en DESC) WHERE id_coleccion IS NOT NULL;
+		CREATE INDEX IF NOT EXISTS idx_imagen_mascota_reporte_principal ON imagen_mascota(id_reporte_mascota, es_principal DESC, creado_en ASC);
+		CREATE INDEX IF NOT EXISTS idx_avistamientos_reporte_creado ON avistamientos(id_reporte_mascota, creado_en DESC);
+		CREATE INDEX IF NOT EXISTS idx_denuncia_estado_creado ON denuncia(estado, creado_en DESC);
+		CREATE INDEX IF NOT EXISTS idx_denuncia_objetivo ON denuncia(tipo_objetivo, id_objetivo);
+		CREATE INDEX IF NOT EXISTS idx_registro_moderacions_objetivo ON registro_moderacions(tipo_objetivo, id_objetivo, creado_en DESC);
+		CREATE INDEX IF NOT EXISTS idx_registro_usos_usuario_creado ON registro_usos(id_usuario, creado_en DESC);
+		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_ubicacion_gist ON reporte_mascotas USING GIST (ubicacion) WHERE eliminado = 0 AND esta_archivado = false;
 	`).Error; err != nil {
 		log.Printf("Warning: no se pudieron asegurar los índices de likes/notificaciones: %v", err)
 	}
+
+	// Sincronizar total_comentarios en reportes antiguos para lectura O(1) exacta en feed y compartidos
+	_ = db.Exec(`
+		UPDATE reporte_mascotas rm
+		SET total_comentarios = sub.cnt
+		FROM (
+			SELECT rm2.id_reporte_mascota, COUNT(cr.id_comentario)::INT AS cnt
+			FROM reporte_mascotas rm2
+			LEFT JOIN comentario_reportes cr
+				ON cr.id_reporte_mascota = rm2.id_reporte_mascota
+			   AND cr.esta_eliminado = false
+			WHERE rm2.eliminado = 0
+			GROUP BY rm2.id_reporte_mascota
+		) sub
+		WHERE rm.id_reporte_mascota = sub.id_reporte_mascota
+		  AND COALESCE(rm.total_comentarios, -1) <> sub.cnt
+	`).Error
 
 	// Ejecutar scripts SQL de funciones/stored procedures de la carpeta SP
 	sqlFiles, err := filepath.Glob("SP/*.sql")
@@ -514,6 +735,14 @@ func main() {
 	coleccionUC := usecase.NewColeccionUseCase(coleccionRepo, guardadoRepo, reporteRepo)
 	coleccionHandler := handlers.NewColeccionHandler(coleccionUC)
 
+	organizacionRepo := persistence.NewPostgresOrganizacionRepository(db)
+	organizacionUC := usecase.NewOrganizacionUseCase(organizacionRepo, usuarioRepo, notifUC)
+	organizacionHandler := handlers.NewOrganizacionHandler(organizacionUC)
+
+	eventoRepo := persistence.NewPostgresEventoRepository(db)
+	eventoUC := usecase.NewEventoUseCase(eventoRepo, organizacionRepo, usuarioRepo)
+	eventoHandler := handlers.NewEventoHandler(eventoUC)
+
 	uploadHandler := handlers.NewUploadHandler(cloudinaryService)
 
 	var sqlDBPinger handlers.DBPinger
@@ -527,7 +756,7 @@ func main() {
 	go recordatorioWorker.Start(context.Background())
 
 	// Iniciar servidor HTTP
-	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, iaHandler, systemConfigHandler, uploadHandler, healthHandler, usuarioRepo)
+	r := router_http.NewRouter(reporteHandler, usuarioHandler, authHandler, comentarioHandler, likeHandler, likeComentarioHandler, solicitudDesbaneoHandler, amistadHandler, chatHandler, moderacionHandler, denunciaHandler, notifHandler, roleHandler, especieHandler, razaHandler, colorHandler, tamanioHandler, pelajeHandler, locationHandler, avistamientoHandler, coleccionHandler, organizacionHandler, eventoHandler, iaHandler, systemConfigHandler, uploadHandler, healthHandler, usuarioRepo, organizacionRepo)
 
 	port := os.Getenv("PORT")
 	if port == "" {

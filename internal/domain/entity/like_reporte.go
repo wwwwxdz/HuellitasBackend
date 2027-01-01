@@ -5,8 +5,10 @@ import "time"
 // LikeReporte registra cuando un usuario da like a un reporte de mascota.
 // Un usuario solo puede dar like una vez por reporte.
 type LikeReporte struct {
-	IDUsuario        string    `gorm:"type:uuid;primaryKey" json:"id_usuario"`
-	IDReporteMascota string    `gorm:"type:uuid;primaryKey" json:"id_reporte_mascota"`
+	IDLike           string    `gorm:"column:id_like;type:uuid;primaryKey;default:gen_random_uuid()" json:"id_like,omitempty"`
+	IDUsuario        string    `gorm:"type:uuid;not null" json:"id_usuario"`
+	IDOrganizacion   *string   `gorm:"column:id_organizacion;type:uuid" json:"id_organizacion,omitempty"`
+	IDReporteMascota string    `gorm:"type:uuid;not null" json:"id_reporte_mascota"`
 	CreadoEn         time.Time `gorm:"autoCreateTime" json:"creado_en"`
 
 	// Relaciones

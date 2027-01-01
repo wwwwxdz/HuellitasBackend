@@ -109,7 +109,7 @@ Huellitas/
 1. Carga `.env` con `godotenv` (si no existe, usa variables del sistema como en Dokploy).
 2. Se conecta a `DATABASE_URL` con `prepareThreshold=0` y `default_query_exec_mode=simple_protocol` (pensado para Supabase Pooler). Si falla con esos parámetros, reintenta con el DSN limpio.
 3. Habilita extensiones `postgis` y `vector`.
-4. Ejecuta parches DDL idempotentes (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS` para `reporte_vistas_diarias`, `registro_usos`, `avistamientos`, `imagen_avistamientos`, `tamanios`, `pelajes`) y seeds mínimos (`roles`, `especies`, `razas`, `tamanios`, `pelajes`).
+4. Ejecuta parches DDL idempotentes (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE TABLE IF NOT EXISTS` para `reporte_vistas_diarias`, `registro_usos`, `avistamientos`, `imagen_avistamientos`, `tamanios`, `pelajes`, `organizaciones`, `organizacion_miembros`, `eventos_organizacion`) y seeds mínimos (`roles`, `especies`, `razas`, `tamanios`, `pelajes`).
 5. Lee y ejecuta todos los archivos `SP/*.sql` en PostgreSQL (**ver advertencia de Dockerfile en la Sección 6**).
 6. El bloque `db.AutoMigrate(...)` está **comentado** actualmente (solo se mantiene preparado para creación inicial de un VPS vacío).
 7. Instancia repositorios → casos de uso → servicios (`EmailService`, `FCMService`, `NominatimService`) → hubs WS (`NotificationHub`, `ChatHub`) → handlers → router Gin.
@@ -130,6 +130,7 @@ Huellitas/
 
 ### B. Middlewares de Seguridad (`internal/infrastructure/http/middleware/`)
 - `JWTAuth`: Exige token válido (header `Authorization: Bearer ...` o query `?token=...` para WebSockets) y verifica `esta_baneado` en tiempo real contra BD con caché ligero de **15s** (`InitBanChecker` / `InvalidateBanCache`).
+- `ResolveActiveOrganizacion`: Lee el header `X-Organization-ID`; si el usuario autenticado es miembro (`owner`/`admin`/`editor`) de esa organización aprobada, inyecta la organización en el `context.Context` para actuar con identidad separada (comentarios, respuestas y likes independientes en reportes/comentarios) manteniendo `id_usuario` para auditoría.
 - `JWTOptional`: Permite acceso público pero identifica al usuario si envía token (ej. feed, comentarios, likes, mapa, registro desde Panel Admin).
 - `CheckRestricciones`: Bloquea acciones si el usuario tiene restricciones temporales activas (`publicacion`, `comentario`, `chat`).
 - `RequierePermiso` / `RequiereAlMenosUnPermiso`: Valida permisos granulares del rol o del usuario (`vista`, `accion`). Los roles `admin` tienen bypass.
@@ -190,6 +191,8 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
 | **Auth** | `/auth` | `login`, `google`, `facebook`, `refresh` (rotación 30d), `logout`, `me`, `heartbeat`, `request-code`, `reset-password`, `request-register-code`, `register-with-code` |
 | **Reportes** | `/reportes` | CRUD (`?view=card`, filtros `?ubicacion=&departamento=&provincia=&distrito=` sin tildes), `POST /:id/reunir` (historia/foto de reencuentro + ayudante), `bulk` delete, `/mapa`, `/stats`, `/ranking`, `/:id/view`, `/:id/historial`, comentarios recursivos (`?page=&limit=`, borrado propio/staff), likes (anti-spam 429), compartir (repost), guardar/mover en colección, avistamientos (`UsuarioResumenDTO` sin N+1) |
 | **Colecciones y Guardados** | `/colecciones`, `/guardados` | CRUD de colecciones (`/colecciones`), guardados por colección (`/colecciones/:id/guardados` con `?view=card`), colecciones públicas de usuario (`/usuarios/:id/colecciones`), listado general (`/guardados` con `?view=card`) |
+| **Organizaciones Aliadas** | `/organizaciones` | Directorio público (`GET ""` filtrable por `tipo`, `ubicacion`, `lat/lng/radio`), perfil público (`GET /:id` por `slug` o `UUID`), postulación (`POST /solicitud` crea organización en `pendiente` + `owner` en transacción con límite antispam), `GET /mis-organizaciones`, edición (`PATCH /:id`), gestión de miembros (`GET/POST /:id/miembros`, `DELETE /:id/miembros/:user_id`), creación de eventos (`POST /:id/eventos` valida membresía + estado `aprobado`) |
+| **Eventos y Campañas** | `/eventos` | Listado público paginado (`GET ""` filtrable por `tipo`, `ubicacion`, `id_organizacion`, `solo_proximos`), detalle (`GET /:id`), historial transparente de cambios (`GET /:id/historial` público sin datos personales del voluntario, o completo para miembros/staff), edición/cierre (`PATCH /:id`) y soft delete (`DELETE /:id`) con registro automático de diff campo por campo en `historial_eventos_organizacion` |
 | **Comentarios** | `/comentarios` | Likes de comentarios (`POST/GET /:comentario_id/likes`; `POST` toma usuario del JWT y aplica anti-spam 429) |
 | **Avistamientos** | `/avistamientos` | `PUT /:id/estado`, `DELETE /:id` |
 | **Usuarios** | `/usuarios` | CRUD (incluye `foto_portada`), `/menciones`, `/stats`, `/:id/password`, `/:id/permisos`, `/fcm-token`, `/:id/reportes` (`?view=card`), `/:id/likes` (`?view=feed`, `?page=&limit=`), `/:id/compartidos` (`?view=feed`), `/:id/actividad` |
@@ -204,7 +207,7 @@ El caso de uso `NotificacionUseCase` combina ambos canales: guarda en BD (`notif
 | **Ubicación** | `/location` | `GET /reverse` (Nominatim), `GET /ip` (geolocalización por IP con caché 30 min + fallback `ip-api.com` → `ipwho.is`) |
 | **Inteligencia Artificial** | `/ia` | `POST /comparar` (JSON o multipart + Etapa 2 VLM opcional), `GET /cuota`, `GET /historial`, `POST /indexar-pendientes` (Admin) |
 | **Sistema / Salud** | `/health`, `/api/v1/health` | Healthcheck de PostgreSQL + `HuellitasIA` con latencia en ms (`200 ok/degraded`, `503 error`) |
-| **Admin** | `/admin` | `GET /stats` (dashboard consolidado) |
+| **Admin** | `/admin` | `GET /stats` (dashboard consolidado), `GET /organizaciones?estado=` (bandeja de solicitudes aliadas), `PATCH /organizaciones/:id/revisar` (`aprobar` / `rechazar` / `suspender` + notificación `ORGANIZACION` al creador), `GET /eventos` (bandeja admin con filtro de estado/eliminados), `PATCH /eventos/:id/estado` y `DELETE /eventos/:id` (moderación con motivo registrado en historial) |
 | **Swagger** | `/swagger/*any` | Documentación interactiva (fuera de `/api/v1`) |
 
 ### CORS (`router.go`)
@@ -240,20 +243,21 @@ Permite dinámicamente (`AllowOriginFunc`, `AllowCredentials: true`, `MaxAge: 24
 
 Se compararon `docs/db_schema.md.md`, `docs/schema_completo.sql`, `cmd/api/main.go`, `internal/domain/entity/` y `SP/*.sql`:
 
-- **`docs/db_schema.md.md` y `docs/schema_completo.sql`:** Sincronizados con el código real (34 tablas documentadas, incluyendo `refresh_tokens`, `tamanios`, `pelajes`, `colecciones`, `guardado_reportes`, `reporte_vistas_diarias`, columnas de recordatorios y reencuentros en `reporte_mascotas`, `usuarios.fcm_token`, `usuarios.restricciones DEFAULT '{}'`, `registro_usos.metadata` y `amistads`).
+- **`docs/db_schema.md.md` y `docs/schema_completo.sql`:** Sincronizados con el código real (38 tablas documentadas, incluyendo `refresh_tokens`, `tamanios`, `pelajes`, `colecciones`, `guardado_reportes`, `reporte_vistas_diarias`, `organizaciones`, `organizacion_miembros`, `eventos_organizacion`, `historial_eventos_organizacion`, columnas de recordatorios y reencuentros en `reporte_mascotas`, `usuarios.fcm_token`, `usuarios.restricciones DEFAULT '{}'`, `registro_usos.metadata` y `amistads`).
 - **Workers en segundo plano (`internal/infrastructure/worker/`):** `ReporteRecordatorioWorker` se ejecuta cada 6 horas (`RECORDATORIO_INTERVAL_HOURS`), procesando lotes de hasta 50 reportes abiertos de 15 y 30 días con bloqueo optimista en BD (`recordatorio_nivel`) y enviando notificación (`RECORDATORIO_REPORTE`) + correo HTML vía Resend.
 - **Pruebas automatizadas (`go test ./...`):** 13 pruebas unitarias cubriendo `auth` (login + rotación de refresh tokens + baneo), `comentarios` (árbol y notificaciones), `avistamientos` (anti-IDOR), `reportes` (`MarcarReunido`), `worker` (recordatorios 15/30 días) y `health` (`200`/`503`).
 - **`cmd/api/main.go`:** Corregido `avistamientos.estado` a `INT DEFAULT 2` para coincidir con `entity.Avistamiento` y `schema_completo.sql`.
-- **`SP/*.sql`:** Contiene **30 funciones SQL** en total:
-  - `sp_amistad.sql` (2): `fn_obtener_amigos_usuario`, `fn_buscar_usuarios_cercanos`
-  - `sp_chats.sql` (5): `fn_enviar_mensaje`, `fn_obtener_o_crear_chat`, `fn_obtener_mensajes_chat`, `fn_obtener_mis_chats_v2`, `fn_ocultar_chat`
+- **`SP/*.sql`:** Contiene **33 funciones SQL** en total (se eliminó `sp_amistad.sql` sin uso y se añadieron `sp_colecciones.sql`, `sp_compartidos.sql`, `fn_obtener_stats_usuario`, `fn_enriquecer_denuncias` y `fn_enriquecer_moderaciones`):
+  - `sp_chats.sql` (5): `fn_enviar_mensaje`, `fn_obtener_o_crear_chat` (incluye `u1_ultimo_ping`/`u2_ultimo_ping` en 1 viaje), `fn_obtener_mensajes_chat`, `fn_obtener_mis_chats_v2`, `fn_ocultar_chat`
+  - `sp_colecciones.sql` (1): `fn_obtener_colecciones_usuario` (colecciones + conteo activo + portada vía `LATERAL` en 1 solo viaje)
   - `sp_comentarios.sql` (3): `fn_obtener_comentarios_reporte`, `fn_crear_comentario`, `fn_eliminar_comentario`
-  - `sp_dashboard.sql` (3): `fn_obtener_resumen_dashboard`, `fn_buscar_usuarios_admin`, `fn_obtener_estadisticas_dashboard`
-  - `sp_denuncias.sql` (1): `fn_existe_denuncia_reciente`
+  - `sp_compartidos.sql` (1): `fn_obtener_compartidos_usuario` (elimina N+1 de compartidos usando `total_likes`/`total_comentarios` O(1) en 1 viaje)
+  - `sp_dashboard.sql` (4): `fn_obtener_resumen_dashboard`, `fn_buscar_usuarios_admin` (incluye `dni_verificado`/`is_verificado` en 1 viaje), `fn_obtener_estadisticas_dashboard` (métricas de `usuarios` y `reporte_mascotas` consolidadas en 1 scan cada una con `FILTER`), `fn_obtener_stats_usuario` (consolida los 3 conteos de perfil en 1 llamada)
+  - `sp_denuncias.sql` (3): `fn_existe_denuncia_reciente`, `fn_enriquecer_denuncias` (resuelve objetivos de toda la página de denuncias en 1 viaje, eliminando N+1 de 60–200 queries), `fn_enriquecer_moderaciones` (resuelve `nombre_objetivo` en auditoría en 1 viaje)
   - `sp_ia.sql` (1): `fn_buscar_coincidencias_ia` (búsqueda híbrida `pgvector` + especie + estado + PostGIS `ST_DWithin` + agrupación multi-foto `DISTINCT ON` por reporte + filtro `vector_dims` para convivir `768d` y `384d`)
   - `sp_interacciones.sql` (2): `fn_toggle_like_reporte`, `fn_toggle_like_comentario`
-  - `sp_notificaciones.sql` (3): `fn_obtener_usuarios_para_alerta_mascota`, `fn_marcar_notificaciones_leidas`, `fn_obtener_notificaciones_usuario`
-  - `sp_reportes.sql` (10): `fn_obtener_feed_mascotas`, `fn_crear_reporte`, `fn_actualizar_reporte`, `fn_eliminar_reporte`, `fn_eliminar_reportes_bulk`, `fn_obtener_puntos_mapa`, `fn_obtener_reportes_gustados`, `fn_buscar_reportes_cercanos`, `fn_registrar_vista_reporte`, `fn_obtener_ranking_reportes`
+  - `sp_notificaciones.sql` (3): `fn_obtener_usuarios_para_alerta_mascota`, `fn_marcar_notificaciones_leidas`, `fn_obtener_notificaciones_usuario` (conteos en 1 scan + `foto_mascota` vía `LATERAL` en 1 viaje)
+  - `sp_reportes.sql` (10): `fn_obtener_feed_mascotas` (paginación CTE `pagina` previa a `EXISTS(like_reportes)` + `total_comentarios` O(1)), `fn_crear_reporte`, `fn_actualizar_reporte`, `fn_eliminar_reporte`, `fn_eliminar_reportes_bulk`, `fn_obtener_puntos_mapa` (índice GIST + `LATERAL` foto principal), `fn_obtener_reportes_gustados` (CTE `pagina` + `total_comentarios` O(1)), `fn_buscar_reportes_cercanos`, `fn_registrar_vista_reporte`, `fn_obtener_ranking_reportes` (Top N primero en CTE antes de JOINs y fotos)
 
 ---
 
@@ -278,8 +282,11 @@ El backend Go se comunica internamente con el microservicio Rust **`HuellitasIA`
 
 Para mantener tiempos de respuesta bajos en móvil y web sin romper compatibilidad con clientes previos, los listados soportan proyecciones ligeras:
 
-- **Feed y reportes de usuario:** `GET /api/v1/reportes?view=card` y `GET /api/v1/usuarios/:id/reportes?view=card` devuelven `ReporteMascotaCardDTO` (solo campos visibles de la tarjeta y `UsuarioResumenDTO`).
+- **Feed y reportes de usuario:** `GET /api/v1/reportes?view=card` y `GET /api/v1/usuarios/:id/reportes?view=card` devuelven `ReporteMascotaCardDTO`; `GET /api/v1/usuarios/:id/reportes?view=feed` devuelve `ReporteMascotaFeedDTO` (incluye `tipo`, `raza`, `imagenes: string[]` y `UsuarioResumenDTO`).
+- **Perfil público ligero:** `GET /api/v1/usuarios/:id?view=profile` devuelve `UsuarioPerfilPublicoDTO` (solo datos públicos + `RoleResumenDTO`, sin `email`, `telefono`, GPS, `preferencias_notificacion`, `permisos` ni conteos de denuncias).
 - **Likes y compartidos de perfil:** `GET /api/v1/usuarios/:id/likes?view=feed` (`LikeReporteFeedItemDTO`) y `GET /api/v1/usuarios/:id/compartidos?view=feed` (`CompartidoReporteFeedItemDTO`).
 - **Guardados y colecciones:** `GET /api/v1/guardados?view=card` y `GET /api/v1/colecciones/:id/guardados?view=card` (`GuardadoReporteCardDTO`).
 - **Chats y avistamientos:** `MensajeDTO` usa `UsuarioResumenDTO` + `ReporteMascotaCardDTO`; `AvistamientoDTO` usa `UsuarioResumenDTO` aprovechando preload en memoria sin consultas N+1.
-- **Notificaciones:** `NotificacionDTO.foto_mascota` se resuelve en una única consulta batch SQL sobre `imagen_mascota`, evitando llamadas HTTP por ítem en el frontend.
+- **Notificaciones, Chats, Colecciones y Compartidos:** `fn_obtener_notificaciones_usuario` resuelve conteos y `foto_mascota` (`LATERAL`) en 1 viaje; `fn_obtener_o_crear_chat` incluye `ultimo_ping` en 1 viaje; `fn_obtener_colecciones_usuario` trae conteo y portada en 1 viaje; `fn_obtener_compartidos_usuario` elimina el N+1 de compartidos; y `fn_buscar_usuarios_admin` retorna `dni_verificado`/`is_verificado` sin segunda consulta.
+- **Middlewares y UseCases sin consultas redundantes:** `RequierePermiso` y `CheckRestricciones` usan `UsuarioRepository.GetForAuth` (sin conteos de denuncias) y memorizan el usuario en el `gin.Context` del request (de hasta 8 queries → 1 query por petición). Todos los chequeos internos de rol/existencia (`mascota`, `ia`, `chat`, `amistad`, `avistamiento`, `solicitud_desbaneo`, `auth/refresh`, `system_config`) usan `GetForAuth` o `GetBasicByID`. `ResolveActiveOrganizacion` valida organización aprobada + rol del miembro en 1 solo `JOIN` (`GetApprovedForMember`), y eventos + historial persisten en transacciones atómicas (`CreateWithHistorial`, `UpdateWithHistorial`, `SoftDeleteWithHistorial`).
+- **Detalle de reportes, Panel Admin y Pool de BD:** `cmd/api/main.go` configura el pool PostgreSQL (`MaxOpenConns=20`, `MaxIdleConns=10`, `ConnMaxLifetime=30m`, `ConnMaxIdleTime=5m`, `PrepareStmt=false`, `prepareThreshold=0`) ideal para Supabase Transaction Pooler; `FindByID` eliminó los 4 `Preload("Chat*")` sin uso; `GetImageURLsByReportIDs` consolida 5 queries en 1 `UNION ALL`; `Incrementar/DecrementarLikes` y `Comentarios` ejecutan 1 solo `UPDATE` atómico; `denuncia_usecase` (`fn_enriquecer_denuncias`) y `moderacion_usecase` (`fn_enriquecer_moderaciones`) resuelven todos los objetivos de la página en 1 viaje; y `main.go` asegura índices compuestos + GIST (`idx_reporte_mascotas_ubicacion_gist`, `compartido_reportes`, `guardado_reportes`, `imagen_mascota`, `avistamientos`, `denuncia`, `registro_moderacions`, `registro_usos`).
