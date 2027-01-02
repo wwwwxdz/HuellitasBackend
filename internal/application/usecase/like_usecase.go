@@ -44,21 +44,30 @@ func (uc *likeUseCase) Toggle(ctx context.Context, idUsuario, idReporte string) 
 	if liked {
 		activeOrg := entity.ActiveOrganizacionFromContext(ctx)
 		reporte, err := uc.reporteRepo.FindByID(ctx, idReporte)
-		if err == nil && reporte != nil && reporte.IDUsuario != idUsuario {
-			actorID := idUsuario
-			mensaje := fmt.Sprintf("le dio like a tu reporte de %s", reporte.Especie.Nombre)
-			if activeOrg != nil {
-				actorID = ""
-				mensaje = fmt.Sprintf("A %s le gustó tu reporte de %s", activeOrg.Nombre, reporte.Especie.Nombre)
+		if err == nil && reporte != nil {
+			targetOrgID := ""
+			if reporte.IDOrganizacion != nil {
+				targetOrgID = *reporte.IDOrganizacion
 			}
-			_ = uc.notifUC.CrearNotificacionDeduplicada(ctx, CrearNotificacionInput{
-				IDUsuario:   reporte.IDUsuario,
-				IDActor:     actorID,
-				Tipo:        entity.NotifTipoLike,
-				Mensaje:     mensaje,
-				EntidadTipo: entity.NotifEntidadReporte,
-				IDEntidad:   idReporte,
-			}, likeNotificationCooldown)
+			sameOrg := activeOrg != nil && targetOrgID != "" && activeOrg.IDOrganizacion == targetOrgID
+			shouldNotify := (targetOrgID != "" && !sameOrg) || (targetOrgID == "" && reporte.IDUsuario != idUsuario)
+			if shouldNotify {
+				actorID := idUsuario
+				mensaje := fmt.Sprintf("le dio like a tu reporte de %s", reporte.Especie.Nombre)
+				if activeOrg != nil {
+					actorID = ""
+					mensaje = fmt.Sprintf("A %s le gustó tu reporte de %s", activeOrg.Nombre, reporte.Especie.Nombre)
+				}
+				_ = uc.notifUC.CrearNotificacionDeduplicada(ctx, CrearNotificacionInput{
+					IDUsuario:      reporte.IDUsuario,
+					IDOrganizacion: targetOrgID,
+					IDActor:        actorID,
+					Tipo:           entity.NotifTipoLike,
+					Mensaje:        mensaje,
+					EntidadTipo:    entity.NotifEntidadReporte,
+					IDEntidad:      idReporte,
+				}, likeNotificationCooldown)
+			}
 		}
 	}
 

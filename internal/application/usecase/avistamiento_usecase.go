@@ -127,13 +127,18 @@ func (uc *avistamientoUseCase) Create(ctx context.Context, idReporte string, idU
 			nombreMascota = reporte.Nombre
 		}
 
+		targetOrgID := ""
+		if reporte.IDOrganizacion != nil {
+			targetOrgID = *reporte.IDOrganizacion
+		}
 		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
-			IDUsuario:   reporte.IDUsuario,
-			IDActor:     idUsuarioInformante,
-			Tipo:        entity.NotifTipoAvistamiento,
-			Mensaje:     fmt.Sprintf("¡%s reportó un nuevo avistamiento de %s!", nombreInformante, nombreMascota),
-			EntidadTipo: entity.NotifEntidadReporte,
-			IDEntidad:   idReporte,
+			IDUsuario:      reporte.IDUsuario,
+			IDOrganizacion: targetOrgID,
+			IDActor:        idUsuarioInformante,
+			Tipo:           entity.NotifTipoAvistamiento,
+			Mensaje:        fmt.Sprintf("¡%s reportó un nuevo avistamiento de %s!", nombreInformante, nombreMascota),
+			EntidadTipo:    entity.NotifEntidadReporte,
+			IDEntidad:      idReporte,
 		})
 	}
 

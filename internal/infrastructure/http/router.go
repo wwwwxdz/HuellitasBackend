@@ -206,7 +206,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 		}
 
 		chats := api.Group("/chats")
-		chats.Use(middleware.JWTAuth())
+		chats.Use(middleware.JWTAuth(), orgOptional)
 		{
 			chats.POST("", middleware.CheckRestricciones(userRepo), chh.ObtenerOCrearChat)
 			chats.GET("", chh.GetMisChats)
@@ -249,7 +249,7 @@ func NewRouter(h *handlers.ReporteMascotaHandler, uh *handlers.UsuarioHandler, a
 
 		// Notificaciones
 		notificaciones := api.Group("/notificaciones")
-		notificaciones.Use(middleware.JWTAuth())
+		notificaciones.Use(middleware.JWTAuth(), orgOptional)
 		{
 			notificaciones.GET("", nh.GetMisNotificaciones)
 			notificaciones.GET("/unread-count", nh.GetConteoNoLeidas)

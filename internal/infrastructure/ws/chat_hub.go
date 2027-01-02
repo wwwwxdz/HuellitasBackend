@@ -18,13 +18,14 @@ type WSMessage struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
-// Client representa una conexión WebSocket activa de un usuario en un chat.
+// Client representa una conexión WebSocket activa de un usuario (o miembro en modo organización) en un chat.
 type Client struct {
-	IDUsuario string
-	IDChat    string
-	Conn      *websocket.Conn
-	Send      chan []byte
-	closeOnce sync.Once
+	IDUsuario      string
+	IDOrganizacion string
+	IDChat         string
+	Conn           *websocket.Conn
+	Send           chan []byte
+	closeOnce      sync.Once
 }
 
 func (c *Client) closeSend() {
@@ -152,7 +153,20 @@ func (h *ChatHub) IsUserInChat(idChat, idUsuario string) bool {
 	defer h.mu.RUnlock()
 
 	for c := range h.rooms[idChat] {
-		if c.IDUsuario == idUsuario {
+		if c.IDUsuario == idUsuario && c.IDOrganizacion == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// IsOrgInChat indica si al menos un miembro de la organización está conectado dentro de la sala del chat.
+func (h *ChatHub) IsOrgInChat(idChat, idOrganizacion string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	for c := range h.rooms[idChat] {
+		if c.IDOrganizacion == idOrganizacion {
 			return true
 		}
 	}

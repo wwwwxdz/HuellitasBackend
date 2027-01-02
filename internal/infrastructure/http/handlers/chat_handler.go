@@ -7,10 +7,12 @@ import (
 	"log"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
+	"mascotas/internal/domain/entity"
 	"mascotas/internal/domain/repository"
 	"mascotas/internal/infrastructure/ws"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -69,12 +71,30 @@ func (h *ChatHandler) ObtenerOCrearChat(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if _, err := uuid.Parse(req.IDUsuarioDos); err != nil {
+
+	reqOrgID := strings.TrimSpace(req.IDOrganizacion)
+	reqUserID := strings.TrimSpace(req.IDUsuarioDos)
+
+	if reqOrgID != "" {
+		if _, err := uuid.Parse(reqOrgID); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "id_organizacion inválido"})
+			return
+		}
+		chat, err := h.useCase.ObtenerOCrearChatConOrganizacion(c.Request.Context(), idUsuario, reqOrgID)
+		if err != nil {
+			handleChatError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, dto.ToChatDTO(chat))
+		return
+	}
+
+	if _, err := uuid.Parse(reqUserID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "id_usuario_dos inválido"})
 		return
 	}
 
-	chat, err := h.useCase.ObtenerOCrearChat(c.Request.Context(), idUsuario, req.IDUsuarioDos)
+	chat, err := h.useCase.ObtenerOCrearChat(c.Request.Context(), idUsuario, reqUserID)
 	if err != nil {
 		handleChatError(c, err)
 		return
@@ -289,11 +309,18 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 		return
 	}
 
+	activeOrg := entity.ActiveOrganizacionFromContext(c.Request.Context())
+	orgID := ""
+	if activeOrg != nil {
+		orgID = activeOrg.IDOrganizacion
+	}
+
 	cl := &ws.Client{
-		IDUsuario: idUsuario,
-		IDChat:    idChat,
-		Conn:      conn,
-		Send:      make(chan []byte, 64),
+		IDUsuario:      idUsuario,
+		IDOrganizacion: orgID,
+		IDChat:         idChat,
+		Conn:           conn,
+		Send:           make(chan []byte, 64),
 	}
 	h.hub.Register(cl)
 
@@ -307,6 +334,9 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 		func(idChat, idRemitente, contenido, tipo string, idReporte *string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
+			if activeOrg != nil {
+				ctx = entity.WithActiveOrganizacion(ctx, activeOrg)
+			}
 
 			usuario, err := h.userRepo.GetByID(ctx, idRemitente)
 			if err == nil && usuario != nil {
@@ -357,6 +387,9 @@ func (h *ChatHandler) ConectarWS(c *gin.Context) {
 		func(idChat, idUsuario string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
+			if activeOrg != nil {
+				ctx = entity.WithActiveOrganizacion(ctx, activeOrg)
+			}
 
 			if err := h.useCase.MarcarLeidos(ctx, idChat, idUsuario); err == nil {
 				h.hub.Broadcast(idChat, ws.WSMessage{Tipo: "leido", IDChat: idChat}, idUsuario)

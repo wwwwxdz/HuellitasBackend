@@ -312,6 +312,36 @@ func main() {
 		CREATE INDEX IF NOT EXISTS idx_reporte_mascotas_org
 			ON reporte_mascotas(id_organizacion, creado_en DESC)
 			WHERE id_organizacion IS NOT NULL AND eliminado = 0;
+
+		-- Notificaciones separadas por organización (bandeja compartida del equipo)
+		ALTER TABLE notificacions
+			ADD COLUMN IF NOT EXISTS id_organizacion UUID REFERENCES organizaciones(id_organizacion) ON DELETE CASCADE;
+		CREATE INDEX IF NOT EXISTS idx_notificacions_org_created
+			ON notificacions(id_organizacion, creado_en DESC)
+			WHERE id_organizacion IS NOT NULL AND esta_eliminado = false;
+		CREATE INDEX IF NOT EXISTS idx_notificacions_org_unread
+			ON notificacions(id_organizacion)
+			WHERE id_organizacion IS NOT NULL AND leido = false AND esta_eliminado = false;
+		CREATE INDEX IF NOT EXISTS idx_notificacions_user_personal
+			ON notificacions(id_usuario, creado_en DESC)
+			WHERE id_organizacion IS NULL AND esta_eliminado = false;
+
+		-- Chats y mensajes independientes por organización (ciudadano <-> organización)
+		ALTER TABLE chats
+			ADD COLUMN IF NOT EXISTS id_organizacion UUID REFERENCES organizaciones(id_organizacion) ON DELETE CASCADE,
+			ADD COLUMN IF NOT EXISTS oculto_por_org BOOLEAN NOT NULL DEFAULT false;
+		CREATE UNIQUE INDEX IF NOT EXISTS uq_chats_usuario_org
+			ON chats(id_usuario_uno, id_organizacion)
+			WHERE id_organizacion IS NOT NULL;
+		CREATE INDEX IF NOT EXISTS idx_chats_org_visible
+			ON chats(id_organizacion)
+			WHERE id_organizacion IS NOT NULL AND oculto_por_org = false;
+
+		ALTER TABLE mensajes
+			ADD COLUMN IF NOT EXISTS id_organizacion_remitente UUID REFERENCES organizaciones(id_organizacion) ON DELETE SET NULL;
+		CREATE INDEX IF NOT EXISTS idx_mensajes_org_remitente
+			ON mensajes(id_chat, id_organizacion_remitente)
+			WHERE id_organizacion_remitente IS NOT NULL;
 	`).Error; err != nil {
 		log.Printf("Warning: no se pudieron asegurar las tablas de organizaciones: %v", err)
 	}
@@ -710,8 +740,10 @@ func main() {
 	amistadUC := usecase.NewAmistadUseCase(amistadRepo, usuarioRepo)
 	amistadHandler := handlers.NewAmistadHandler(amistadUC)
 
+	organizacionRepo := persistence.NewPostgresOrganizacionRepository(db)
+
 	chatRepo := persistence.NewPostgresChatRepository(db)
-	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo, notifUC)
+	chatUC := usecase.NewChatUseCase(chatRepo, usuarioRepo, organizacionRepo, notifUC)
 	chatHandler := handlers.NewChatHandler(chatUC, usuarioRepo)
 
 	avistamientoRepo := persistence.NewPostgresAvistamientoRepository(db)
@@ -735,7 +767,6 @@ func main() {
 	coleccionUC := usecase.NewColeccionUseCase(coleccionRepo, guardadoRepo, reporteRepo)
 	coleccionHandler := handlers.NewColeccionHandler(coleccionUC)
 
-	organizacionRepo := persistence.NewPostgresOrganizacionRepository(db)
 	organizacionUC := usecase.NewOrganizacionUseCase(organizacionRepo, usuarioRepo, notifUC)
 	organizacionHandler := handlers.NewOrganizacionHandler(organizacionUC)
 

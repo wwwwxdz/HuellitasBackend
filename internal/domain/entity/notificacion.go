@@ -40,8 +40,9 @@ const (
 // Notificacion centraliza las alertas del sistema enviadas a los usuarios.
 type Notificacion struct {
 	IDNotificacion string     `gorm:"type:uuid;primaryKey" json:"id_notificacion"`
-	IDUsuario      string     `gorm:"type:uuid;not null" json:"id_usuario"` // Destinatario
-	IDActor        *string    `gorm:"type:uuid" json:"id_actor,omitempty"`  // Quien dispara la acción (NULL para sistema)
+	IDUsuario      string     `gorm:"type:uuid;not null" json:"id_usuario"` // Destinatario (o creador de org si id_organizacion != NULL)
+	IDOrganizacion *string    `gorm:"column:id_organizacion;type:uuid" json:"id_organizacion,omitempty"`
+	IDActor        *string    `gorm:"type:uuid" json:"id_actor,omitempty"` // Quien dispara la acción (NULL para sistema)
 	Tipo           string     `gorm:"not null" json:"tipo"`
 	Mensaje        string     `gorm:"not null" json:"mensaje"`
 	EntidadTipo    string     `json:"entidad_tipo"`

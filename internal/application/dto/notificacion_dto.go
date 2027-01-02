@@ -16,6 +16,7 @@ type NotificacionActorDTO struct {
 type NotificacionDTO struct {
 	IDNotificacion string                `json:"id_notificacion"`
 	IDUsuario      string                `json:"id_usuario"`
+	IDOrganizacion string                `json:"id_organizacion,omitempty"`
 	IDActor        string                `json:"id_actor,omitempty"`
 	Tipo           string                `json:"tipo"`
 	Mensaje        string                `json:"mensaje"`
@@ -50,9 +51,15 @@ func ToNotificacionDTO(n entity.Notificacion) NotificacionDTO {
 		}
 	}
 
+	var idOrg string
+	if n.IDOrganizacion != nil {
+		idOrg = *n.IDOrganizacion
+	}
+
 	return NotificacionDTO{
 		IDNotificacion: n.IDNotificacion,
 		IDUsuario:      n.IDUsuario,
+		IDOrganizacion: idOrg,
 		IDActor:        idActor,
 		Tipo:           n.Tipo,
 		Mensaje:        n.Mensaje,

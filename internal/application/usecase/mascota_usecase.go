@@ -653,8 +653,12 @@ func (uc *reporteMascotaUseCase) Compartir(ctx context.Context, idUsuario, idRep
 		return err
 	}
 
-	// Notificar al dueño del reporte original si no es el mismo que comparte
-	if reporte.IDUsuario != idUsuario {
+	// Notificar al dueño (o a la organización) del reporte original si no es el mismo que comparte
+	targetOrgID := ""
+	if reporte.IDOrganizacion != nil {
+		targetOrgID = *reporte.IDOrganizacion
+	}
+	if targetOrgID != "" || reporte.IDUsuario != idUsuario {
 		actor, err := uc.usuarioRepo.GetBasicByID(ctx, idUsuario)
 		if err == nil && actor != nil {
 			nombreMascota := "su publicación"
@@ -666,12 +670,13 @@ func (uc *reporteMascotaUseCase) Compartir(ctx context.Context, idUsuario, idRep
 			go func() {
 				bgCtx := context.Background()
 				_ = uc.notifUC.CrearNotificacion(bgCtx, CrearNotificacionInput{
-					IDUsuario:   reporte.IDUsuario,
-					IDActor:     idUsuario,
-					Tipo:        "COMPARTIDO",
-					Mensaje:     mensaje,
-					EntidadTipo: "REPORTE",
-					IDEntidad:   idReporte,
+					IDUsuario:      reporte.IDUsuario,
+					IDOrganizacion: targetOrgID,
+					IDActor:        idUsuario,
+					Tipo:           "COMPARTIDO",
+					Mensaje:        mensaje,
+					EntidadTipo:    "REPORTE",
+					IDEntidad:      idReporte,
 				})
 			}()
 		}

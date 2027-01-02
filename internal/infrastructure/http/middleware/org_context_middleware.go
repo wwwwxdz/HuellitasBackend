@@ -10,12 +10,15 @@ import (
 	"github.com/google/uuid"
 )
 
-// ResolveActiveOrganizacion lee el header X-Organization-ID y, si el usuario autenticado
-// es miembro autorizado de esa organización aprobada, la adjunta al request context.
+// ResolveActiveOrganizacion lee el header X-Organization-ID (o query ?org_id= en WebSockets) y,
+// si el usuario autenticado es miembro autorizado de esa organización aprobada, la adjunta al request context.
 // Si strict=true (escrituras como comentar o dar like), devuelve 403 ante una organización inválida o no autorizada.
 func ResolveActiveOrganizacion(orgRepo repository.OrganizacionRepository, strict bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rawOrgID := strings.TrimSpace(c.GetHeader("X-Organization-ID"))
+		if rawOrgID == "" {
+			rawOrgID = strings.TrimSpace(c.Query("org_id"))
+		}
 		if rawOrgID == "" || orgRepo == nil {
 			c.Next()
 			return

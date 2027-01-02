@@ -31,12 +31,13 @@ type NotificacionUseCase interface {
 }
 
 type CrearNotificacionInput struct {
-	IDUsuario   string
-	IDActor     string
-	Tipo        string
-	Mensaje     string
-	EntidadTipo string
-	IDEntidad   string
+	IDUsuario      string
+	IDOrganizacion string
+	IDActor        string
+	Tipo           string
+	Mensaje        string
+	EntidadTipo    string
+	IDEntidad      string
 }
 
 type DestinatarioNotificacion struct {
@@ -102,25 +103,33 @@ func buildPushMessage(tipo, mensaje, entidadTipo, idEntidad string) domainServic
 }
 
 func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNotificacionInput) error {
-	if in.IDUsuario == "" || (in.IDActor != "" && in.IDActor == in.IDUsuario) {
+	orgID := strings.TrimSpace(in.IDOrganizacion)
+	if orgID == "" {
+		if in.IDUsuario == "" || (in.IDActor != "" && in.IDActor == in.IDUsuario) {
+			return nil
+		}
+	} else if in.IDUsuario == "" {
 		return nil
 	}
 
 	tipo := normalizeTipo(in.Tipo)
 	entidadTipo := normalizeTipo(in.EntidadTipo)
 
-	// Verificar preferencias del destinatario (consulta ligera de 1 sola fila) y reutilizar su FCMToken
+	// Verificar preferencias del destinatario solo en notificaciones personales
 	var fcmToken string
-	if targetUser, err := uc.usuarioRepo.GetBasicByID(ctx, in.IDUsuario); err == nil && targetUser != nil {
-		if !targetUser.PreferenciasNotificacion.PermiteTipo(tipo) {
-			return nil
+	if orgID == "" {
+		if targetUser, err := uc.usuarioRepo.GetBasicByID(ctx, in.IDUsuario); err == nil && targetUser != nil {
+			if !targetUser.PreferenciasNotificacion.PermiteTipo(tipo) {
+				return nil
+			}
+			fcmToken = targetUser.FCMToken
 		}
-		fcmToken = targetUser.FCMToken
 	}
 
 	notif := &entity.Notificacion{
 		IDNotificacion: uuid.New().String(),
 		IDUsuario:      in.IDUsuario,
+		IDOrganizacion: toNullableUUID(orgID),
 		IDActor:        toNullableUUID(in.IDActor),
 		Tipo:           tipo,
 		Mensaje:        in.Mensaje,
@@ -131,6 +140,27 @@ func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNo
 
 	if err := uc.repo.Create(ctx, notif); err != nil {
 		return err
+	}
+
+	if orgID != "" {
+		if uc.hub != nil && uc.hub.IsOrgConnected(orgID) {
+			if in.IDActor != "" {
+				if actor, err := uc.usuarioRepo.GetBasicByID(ctx, in.IDActor); err == nil && actor != nil {
+					notif.Actor = *actor
+				}
+			}
+			uc.hub.NotificarOrganizacion(orgID, ws.NotificacionWSMessage{
+				Tipo:    "NOTIFICACION",
+				Payload: dto.ToNotificacionDTO(*notif),
+			})
+			if count, err := uc.repo.GetUnreadCountByOrganizacion(ctx, orgID); err == nil {
+				uc.hub.NotificarOrganizacion(orgID, ws.NotificacionWSMessage{
+					Tipo:    "CONTEO",
+					Payload: count,
+				})
+			}
+		}
+		return nil
 	}
 
 	// Solo consultamos actor y conteo WS si el destinatario tiene una sesión WebSocket activa
@@ -166,8 +196,17 @@ func (uc *notificacionUseCase) CrearNotificacion(ctx context.Context, in CrearNo
 // CrearNotificacionDeduplicada evita spam cuando una misma interacción (ej. like/unlike/like)
 // ocurre repetidamente dentro de la ventana de tiempo indicada.
 func (uc *notificacionUseCase) CrearNotificacionDeduplicada(ctx context.Context, in CrearNotificacionInput, ventana time.Duration) error {
-	if ventana > 0 && in.IDActor != "" && in.IDEntidad != "" {
-		exists, err := uc.repo.ExistsRecent(ctx, in.IDUsuario, in.IDActor, normalizeTipo(in.Tipo), in.IDEntidad, time.Now().Add(-ventana))
+	if ventana > 0 && in.IDEntidad != "" {
+		since := time.Now().Add(-ventana)
+		var (
+			exists bool
+			err    error
+		)
+		if orgID := strings.TrimSpace(in.IDOrganizacion); orgID != "" {
+			exists, err = uc.repo.ExistsRecentForOrg(ctx, orgID, in.IDActor, normalizeTipo(in.Tipo), in.IDEntidad, since)
+		} else {
+			exists, err = uc.repo.ExistsRecent(ctx, in.IDUsuario, in.IDActor, normalizeTipo(in.Tipo), in.IDEntidad, since)
+		}
 		if err == nil && exists {
 			return nil
 		}
@@ -318,10 +357,24 @@ func (uc *notificacionUseCase) ObtenerMisNotificaciones(ctx context.Context, idU
 		limit = 100
 	}
 	offset := (page - 1) * limit
+	if activeOrg := entity.ActiveOrganizacionFromContext(ctx); activeOrg != nil {
+		return uc.repo.FindAllByOrganizacion(ctx, activeOrg.IDOrganizacion, limit, offset)
+	}
 	return uc.repo.FindAllByUser(ctx, idUsuario, limit, offset)
 }
 
 func (uc *notificacionUseCase) MarcarComoLeida(ctx context.Context, idNotificacion, idUsuario string) error {
+	if activeOrg := entity.ActiveOrganizacionFromContext(ctx); activeOrg != nil {
+		updated, err := uc.repo.MarkAsReadByOrganizacion(ctx, idNotificacion, activeOrg.IDOrganizacion)
+		if err != nil {
+			return err
+		}
+		if !updated {
+			return ErrNotificacionNoEncontrada
+		}
+		uc.emitirConteoNoLeidasOrg(ctx, activeOrg.IDOrganizacion)
+		return nil
+	}
 	updated, err := uc.repo.MarkAsRead(ctx, idNotificacion, idUsuario)
 	if err != nil {
 		return err
@@ -334,6 +387,18 @@ func (uc *notificacionUseCase) MarcarComoLeida(ctx context.Context, idNotificaci
 }
 
 func (uc *notificacionUseCase) MarcarTodasComoLeidas(ctx context.Context, idUsuario string) error {
+	if activeOrg := entity.ActiveOrganizacionFromContext(ctx); activeOrg != nil {
+		if err := uc.repo.MarkAllAsReadByOrganizacion(ctx, activeOrg.IDOrganizacion); err != nil {
+			return err
+		}
+		if uc.hub != nil && uc.hub.IsOrgConnected(activeOrg.IDOrganizacion) {
+			uc.hub.NotificarOrganizacion(activeOrg.IDOrganizacion, ws.NotificacionWSMessage{
+				Tipo:    "CONTEO",
+				Payload: int64(0),
+			})
+		}
+		return nil
+	}
 	if err := uc.repo.MarkAllAsRead(ctx, idUsuario); err != nil {
 		return err
 	}
@@ -347,10 +412,24 @@ func (uc *notificacionUseCase) MarcarTodasComoLeidas(ctx context.Context, idUsua
 }
 
 func (uc *notificacionUseCase) ObtenerConteoNoLeidas(ctx context.Context, idUsuario string) (int64, error) {
+	if activeOrg := entity.ActiveOrganizacionFromContext(ctx); activeOrg != nil {
+		return uc.repo.GetUnreadCountByOrganizacion(ctx, activeOrg.IDOrganizacion)
+	}
 	return uc.repo.GetUnreadCount(ctx, idUsuario)
 }
 
 func (uc *notificacionUseCase) OcultarNotificacion(ctx context.Context, idNotificacion, idUsuario string) error {
+	if activeOrg := entity.ActiveOrganizacionFromContext(ctx); activeOrg != nil {
+		updated, err := uc.repo.SoftDeleteByOrganizacion(ctx, idNotificacion, activeOrg.IDOrganizacion)
+		if err != nil {
+			return err
+		}
+		if !updated {
+			return ErrNotificacionNoEncontrada
+		}
+		uc.emitirConteoNoLeidasOrg(ctx, activeOrg.IDOrganizacion)
+		return nil
+	}
 	updated, err := uc.repo.SoftDelete(ctx, idNotificacion, idUsuario)
 	if err != nil {
 		return err
@@ -363,6 +442,17 @@ func (uc *notificacionUseCase) OcultarNotificacion(ctx context.Context, idNotifi
 }
 
 func (uc *notificacionUseCase) EliminarNotificacion(ctx context.Context, idNotificacion, idUsuario string) error {
+	if activeOrg := entity.ActiveOrganizacionFromContext(ctx); activeOrg != nil {
+		deleted, err := uc.repo.HardDeleteByOrganizacion(ctx, idNotificacion, activeOrg.IDOrganizacion)
+		if err != nil {
+			return err
+		}
+		if !deleted {
+			return ErrNotificacionNoEncontrada
+		}
+		uc.emitirConteoNoLeidasOrg(ctx, activeOrg.IDOrganizacion)
+		return nil
+	}
 	deleted, err := uc.repo.HardDelete(ctx, idNotificacion, idUsuario)
 	if err != nil {
 		return err
@@ -375,6 +465,18 @@ func (uc *notificacionUseCase) EliminarNotificacion(ctx context.Context, idNotif
 }
 
 func (uc *notificacionUseCase) OcultarTodasNotificaciones(ctx context.Context, idUsuario string) error {
+	if activeOrg := entity.ActiveOrganizacionFromContext(ctx); activeOrg != nil {
+		if err := uc.repo.SoftDeleteAllByOrganizacion(ctx, activeOrg.IDOrganizacion); err != nil {
+			return err
+		}
+		if uc.hub != nil && uc.hub.IsOrgConnected(activeOrg.IDOrganizacion) {
+			uc.hub.NotificarOrganizacion(activeOrg.IDOrganizacion, ws.NotificacionWSMessage{
+				Tipo:    "CONTEO",
+				Payload: int64(0),
+			})
+		}
+		return nil
+	}
 	if err := uc.repo.SoftDeleteAll(ctx, idUsuario); err != nil {
 		return err
 	}
@@ -393,6 +495,18 @@ func (uc *notificacionUseCase) emitirConteoNoLeidas(ctx context.Context, idUsuar
 	}
 	if count, err := uc.repo.GetUnreadCount(ctx, idUsuario); err == nil {
 		uc.hub.NotificarUsuario(idUsuario, ws.NotificacionWSMessage{
+			Tipo:    "CONTEO",
+			Payload: count,
+		})
+	}
+}
+
+func (uc *notificacionUseCase) emitirConteoNoLeidasOrg(ctx context.Context, idOrganizacion string) {
+	if uc.hub == nil || !uc.hub.IsOrgConnected(idOrganizacion) {
+		return
+	}
+	if count, err := uc.repo.GetUnreadCountByOrganizacion(ctx, idOrganizacion); err == nil {
+		uc.hub.NotificarOrganizacion(idOrganizacion, ws.NotificacionWSMessage{
 			Tipo:    "CONTEO",
 			Payload: count,
 		})

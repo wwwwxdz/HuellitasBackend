@@ -5,6 +5,7 @@ import (
 	"errors"
 	"mascotas/internal/application/dto"
 	"mascotas/internal/application/usecase"
+	"mascotas/internal/domain/entity"
 	"mascotas/internal/infrastructure/ws"
 	"net/http"
 	"strconv"
@@ -161,15 +162,22 @@ func (h *NotificacionHandler) ConectarWS(c *gin.Context) {
 		return
 	}
 
+	activeOrg := entity.ActiveOrganizacionFromContext(c.Request.Context())
+	orgID := ""
+	if activeOrg != nil {
+		orgID = activeOrg.IDOrganizacion
+	}
+
 	conn, err := ws.Upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		return
 	}
 
 	client := &ws.NotifClient{
-		IDUsuario: idUsuario,
-		Conn:      conn,
-		Send:      make(chan []byte, 256),
+		IDUsuario:      idUsuario,
+		IDOrganizacion: orgID,
+		Conn:           conn,
+		Send:           make(chan []byte, 256),
 	}
 
 	h.hub.Register(client)
@@ -179,6 +187,9 @@ func (h *NotificacionHandler) ConectarWS(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	if activeOrg != nil {
+		ctx = entity.WithActiveOrganizacion(ctx, activeOrg)
+	}
 	if count, err := h.useCase.ObtenerConteoNoLeidas(ctx, idUsuario); err == nil {
 		h.hub.SendToClient(client, ws.NotificacionWSMessage{
 			Tipo:    "CONTEO",

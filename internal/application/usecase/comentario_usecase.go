@@ -74,7 +74,14 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 		return nil, err
 	}
 
-	if reporte.IDUsuario != idUsuario {
+	targetOrgID := ""
+	if reporte.IDOrganizacion != nil {
+		targetOrgID = strings.TrimSpace(*reporte.IDOrganizacion)
+	}
+	sameOrgActor := activeOrg != nil && targetOrgID != "" && activeOrg.IDOrganizacion == targetOrgID
+	shouldNotifyReportOwner := (targetOrgID != "" && !sameOrgActor) || (targetOrgID == "" && reporte.IDUsuario != idUsuario)
+
+	if shouldNotifyReportOwner {
 		mensaje := "comentó en tu reporte"
 		if especie := strings.TrimSpace(reporte.Especie.Nombre); especie != "" {
 			mensaje = fmt.Sprintf("comentó en tu reporte de %s", especie)
@@ -85,12 +92,13 @@ func (uc *comentarioUseCase) Comentar(ctx context.Context, idReporte, idUsuario,
 			mensaje = fmt.Sprintf("%s %s", activeOrg.Nombre, mensaje)
 		}
 		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
-			IDUsuario:   reporte.IDUsuario,
-			IDActor:     actorID,
-			Tipo:        entity.NotifTipoComentario,
-			Mensaje:     mensaje,
-			EntidadTipo: entity.NotifEntidadReporte,
-			IDEntidad:   idReporte,
+			IDUsuario:      reporte.IDUsuario,
+			IDOrganizacion: targetOrgID,
+			IDActor:        actorID,
+			Tipo:           entity.NotifTipoComentario,
+			Mensaje:        mensaje,
+			EntidadTipo:    entity.NotifEntidadReporte,
+			IDEntidad:      idReporte,
 		})
 	}
 
@@ -132,7 +140,14 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 		return nil, err
 	}
 
-	if padre.IDUsuario != idUsuario {
+	padreOrgID := ""
+	if padre.IDOrganizacion != nil {
+		padreOrgID = strings.TrimSpace(*padre.IDOrganizacion)
+	}
+	sameOrgReply := activeOrg != nil && padreOrgID != "" && activeOrg.IDOrganizacion == padreOrgID
+	shouldNotifyParent := (padreOrgID != "" && !sameOrgReply) || (padreOrgID == "" && padre.IDUsuario != idUsuario)
+
+	if shouldNotifyParent {
 		actorID := idUsuario
 		mensaje := "respondió a tu comentario"
 		if activeOrg != nil {
@@ -140,12 +155,13 @@ func (uc *comentarioUseCase) Responder(ctx context.Context, idComentarioPadre, i
 			mensaje = fmt.Sprintf("%s respondió a tu comentario", activeOrg.Nombre)
 		}
 		_ = uc.notifUC.CrearNotificacion(ctx, CrearNotificacionInput{
-			IDUsuario:   padre.IDUsuario,
-			IDActor:     actorID,
-			Tipo:        entity.NotifTipoRespuesta,
-			Mensaje:     mensaje,
-			EntidadTipo: entity.NotifEntidadReporte,
-			IDEntidad:   idReporte,
+			IDUsuario:      padre.IDUsuario,
+			IDOrganizacion: padreOrgID,
+			IDActor:        actorID,
+			Tipo:           entity.NotifTipoRespuesta,
+			Mensaje:        mensaje,
+			EntidadTipo:    entity.NotifEntidadReporte,
+			IDEntidad:      idReporte,
 		})
 	}
 

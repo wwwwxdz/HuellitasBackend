@@ -264,16 +264,19 @@ func ToChatDTO(c *entity.Chat) *ChatDTO {
 	if len(c.Mensajes) > 0 {
 		last := c.Mensajes[len(c.Mensajes)-1]
 		ultimoMensaje = &ChatUltimoMensajeDTO{
-			Contenido:   last.Contenido,
-			CreadoEn:    last.CreadoEn,
-			Leido:       last.Leido,
-			IDRemitente: last.IDRemitente,
+			Contenido:               last.Contenido,
+			CreadoEn:                last.CreadoEn,
+			Leido:                   last.Leido,
+			IDRemitente:             last.IDRemitente,
+			IDOrganizacionRemitente: last.IDOrganizacionRemitente,
 		}
 	}
 
 	return &ChatDTO{
 		IDChat:          c.IDChat,
 		CreadoEn:        c.CreadoEn,
+		IDOrganizacion:  c.IDOrganizacion,
+		Organizacion:    ToOrganizacionResumenDTO(c.Organizacion),
 		UsuarioUno:      ToUsuarioResumenDTO(c.UsuarioUno),
 		UsuarioDos:      ToUsuarioResumenDTO(c.UsuarioDos),
 		UltimoMensaje:   ultimoMensaje,
@@ -425,14 +428,15 @@ func ToReporteMascotaDTOList(reportes []entity.ReporteMascota) []ReporteMascotaD
 
 func ToMensajeDTO(m entity.Mensaje) MensajeDTO {
 	dto := MensajeDTO{
-		IDMensaje:        m.IDMensaje,
-		IDChat:           m.IDChat,
-		Contenido:        m.Contenido,
-		Tipo:             m.Tipo,
-		IDReporteMascota: m.IDReporteMascota,
-		Leido:            m.Leido,
-		CreadoEn:         m.CreadoEn,
-		Remitente:        ToUsuarioResumenDTO(m.Remitente),
+		IDMensaje:               m.IDMensaje,
+		IDChat:                  m.IDChat,
+		IDOrganizacionRemitente: m.IDOrganizacionRemitente,
+		Contenido:               m.Contenido,
+		Tipo:                    m.Tipo,
+		IDReporteMascota:        m.IDReporteMascota,
+		Leido:                   m.Leido,
+		CreadoEn:                m.CreadoEn,
+		Remitente:               ToUsuarioResumenDTO(m.Remitente),
 	}
 
 	// Si es un mensaje de tipo reporte y tiene el reporte cargado, incluirlo en formato ligero

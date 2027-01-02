@@ -1,17 +1,24 @@
-# Binaries
+# Binaries & build outputs
 *.exe
 api
 bootstrap
+/tmp/
+coverage.out
 
-# Environment variables
-.env
-
-# Tooling
-/tmp
-/.air.toml
+# Environment variables & secrets
 .env
 .env.*
 !.env.example
-api.exe
-tmp/
 firebase-service-account.json
+*.pem
+*.key
+
+# Tooling & logs
+.air.toml
+*.log
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

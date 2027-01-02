@@ -53,10 +53,11 @@ type NotificacionWSMessage struct {
 }
 
 type NotifClient struct {
-	IDUsuario string
-	Conn      *websocket.Conn
-	Send      chan []byte
-	closeOnce sync.Once
+	IDUsuario      string
+	IDOrganizacion string // vacío si está en modo personal
+	Conn           *websocket.Conn
+	Send           chan []byte
+	closeOnce      sync.Once
 }
 
 func (c *NotifClient) closeSend() {
@@ -65,11 +66,12 @@ func (c *NotifClient) closeSend() {
 	})
 }
 
-// NotificationHub gestiona las conexiones WebSocket globales por usuario.
+// NotificationHub gestiona las conexiones WebSocket globales por usuario y por organización.
 type NotificationHub struct {
-	mu      sync.RWMutex
-	clients map[string]map[*NotifClient]struct{} // idUsuario -> set de conexiones
-	repo    repository.UsuarioRepository
+	mu         sync.RWMutex
+	clients    map[string]map[*NotifClient]struct{} // idUsuario -> set de conexiones
+	orgClients map[string]map[*NotifClient]struct{} // idOrganizacion -> set de conexiones
+	repo       repository.UsuarioRepository
 }
 
 var notifHubInstance *NotificationHub
@@ -79,7 +81,8 @@ var notifHubOnce sync.Once
 func GetNotificationHub() *NotificationHub {
 	notifHubOnce.Do(func() {
 		notifHubInstance = &NotificationHub{
-			clients: make(map[string]map[*NotifClient]struct{}),
+			clients:    make(map[string]map[*NotifClient]struct{}),
+			orgClients: make(map[string]map[*NotifClient]struct{}),
 		}
 	})
 	return notifHubInstance
@@ -97,6 +100,12 @@ func (h *NotificationHub) Register(c *NotifClient) {
 		h.clients[c.IDUsuario] = make(map[*NotifClient]struct{})
 	}
 	h.clients[c.IDUsuario][c] = struct{}{}
+	if c.IDOrganizacion != "" {
+		if h.orgClients[c.IDOrganizacion] == nil {
+			h.orgClients[c.IDOrganizacion] = make(map[*NotifClient]struct{})
+		}
+		h.orgClients[c.IDOrganizacion][c] = struct{}{}
+	}
 	repo := h.repo
 	h.mu.Unlock()
 
@@ -125,6 +134,14 @@ func (h *NotificationHub) Unregister(c *NotifClient) {
 	} else {
 		c.closeSend()
 	}
+	if c.IDOrganizacion != "" {
+		if oconns, ok := h.orgClients[c.IDOrganizacion]; ok {
+			delete(oconns, c)
+			if len(oconns) == 0 {
+				delete(h.orgClients, c.IDOrganizacion)
+			}
+		}
+	}
 	repo := h.repo
 	h.mu.Unlock()
 
@@ -145,6 +162,14 @@ func (h *NotificationHub) DisconnectUser(idUsuario string) {
 	conns := h.clients[idUsuario]
 	delete(h.clients, idUsuario)
 	for c := range conns {
+		if c.IDOrganizacion != "" {
+			if oconns, ok := h.orgClients[c.IDOrganizacion]; ok {
+				delete(oconns, c)
+				if len(oconns) == 0 {
+					delete(h.orgClients, c.IDOrganizacion)
+				}
+			}
+		}
 		c.closeSend()
 	}
 	h.mu.Unlock()
@@ -152,6 +177,13 @@ func (h *NotificationHub) DisconnectUser(idUsuario string) {
 	for c := range conns {
 		_ = c.Conn.Close()
 	}
+}
+
+// IsOrgConnected indica si al menos un miembro está conectado a la bandeja WS de esa organización.
+func (h *NotificationHub) IsOrgConnected(idOrganizacion string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.orgClients[idOrganizacion]) > 0
 }
 
 // IsConnected indica si el usuario tiene al menos una conexión WebSocket activa.
@@ -202,6 +234,33 @@ func (h *NotificationHub) NotificarUsuario(idUsuario string, msg NotificacionWSM
 	defer h.mu.RUnlock()
 
 	if conns, ok := h.clients[idUsuario]; ok {
+		for c := range conns {
+			// Las conexiones en modo organización reciben su propia bandeja
+			if c.IDOrganizacion != "" {
+				continue
+			}
+			select {
+			case c.Send <- data:
+			default:
+			}
+		}
+	}
+}
+
+// NotificarOrganizacion difunde una notificación o conteo a todos los miembros conectados a esa organización.
+func (h *NotificationHub) NotificarOrganizacion(idOrganizacion string, msg NotificacionWSMessage) {
+	if idOrganizacion == "" {
+		return
+	}
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	if conns, ok := h.orgClients[idOrganizacion]; ok {
 		for c := range conns {
 			select {
 			case c.Send <- data:
